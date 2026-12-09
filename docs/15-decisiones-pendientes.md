@@ -23,6 +23,7 @@ Decisiones que corresponden al responsable humano. Cada una tiene un **valor por
 | D-17 | Exigir que los eventos viajen en su forma canónica exacta | Forma canónica obligatoria | — | **Decidida el 2026-11-24** |
 | D-18 | Efecto de una revocación sobre eventos fechados antes de ella | La revocación vale desde su `created_at` (`06` §4) | F3 | Pendiente; propuesta del responsable el 2026-11-24 |
 | D-19 | Llaves no extraíbles en web frente a I-8 (sin criptografía en TypeScript), incluida la llave raíz creada en web | La web firma con el núcleo WASM; la llave no es extraíble solo en escritorio y móvil | F1-T18 | Pendiente; hallazgo del spike S5 |
+| D-20 | Cómo encaja libp2p (criptografía propia, `ring`, `aws-lc-rs`) con I-8 y `deny.toml` | La sonda de S2 queda fuera del repositorio | F3 | Pendiente; hallazgo del spike S2 |
 
 ---
 
@@ -149,6 +150,16 @@ En A y B, como la llave raíz deja de guardarse en el navegador, también cambia
 
 **Recomendación:** B si se confirma en navegadores; si no, A. Las dos dan lo que el modelo de amenazas ya da por hecho (`04`, fila «XSS y robo de llaves»). B además deja la criptografía en `social-crypto`, que es el espíritu de I-8. Cualquiera de las dos cambia una invariante o una zona sensible, así que lo decide el responsable con ADR.
 
+
+## D-20. libp2p frente a I-8
+
+`docs/08` §3 elige rust-libp2p para la red entre nodos. libp2p trae su propia criptografía de transporte: Noise (vía `snow`, que usa `ring`), y con QUIC `rustls` y `aws-lc-rs`, y en su grafo aparecen `ed25519-dalek`, `x25519-dalek`, `sha2` y `hkdf`. `deny.toml` prohíbe `ring` y `aws-lc-rs` en todo el grafo, y la lista de I-8 reserva las demás a `social-crypto` (`spikes/S2-red.md` §5.1). Hay que decidir antes de F3. Opciones:
+
+- **A. Excepción acotada:** `deny.toml` permite esos crates solo como dependencias de los crates de libp2p, y un ADR explica que la criptografía de transporte entre nodos es de libp2p, auditada aparte, y que nada del protocolo de eventos pasa por ella.
+- **B. libp2p sin sus transportes cifrados:** imposible en la práctica; libp2p exige un transporte seguro.
+- **C. Otra biblioteca de red** que use solo primitivas de `social-crypto`. Reescribe `docs/08` §3 y retrasa F3.
+
+**Recomendación:** A. Es la práctica habitual y no toca la criptografía del protocolo. Cambia `deny.toml` (zona sensible), así que lo decide el responsable con ADR.
 ---
 
 ## Registro de decisiones tomadas
