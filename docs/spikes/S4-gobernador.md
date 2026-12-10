@@ -1,6 +1,6 @@
 # Spike S4 — Gobernador de recursos
 
-**Estado:** en curso. El prototipo está listo y probado en Linux sin entorno gráfico y en un Linux de escritorio (§3.2); faltan las mediciones en Windows y macOS (las hace el responsable, guía de G0, prueba 3).
+**Estado:** en curso. El prototipo está listo y probado en Linux sin entorno gráfico y, en parte, en un Linux de escritorio (§3.2: temperatura y red medida leídas; sin actividad, batería ni latencias); faltan las mediciones en Windows y macOS (las hace el responsable, guía de G0, prueba 3).
 
 **Pregunta (`12` F0-S4):** ¿se pueden leer de verdad, en cada sistema, la batería, la red medida, la temperatura y la actividad del usuario, con qué latencia y con qué crates?
 
@@ -45,7 +45,7 @@ Este caso es el de un servidor: confirma que la sonda no falla cuando faltan las
 
 ### 3.2 Windows, macOS y Linux de escritorio
 
-Windows y Mac: pendientes (guía de G0, prueba 3). Linux de escritorio: medido el 2026-12-09.
+Windows y Mac: pendientes (guía de G0, prueba 3). Linux de escritorio: medición parcial el 2026-12-09 (falta actividad, batería y latencia de detección).
 
 | Equipo | Batería y corriente | Red medida | Temperatura | Actividad | Latencia de detección |
 | :-- | :-- | :-- | :-- | :-- | :-- |
@@ -77,11 +77,14 @@ Lectura:
 - **Red medida** se lee de NetworkManager. Con cable devuelve «no medida», lo esperado. No se
   probó un cambio (la torre no tiene wifi que alternar).
 - **Actividad del usuario: no medida en la sesión gráfica.** La sonda se ejecutó por SSH, así
-  que `session/auto` apuntó a la sesión SSH, que logind no marca en reposo: quedó en «en uso»
-  los 10 minutos sin nadie frente al equipo. La app de escritorio corre dentro de la sesión
+  que `session/auto` apuntó a la sesión SSH. Para una sesión de terminal, logind calcula el
+  reposo con el último acceso a esa terminal y el umbral `IdleActionSec` (30 minutos por
+  defecto); la corrida duró 10 minutos desde que se tecleó el comando, así que quedó en «en uso»
+  las 600 lecturas, como cabía esperar. La app de escritorio corre dentro de la sesión
   gráfica, así que este resultado no dice si GNOME publica `IdleHint`. Queda una lección para el
   gobernador: si un proceso puede no pertenecer a la sesión gráfica (servicio, arranque sin
-  interfaz), debe buscar la sesión gráfica del asiento en vez de usar la propia. La torre no
+  interfaz), no lee el reposo del escritorio sino el de su propia terminal: debe buscar la sesión gráfica
+  del asiento en vez de usar la propia. La torre no
   tiene pantalla ni teclado (su sesión gráfica es la de inicio automático, vacía), así que no se
   puede repetir allí: la actividad en un Linux de escritorio usado por una persona queda sin
   medir.
