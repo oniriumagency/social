@@ -1,6 +1,6 @@
 # Spike S4 — Gobernador de recursos
 
-**Estado:** en curso. El prototipo está listo y probado en Linux sin entorno gráfico; faltan las mediciones en equipos reales con Windows, macOS y Linux de escritorio (las hace el responsable, guía de G0, prueba 3).
+**Estado:** en curso. El prototipo está listo y probado en Linux sin entorno gráfico y en un Linux de escritorio (§3.2); faltan las mediciones en Windows y macOS (las hace el responsable, guía de G0, prueba 3).
 
 **Pregunta (`12` F0-S4):** ¿se pueden leer de verdad, en cada sistema, la batería, la red medida, la temperatura y la actividad del usuario, con qué latencia y con qué crates?
 
@@ -45,13 +45,44 @@ Este caso es el de un servidor: confirma que la sonda no falla cuando faltan las
 
 ### 3.2 Windows, macOS y Linux de escritorio
 
-Pendiente: las hace el responsable con la guía de G0 (prueba 3) y se anotan aquí.
+Windows y Mac: pendientes (guía de G0, prueba 3). Linux de escritorio: medido el 2026-12-09.
 
 | Equipo | Batería y corriente | Red medida | Temperatura | Actividad | Latencia de detección |
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | Portátil con Windows | | | | | |
 | Mac | | | | | |
-| Linux de escritorio | | | | | |
+| Linux de escritorio (torre) | No hay batería: «no disponible» las 600 veces | Se lee (600/600): «no medida» | Se lee (600/600), mediana 5,9 ms, máx. 8,9 ms | **No fiable:** «en uso» las 600 veces sin nadie usando el equipo | Sin cambios que medir |
+
+#### Linux de escritorio (torre del responsable)
+
+Ubuntu 24.04, kernel 7.0, x86_64, GNOME sobre X11 con inicio de sesión automático, NetworkManager
+1.46, conexión por cable, sin batería. 600 s, compilado con Rust 1.97.0 (el del repositorio).
+
+| Señal | Válidas | No disponible | Errores | Mediana (ms) | Máxima (ms) |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| Batería y corriente | 0 | 600 | 0 | 0,03 | 0,08 |
+| Red medida | 600 | 0 | 0 | 0,82 | 1,18 |
+| Temperatura (sensores) | 600 | 0 | 0 | 5,87 | 8,87 |
+| Estado térmico del sistema | 0 | 600 | 0 | 0,00 | 0,00 |
+| CPU y memoria | 600 | 0 | 0 | 0,08 | 0,44 |
+| Disco libre | 600 | 0 | 0 | 0,70 | 1,05 |
+| Actividad del usuario | 600 | 0 | 0 | 0,50 | 0,78 |
+
+Lectura:
+
+- **Todas las lecturas por debajo de 10 ms.** El límite de 5 s de `08` §2.2 no depende del costo
+  de leer.
+- **Batería y estado térmico** salen «no disponible» sin errores, como se espera en un escritorio;
+  el gobernador aplicaría la regla de respaldo.
+- **Red medida** se lee de NetworkManager. Con cable devuelve «no medida», lo esperado. No se
+  probó un cambio (la torre no tiene wifi que alternar).
+- **Actividad del usuario: no fiable con logind.** `IdleHint` de la sesión del proceso
+  (`session/auto`) quedó en «en uso» los 10 minutos sin nadie frente al equipo. Dos causas
+  posibles, que esta medición no separa: que la sonda se ejecutara desde una sesión de terminal
+  que logind nunca marca en reposo, o que GNOME no publique el reposo porque el bloqueo de
+  pantalla está desactivado. Confirma el riesgo de §4: en Linux el gobernador no puede fiarse
+  solo de `IdleHint`; necesita leer la sesión gráfica o usar la carga de CPU como respaldo.
+- **No hubo cambios** en los 10 minutos, así que esta corrida no mide latencia de detección.
 
 ## 4. Qué se espera y qué queda abierto
 
