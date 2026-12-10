@@ -1,6 +1,6 @@
 # Spike S4 — Gobernador de recursos
 
-**Estado:** en curso. El prototipo está listo y probado en Linux sin entorno gráfico y, en parte, en un Linux de escritorio (§3.2: temperatura y red medida leídas; sin actividad, batería ni latencias); faltan las mediciones en Windows y macOS (las hace el responsable, guía de G0, prueba 3).
+**Estado:** en curso. El prototipo está listo y probado en Linux sin entorno gráfico, en un portátil con Windows y, en parte, en un Linux de escritorio (§3.2: temperatura y red medida leídas; sin actividad, batería ni latencias). Falta macOS: el responsable no tiene equipo Apple; se decide en G0 cómo cubrirlo.
 
 **Pregunta (`12` F0-S4):** ¿se pueden leer de verdad, en cada sistema, la batería, la red medida, la temperatura y la actividad del usuario, con qué latencia y con qué crates?
 
@@ -45,13 +45,58 @@ Este caso es el de un servidor: confirma que la sonda no falla cuando faltan las
 
 ### 3.2 Windows, macOS y Linux de escritorio
 
-Windows y Mac: pendientes (guía de G0, prueba 3). Linux de escritorio: medición parcial el 2026-12-09 (falta actividad, batería y latencia de detección).
+Windows: medido el 2026-12-09 (sin temperatura; solo se probó un sentido de cada cambio). Mac: pendiente, el responsable no tiene equipo Apple. Linux de escritorio: medición parcial el 2026-12-09 (falta actividad, batería y latencia de detección).
 
 | Equipo | Batería y corriente | Red medida | Temperatura | Actividad | Latencia de detección |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| Portátil con Windows | | | | | |
-| Mac | | | | | |
+| Portátil con Windows | Se lee (600/600); detectó el desenchufe | Se lee (600/600); detectó el cambio a medida | No disponible (600/600) | Se lee (600/600); 6 cambios de reposo y uso | Dentro de 1 s más la lectura (ver abajo) |
+| Mac | Pendiente: sin equipo | | | | |
 | Linux de escritorio (torre) | No hay batería: «no disponible» las 600 veces | Se lee (600/600): «no medida» | Se lee (600/600), mediana 5,9 ms, máx. 8,9 ms | No medida: la sonda corrió por SSH y leyó esa sesión («en uso» 600/600) | Sin cambios que medir |
+
+#### Portátil con Windows (equipo del responsable)
+
+Windows 11 Home, x86_64, en batería al final de la prueba. 600 s. Binario compilado desde `main` el
+2026-12-09 (`x86_64-pc-windows-gnu`, SHA-256
+`14d9a7f2b9556cac03d10b9386c2dcd3befc0b01326e85f8e8323c077bc55496`).
+
+| Señal | Válidas | No disponible | Errores | Mediana (ms) | Máxima (ms) |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| Batería y corriente | 600 | 0 | 0 | 4,09 | 24,98 |
+| Red medida | 600 | 0 | 0 | 10,43 | 124,75 |
+| Temperatura (sensores) | 0 | 600 | 0 | 9,82 | 105,00 |
+| Estado térmico del sistema | 0 | 600 | 0 | 0,00 | 0,00 |
+| CPU y memoria | 600 | 0 | 0 | 0,76 | 335,00 |
+| Disco libre | 600 | 0 | 0 | 2,43 | 97,22 |
+| Actividad del usuario | 600 | 0 | 0 | 0,00 | 0,05 |
+
+Cambios que registró la sonda (segundos desde el inicio):
+
+| s | Cambio |
+| :-- | :-- |
+| 29,4 | Corriente: llena (con corriente) → descargando (sin corriente) |
+| 130,1 | Red medida: no medida → medida |
+| 242,2 / 252,2 | Actividad: en uso → en reposo → en uso |
+| 326,2 / 385,3 | Actividad: en uso → en reposo → en uso |
+| 541,3 / 543,3 | Actividad: en uso → en reposo → en uso |
+
+Lectura:
+
+- **Batería y red medida funcionan en Windows.** La sonda vio el desenchufe y el paso a red medida.
+  La red medida se probó marcando a mano como «de uso medido» el wifi de la casa en
+  Configuración (el responsable anotó las 11:45 p. m.; la sonda lo vio a los 130 s de empezar, que
+  según la hora de escritura del informe cae hacia las 11:44:40 p. m., dentro de ese minuto). No se probó el sentido
+  contrario (volver a enchufar, desmarcar la red) ni el punto de acceso del celular.
+- **Latencia de detección.** La sonda detecta un cambio como mucho 1 s más la lectura después de
+  que Windows lo publica. No se midió por separado cuánto tarda Windows en publicarlo: las horas
+  del responsable son a minuto. Con lecturas medianas de 4 y 10 ms, la sonda no es el cuello de
+  botella para el límite de 5 s de `08` §2.2.
+- **Lecturas lentas ocasionales.** Las máximas llegan a 125 ms (red medida) y 335 ms (CPU y
+  memoria) con un equipo en uso y al 77 % de memoria. Siguen muy por debajo de 5 s, pero el
+  gobernador no debe leer todo en el mismo hilo que atiende la red.
+- **Temperatura no disponible**, como anticipaba `08` §2.1: en Windows se usa la regla de respaldo
+  (carga de CPU sostenida).
+- **Actividad** funciona: reposo tras 60 s sin entrada (umbral de la sonda) y vuelta a «en uso»
+  con la primera entrada. Va por `user-idle`, que no sirve para el gobernador real (§2).
 
 #### Linux de escritorio (torre del responsable)
 
