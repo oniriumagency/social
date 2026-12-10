@@ -17,6 +17,7 @@
 | :-- | :-- |
 | Compuerta G0 | Los spikes S1, S2, S4 y S5 (pruebas físicas del responsable) |
 | Spike S5 en Android, Apple, Linux y segundo dispositivo (no bloquea G0) | Un despliegue con HTTPS (decisión del responsable, 2026-11-26; `spikes/S5-llaves.md` §3.3) |
+| Spike S2 parcial: conexión directa válida (relevo fuera de las dos redes, QUIC, dos casas), consumo del relevo y alternativas de transferencia de bloques | Decisión del responsable en G0: aceptar S2 parcial o repetir antes de F3 (`spikes/S2-red.md` §6) |
 
 ## F0 — Cimientos y spikes
 
@@ -34,7 +35,7 @@
 | F0-T10 | Fuzzing | hecha | Claude Code | `tarea/F0-T10-fuzzing`, [#10](https://github.com/oniriumagency/social/pull/10) | 2026-11-24 |
 | F0-T11 | Comprobación de reglas de agentes | hecha | Claude Code | `tarea/F0-T11-reglas-en-ci`, [#3](https://github.com/oniriumagency/social/pull/3) | 2026-11-24 |
 | F0-S1 | Spike: prueba de humanidad (Colombia) | pendiente | | | |
-| F0-S2 | Spike: red entre nodos | pendiente | | | |
+| F0-S2 | Spike: red entre nodos | en revisión | Claude Code | `tarea/F0-S2-red` | 2026-12-09 |
 | F0-S3 | Spike: zonas | hecha | Claude Code | `tarea/F0-S3-zonas`, [#11](https://github.com/oniriumagency/social/pull/11) | 2026-11-24 |
 | F0-S4 | Spike: gobernador | en curso | Claude Code | `tarea/F0-S4-gobernador` | 2026-11-26 |
 | F0-S5 | Spike: llaves | en revisión | Claude Code | `tarea/F0-S5-llaves` | 2026-11-26 |

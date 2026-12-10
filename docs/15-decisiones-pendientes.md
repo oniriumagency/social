@@ -23,6 +23,7 @@ Decisiones que corresponden al responsable humano. Cada una tiene un **valor por
 | D-17 | Exigir que los eventos viajen en su forma canónica exacta | Forma canónica obligatoria | — | **Decidida el 2026-11-24** |
 | D-18 | Efecto de una revocación sobre eventos fechados antes de ella | La revocación vale desde su `created_at` (`06` §4) | F3 | Pendiente; propuesta del responsable el 2026-11-24 |
 | D-19 | Llaves no extraíbles en web frente a I-8 (sin criptografía en TypeScript), incluida la llave raíz creada en web | La web firma con el núcleo WASM; la llave no es extraíble solo en escritorio y móvil | F1-T18 | Pendiente; hallazgo del spike S5 |
+| D-20 | Cómo encaja libp2p (criptografía propia, `ring`, `aws-lc-rs`) con I-8 y `deny.toml` | La sonda de S2 queda fuera del repositorio | F3 | Pendiente; hallazgo del spike S2 |
 
 ---
 
@@ -149,6 +150,34 @@ En A y B, como la llave raíz deja de guardarse en el navegador, también cambia
 
 **Recomendación:** B si se confirma en navegadores; si no, A. Las dos dan lo que el modelo de amenazas ya da por hecho (`04`, fila «XSS y robo de llaves»). B además deja la criptografía en `social-crypto`, que es el espíritu de I-8. Cualquiera de las dos cambia una invariante o una zona sensible, así que lo decide el responsable con ADR.
 
+
+## D-20. libp2p frente a I-8
+
+`docs/08` §3 elige rust-libp2p para la red entre nodos. libp2p trae su propia criptografía de transporte: Noise (vía `snow`, que usa `ring`), y con QUIC `rustls` y `aws-lc-rs`, y en su grafo aparecen `ed25519-dalek`, `x25519-dalek`, `sha2` y `hkdf`. La lista de I-8 reserva esos crates a `social-crypto` (`spikes/S2-red.md` §5.1).
+
+**Tamaño del choque.** Política actual del repositorio aplicada a libp2p 0.57.1 (resuelto el 2026-12-09):
+
+| Combinación | `bans` | `advisories` | `licenses` |
+| :-- | :-- | :-- | :-- |
+| Como la sonda (TCP, Noise, QUIC, UPnP, DNS, relevo) | falla, 16 versiones de crates | falla: `paste` sin mantenimiento | falla: MPL-2.0 (`attohttpc`, vía `libp2p-upnp`) |
+| TCP y Noise, sin QUIC ni UPnP | falla, 14 (con `ring`) | falla: `paste` | pasa |
+| Solo QUIC | falla, 9 (con `ring` y `aws-lc-rs`) | falla: `paste` | pasa |
+
+Choca, por tanto, con `bans`, con la decisión del 2026-11-26 de frenar todo crate sin mantenimiento y, si se usa UPnP, con la lista de licencias. Quien acepte libp2p hereda el mantenimiento de ese árbol: el `Cargo.lock` de la sonda, del 2026-11-26, ya tiene avisos publicados después.
+
+**Dos puntos que toda opción debe resolver:**
+
+- **Auditoría.** `snow`, la biblioteca de Noise de libp2p, declara no tener auditoría formal. ADR-003 exige auditoría pública vigente a lo que se adopta en identidad; el ADR de D-20 debe decir qué vara aplica a la criptografía de transporte.
+- **La llave del nodo.** `libp2p-identity` genera la llave del nodo y firma con ella usando `ed25519-dalek` directamente. Es una de las tres identidades de ADR-005, no solo criptografía de transporte. Cada opción debe decir si esa llave la crea y la guarda `social-crypto`.
+
+**Opciones:**
+
+- **A. Excepción acotada:** `deny.toml` permite esos crates solo como dependencias de los crates de libp2p, con un ADR que fije el alcance en `bans`, `advisories` y `licenses`.
+- **B. libp2p sin sus transportes cifrados:** imposible en la práctica; libp2p exige un transporte seguro.
+- **C. Otra biblioteca de red** que use solo primitivas de `social-crypto`. Aún no se ha revisado ninguna candidata (pendiente de `spikes/S2-red.md` §6). Reescribiría `docs/08` §3.
+- **D. Aislar la red:** el código de red vive en un espacio de trabajo o proceso propio, con su política de dependencias, como ya se hace con `fuzz/`, sin tocar la regla del espacio principal. Los eventos llegan al núcleo como bytes y se validan allí (I-9).
+
+**Recomendación:** ninguna firme hasta revisar alternativas (C). Con lo que hay hoy, D parece la que menos toca las reglas actuales. Cambia `deny.toml` o la estructura del repositorio (zona sensible), así que lo decide el responsable con ADR antes de F3.
 ---
 
 ## Registro de decisiones tomadas
