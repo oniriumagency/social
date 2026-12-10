@@ -51,7 +51,7 @@ Windows y Mac: pendientes (guía de G0, prueba 3). Linux de escritorio: medido e
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | Portátil con Windows | | | | | |
 | Mac | | | | | |
-| Linux de escritorio (torre) | No hay batería: «no disponible» las 600 veces | Se lee (600/600): «no medida» | Se lee (600/600), mediana 5,9 ms, máx. 8,9 ms | **No fiable:** «en uso» las 600 veces sin nadie usando el equipo | Sin cambios que medir |
+| Linux de escritorio (torre) | No hay batería: «no disponible» las 600 veces | Se lee (600/600): «no medida» | Se lee (600/600), mediana 5,9 ms, máx. 8,9 ms | No medida: la sonda corrió por SSH y leyó esa sesión («en uso» 600/600) | Sin cambios que medir |
 
 #### Linux de escritorio (torre del responsable)
 
@@ -76,12 +76,13 @@ Lectura:
   el gobernador aplicaría la regla de respaldo.
 - **Red medida** se lee de NetworkManager. Con cable devuelve «no medida», lo esperado. No se
   probó un cambio (la torre no tiene wifi que alternar).
-- **Actividad del usuario: no fiable con logind.** `IdleHint` de la sesión del proceso
-  (`session/auto`) quedó en «en uso» los 10 minutos sin nadie frente al equipo. Dos causas
-  posibles, que esta medición no separa: que la sonda se ejecutara desde una sesión de terminal
-  que logind nunca marca en reposo, o que GNOME no publique el reposo porque el bloqueo de
-  pantalla está desactivado. Confirma el riesgo de §4: en Linux el gobernador no puede fiarse
-  solo de `IdleHint`; necesita leer la sesión gráfica o usar la carga de CPU como respaldo.
+- **Actividad del usuario: no medida en la sesión gráfica.** La sonda se ejecutó por SSH, así
+  que `session/auto` apuntó a la sesión SSH, que logind no marca en reposo: quedó en «en uso»
+  los 10 minutos sin nadie frente al equipo. La app de escritorio corre dentro de la sesión
+  gráfica, así que este resultado no dice si GNOME publica `IdleHint`. Queda una lección para el
+  gobernador: si un proceso puede no pertenecer a la sesión gráfica (servicio, arranque sin
+  interfaz), debe buscar la sesión gráfica del asiento en vez de usar la propia. Repetir desde
+  una terminal de la sesión gráfica.
 - **No hubo cambios** en los 10 minutos, así que esta corrida no mide latencia de detección.
 
 ## 4. Qué se espera y qué queda abierto
