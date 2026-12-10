@@ -1,7 +1,10 @@
 # Spike S2: red entre nodos
 
-> Estado: **medido con una aproximación** (relevo en la misma red que uno de los nodos). Falta la
-> revisión de alternativas de transferencia de bloques (§6).
+> Estado: **parcial.** De los cinco pedidos de `docs/12` (F0-S2) se cumple uno: 100 MB por
+> relevo con verificación BLAKE3 por bloques. La tasa de conexión directa **no se midió de forma
+> válida** (§4), no hubo dos redes domésticas, no se midió el consumo del relevo y no se revisaron
+> las alternativas de transferencia de bloques. El responsable decide en G0 si acepta S2 así o se
+> repite la medición (§6).
 
 ## 1. Pregunta
 
@@ -26,9 +29,14 @@ también `aws-lc-rs`. Ver §5.1. Se entrega aparte, con estas huellas SHA-256:
 | `sonda-red.exe` (Windows, nodo que conecta) | `b4a32f3f39cd9ad02e2bccebe1eff970387782a77d30bbc1a834451881db74bb` |
 | `sonda-red-linux` (estático) | `8b1536e3af1afe1e32ca0148efda0630537d97feb53bf3154288af12845a4808` |
 
-En la torre la sonda se compiló desde el código fuente, con un cambio de 7 líneas en el modo
-relevo (vuelve a declarar la IP pública cuando UPnP informa que perdió el puerto; sin él, el
-relevo rechazaba reservas). El protocolo entre nodos no cambió.
+En la torre se usó otro binario, compilado allí desde el código fuente con un cambio de 7 líneas
+en el modo relevo (vuelve a declarar la IP pública cuando UPnP informa que perdió el puerto; sin
+él, el relevo rechazaba reservas). Ese cambio no está en el código entregado y del binario no se
+guardó huella: **no es reproducible**. El protocolo entre nodos no cambió.
+
+El modo relevo sube los límites por circuito a 30 minutos y 1 GiB (los de la biblioteca son
+2 minutos y 128 KiB) para que quepan los 100 MB. Cualquier lectura de costo del relevo debe
+tenerlo en cuenta.
 
 ### 2.1 Montaje (2026-12-09)
 
@@ -41,10 +49,13 @@ relevo rechazaba reservas). El protocolo entre nodos no cambió.
 Tailscale se desconectó en el portátil durante la prueba: con los dos equipos en esa red
 privada, la conexión «directa» iría por su túnel y el resultado sería falso.
 
-**Aproximación.** Con el relevo en la misma red que el nodo A, el relevo no ve la dirección
-pública del nodo A. Se declaró a mano (IP pública de la casa y el mismo puerto local, como un
-NAT que conserva el puerto) para que DCUtR tuviera a qué apuntar. Una medición limpia necesita
-un relevo fuera de las dos redes; se hará con los relevos del proyecto en F3.
+**Error de montaje.** Con el relevo en la misma red que el nodo A, el relevo no ve la dirección
+pública del nodo A. La sonda la declaró a mano con `Swarm::add_external_address`, pensando que
+DCUtR la usaría. No la usa: ese método emite `ExternalAddrConfirmed` (libp2p-swarm 0.48.0), y
+libp2p-dcutr 0.15.0 solo toma candidatas de `NewExternalAddrCandidate`. El revisor lo reprodujo:
+el nodo A ofreció solo la dirección que vio el relevo. Además los dos nodos llegaron al relevo
+por TCP, así que solo se intercambiaron direcciones TCP y **QUIC no se intentó** (`docs/08` §3
+lo pone como transporte principal). La sonda no registra las direcciones ofrecidas.
 
 ## 3. Resultados
 
@@ -60,17 +71,26 @@ los 100 MB; solo demuestra que la sonda funciona.
 
 ## 4. Lectura
 
-- **Conexión directa: 0 de 3** entre datos móviles y una casa. Con la aproximación de §2.1 el
-  número no es definitivo, pero coincide con lo esperado para el NAT de un operador móvil.
-- **El relevo es fiable:** 4 de 4 conexiones en menos de medio segundo y 400 de 400 bloques
-  íntegros. La verificación BLAKE3 por rangos de 1 MiB funciona tal como la describe `docs/08`.
-- **Velocidad variable** (13 a 36 Mbit/s); la corrida solo por relevo fue la más rápida, así
-  que el cuello de botella parece la red móvil, no el relevo.
-- **Consecuencia para `docs/08` §3:** con un celular en un extremo, el relevo no es un
-  respaldo sino la ruta normal. Su ancho de banda es un costo principal que F3 debe planear.
+- **Conexión directa: sin dato válido.** Las 3 corridas con DCUtR fallaron, pero por el error
+  de §2.1 el nodo B intentó una dirección que no era la pública de A, sobre TCP. El 0 de 3 no
+  mide el atravesamiento de NAT ni dice nada de QUIC.
+- **Relevo: 4 de 6 intentos ese día.** Los dos primeros no llegaron al relevo porque el router
+  había cerrado el puerto UPnP (§5.2). Las 4 corridas que llegaron conectaron en menos de medio
+  segundo. Son cuatro corridas en diez minutos, con un operador y un router, y el relevo
+  compartía máquina con el nodo A: solo un tramo cruzó internet (con un relevo del proyecto
+  cruzan dos).
+- **Integridad:** 400 de 400 bloques coincidieron con el manifiesto de su propio emisor. La sonda
+  usa una lista plana de 100 hashes que pide al mismo par que sirve los datos, sin ligarla a
+  ningún identificador, y no hubo ninguna corrida con un bloque alterado. No valida el diseño de
+  `docs/08` §5, que deja abierta la elección entre el árbol de BLAKE3 y un manifiesto propio.
+- **Velocidad:** 13 a 36 Mbit/s. Las cuatro transferencias fueron por el relevo; no se midió
+  ningún enlace por separado, así que no se puede decir dónde está el cuello de botella.
+- **Qué caso se midió:** según `docs/08` §2.2 un nodo en red medida pasa a PAUSADO, así que un
+  equipo con datos del celular no opera como nodo. Lo medido se parece más a un cliente de
+  escritorio, cuyo respaldo según `docs/08` §3 es la pasarela.
 - **Consumo de un relevo: no medido.** El contador de la torre incluye el resto de sus
   servicios. Por cada 100 MB transferidos, el relevo mueve al menos 100 MB de bajada y 100 MB de
-  subida; la medida fina queda para F3.
+  subida.
 
 ## 5. Hallazgos
 
@@ -79,8 +99,10 @@ los 100 MB; solo demuestra que la sonda funciona.
 `libp2p` 0.57 depende, en cualquier combinación de transportes probada, de `ring` (vía `snow`,
 de `libp2p-noise`), prohibido en todo el grafo, y arrastra `ed25519-dalek`, `x25519-dalek`, `sha2`,
 `hkdf` y otros que la lista de I-8 reserva a `social-crypto`. Con QUIC añade `aws-lc-rs` y
-`rustls`. `docs/08` elige libp2p sin decir cómo encaja con I-8. Hay que decidirlo con ADR antes
-de F3 (`docs/15`, D-20).
+`rustls`. El choque no es solo con `bans`: también con `unmaintained = "all"` (`paste`) y, si se
+usa UPnP, con la lista de licencias (MPL-2.0). La llave del nodo la genera y usa
+`libp2p-identity`. `docs/08` elige libp2p sin decir cómo encaja con I-8. Hay que decidirlo con
+ADR antes de F3 (`docs/15`, D-20).
 
 ### 5.2 UPnP
 
@@ -91,8 +113,10 @@ de la regla.
 
 ## 6. Pendiente
 
-- Alternativas de transferencia de bloques (estado actual frente a petición-respuesta propia
-  con BLAKE3 por rangos): no revisadas en esta medición.
-- Medición limpia de conexión directa con un relevo fuera de las dos redes, y con dos casas
-  (no solo casa y móvil): F3.
-- Consumo aislado de un relevo: F3.
+- **Conexión directa:** repetir con, como mínimo, un relevo fuera de las dos redes (o
+  candidatas bien alimentadas con `add_external_address_candidate`), llegada al relevo también
+  por QUIC, registro en los dos nodos de las direcciones ofrecidas, y dos redes domésticas.
+- **Consumo aislado de un relevo.**
+- **Alternativas de transferencia de bloques** (estado actual frente a petición-respuesta propia
+  con BLAKE3 por rangos): trabajo de escritorio, no necesita equipos.
+- **Cuándo:** lo decide el responsable en G0 (aceptar S2 parcial y medir en F3, o repetir antes).

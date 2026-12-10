@@ -17,6 +17,7 @@
 | :-- | :-- |
 | Compuerta G0 | Los spikes S1, S2, S4 y S5 (pruebas físicas del responsable) |
 | Spike S5 en Android, Apple, Linux y segundo dispositivo (no bloquea G0) | Un despliegue con HTTPS (decisión del responsable, 2026-11-26; `spikes/S5-llaves.md` §3.3) |
+| Spike S2 parcial: conexión directa válida (relevo fuera de las dos redes, QUIC, dos casas), consumo del relevo y alternativas de transferencia de bloques | Decisión del responsable en G0: aceptar S2 parcial o repetir antes de F3 (`spikes/S2-red.md` §6) |
 
 ## F0 — Cimientos y spikes
 
