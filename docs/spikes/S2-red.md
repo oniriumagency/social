@@ -114,7 +114,7 @@ de la regla.
 ## 6. Pendiente
 
 - **Conexión directa:** repetir con, como mínimo, un relevo fuera de las dos redes (o
-  candidatas bien alimentadas con `add_external_address_candidate`), llegada al relevo también
+  candidatas emitidas como `ToSwarm::NewExternalAddrCandidate` por `identify` o por un comportamiento propio de la sonda; `add_external_address` no sirve), llegada al relevo también
   por QUIC, registro en los dos nodos de las direcciones ofrecidas, y dos redes domésticas.
 - **Consumo aislado de un relevo.**
 - **Alternativas de transferencia de bloques** (estado actual frente a petición-respuesta propia
