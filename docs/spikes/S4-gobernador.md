@@ -81,8 +81,10 @@ Lectura:
   los 10 minutos sin nadie frente al equipo. La app de escritorio corre dentro de la sesión
   gráfica, así que este resultado no dice si GNOME publica `IdleHint`. Queda una lección para el
   gobernador: si un proceso puede no pertenecer a la sesión gráfica (servicio, arranque sin
-  interfaz), debe buscar la sesión gráfica del asiento en vez de usar la propia. Repetir desde
-  una terminal de la sesión gráfica.
+  interfaz), debe buscar la sesión gráfica del asiento en vez de usar la propia. La torre no
+  tiene pantalla ni teclado (su sesión gráfica es la de inicio automático, vacía), así que no se
+  puede repetir allí: la actividad en un Linux de escritorio usado por una persona queda sin
+  medir.
 - **No hubo cambios** en los 10 minutos, así que esta corrida no mide latencia de detección.
 
 ## 4. Qué se espera y qué queda abierto
