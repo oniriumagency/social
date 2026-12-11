@@ -43,20 +43,20 @@ El responsable hizo la prueba con un pasaporte colombiano del modelo anterior y 
 | | ZKPassport | Self | Rarimo |
 | :-- | :-- | :-- | :-- |
 | Licencia | Apache-2.0 [P3] | MIT en npm [P3]; repositorio sin licencia declarada [S] | MIT [S] |
-| Auditoría pública | **Ninguna encontrada** [S]; tampoco en nuestra búsqueda | **Dos de zkSecurity** [P4]: enero de 2025 (6 hallazgos altos, entre ellos fallos de solidez en circuitos y en la atestación del TEE) y junio de 2025 (3 altos, corregidos según el informe). No revisamos si cubren la versión actual | Halborn publica una evaluación [P5], sin fecha ni hallazgos en el texto de la página; el PDF no se ha leído |
+| Auditoría pública | **Ninguna encontrada** [S]; tampoco en nuestra búsqueda | **Dos de zkSecurity** [P4]: enero de 2025 (6 hallazgos altos, entre ellos fallos de solidez en circuitos y en la atestación del TEE) y junio de 2025 (3 altos; el informe da dos por corregidos y uno en curso). No revisamos si cubren la versión actual | Halborn publica una evaluación [P5], sin fecha ni hallazgos en el texto de la página; el PDF no se ha leído |
 | Dónde se genera la prueba | En el teléfono, con un probador en la nube opcional [S] | El registro pasa por un servidor seguro (TEE) que recibe los datos del pasaporte cifrados; la revelación, en el teléfono [S] | No explícito; el modo ligero delega la comprobación de la firma del emisor en verificadores de Rarimo [S] |
 | ¿Verificación en nuestro servidor sin cadena de bloques? (punto 2) | **En parte.** La prueba se verifica en nuestro servidor, pero las raíces de certificados y de circuitos se comprueban contra un registro del proveedor en una cadena de bloques, leído por RPC [P2, P3]. El modo por defecto del SDK (`auto`) puede recurrir al servicio de ZKPassport; solo `local` lo evita [P2]. Para no depender de la cadena habría que replicar ese registro | No en la ruta abierta: verifica contra un contrato en Celo; la ruta empresarial la verifica el proveedor [S] | No: el registro vive en su propia cadena [S] |
 | ¿Liga datos propios? (punto 3) | Sí: `domain` y `scope` [P1] | Sí: ámbito de la app [S] | Sí: `eventID` [S] |
 | Nullifier (punto 4) | Por defecto, «sin sal»: limitado al ámbito, pero **lo puede recalcular quien tenga los datos completos del chip, incluido el Estado emisor** [S]. El modo con sal lo evita, pero depende de una red de servidores del proveedor (OPRF) de operador incierto [S] | Registro: hash de los atributos firmados, **global y público** [S]. Revelación: secreto del usuario + ámbito [S] | Hash del pasaporte, **global y guardado en cadena**; nullifier de consulta = secreto del usuario + evento [S] |
-| Autenticación activa del chip | **No** [S] | **No** [S] | Sin dato |
-| Quién decide los emisores de confianza | Registro administrado por una sola firma, que se puede pausar [S] | Cualquiera puede añadir certificados; el contrato se puede actualizar [S] | Sin dato |
+| Autenticación activa del chip | **No** [S] | **No** [S] | Sí, cuando el documento la trae; si no la trae, esa comprobación se da por superada [S] |
+| Quién decide los emisores de confianza | Registro administrado por una sola firma, que se puede pausar [S] | Cualquiera puede añadir certificados; el contrato se puede actualizar [S] | Registro abierto: cualquiera añade un certificado si prueba que está en la lista de la OACI; en el modo ligero se confía en los verificadores de Rarimo [S] |
 
 ### 2.2 Riesgos comunes y de ZKPassport
 
 1. **Sin autenticación activa, la prueba no distingue el documento de una copia de los datos de su chip** [S]. Es la amenaza AD-11 de `docs/04`. La mitigación de ZKPassport es la comparación de rostro, que **falló en nuestra prueba** (§1).
 2. **El nullifier de todos es por documento, no por persona** [S]. Quien tenga dos pasaportes válidos obtiene dos identidades. Ya está previsto en `05`; S1 lo confirma.
 3. **ZKPassport tiene identificadores de prueba («mock»)**, con el código de país `ZKR`, que el integrador debe rechazar [S].
-4. **Ninguno tiene un camino de revocación**: la prueba de un pasaporte robado vale hasta que vence [S].
+4. **Ni ZKPassport ni Self tienen un camino de revocación documentado**: la prueba de un pasaporte robado vale hasta que vence. Rarimo sí tiene `revoke()` y `reissueIdentity()`, y la reemisión depende de la autenticación activa [S].
 
 ### 2.3 Lectura para el proyecto
 
