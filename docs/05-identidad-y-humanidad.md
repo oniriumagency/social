@@ -82,6 +82,21 @@ El nivel se decide por la **combinación más fuerte**, no por la suma. Diez mé
 6. **El nivel se ve.** Los clientes muestran una insignia de nivel y permiten filtrar por nivel mínimo (decisión D-14).
 7. **Verificarse nunca se premia.** No se entrega ningún punto, saldo ni ventaja económica por completar o añadir un método. Los puntos pagan almacenamiento auditado (`09` §3). Un premio a cambio de datos de identidad vicia el consentimiento (`10` §6.1) y además atrae a las granjas.
 
+### 4.1 Verificación diferida y rol de contribuyente (D-22, ADR-024)
+
+**Verificarse más es opcional al registrarse.** El alta pide solo lo mínimo del nivel 1. Los métodos de nivel 2 y 3 se pueden omitir y añadir después. La cuenta funciona con los privilegios de su nivel. Los clientes recuerdan cada cierto tiempo la opción de verificarse, con estas reglas:
+
+1. **El recordatorio no premia.** Solo explica lo que el nivel siguiente desbloquea según la tabla de privilegios, por ejemplo «verifícate para usar puntos». Nunca ofrece puntos, saldo ni ventajas a cambio (regla 7).
+2. **Se puede descartar**, y su frecuencia baja con cada vez que se descarta. La frecuencia exacta se fija en F2.
+
+**Contribuyente** es un **rol aparte del nivel** para quien paga una suscripción mensual. Sus privilegios se definen más adelante, con estos límites:
+
+1. **Pagar nunca sube el nivel ni el puntaje de confianza.** Tampoco concede ningún privilegio de la tabla de niveles: límites de publicación, imágenes, peso en los feeds, avalar, billetera ni puntos. Un contribuyente sin verificar sigue en nivel 1.
+2. **La insignia de nivel y la de contribuyente se distinguen** a simple vista. La de nivel sigue significando «qué tan probable es que sea humano», nunca «pagó».
+3. **El pago no se relaciona con la cuenta.** Se cobra como en las cuentas secundarias (§9): se paga aparte y se canjea un vale firmado a ciegas. Ni el servicio de cobro ni la pasarela pueden unir el medio de pago con la cuenta (I-5). Lo que se publica de la cuenta lleva como mucho «contribuyente», nunca datos del pago.
+
+El diseño del cobro, la renovación mensual sin enlazar los periodos entre sí y los privilegios se fijan con ADR antes de implementarlos.
+
 **Límite honesto.** Métodos distintos no se pueden comparar entre sí sin romper la privacidad. Una persona podría crear una identidad con `chip` y otra con `aval`. El número de identidades por persona queda acotado por el número de métodos disponibles, y solo una de ellas alcanza el nivel 3 por documento. Por eso los niveles 1 y 2 se comunican como "humano probable", no como "humano único".
 
 ## 5. Registro adaptativo: dispositivo y país del documento
@@ -165,6 +180,13 @@ Datos consultados el 2026-11-24 en fuentes públicas (Cancillería, prensa nacio
 | **Autenticación facial de la Registraduría** (comparación 1 a 1 contra su base) | Existe como servicio para entidades. | **Descartado** | Nada. Exige enviar el rostro a una base central: contradice el pilar 3 y la invariante I-1. |
 | **Cédula de extranjería y Permiso por Protección Temporal** | Sin datos. | Por evaluar para `doc-app` | Formato, elementos de seguridad y volumen de personas. |
 | **Cuentas en entidades vigiladas** (bancos y billeteras digitales) | Verifican identidad al abrir la cuenta. | `cuenta`, fuerza media, por validar | Si sus correos llevan firma DKIM estable y un contenido que pruebe titularidad sin revelar el número de cuenta. |
+
+**Resultado del spike S1 (`spikes/S1-humanidad.md`, aceptado como parcial en G0 el 2026-12-11):**
+
+- **Probado:** el chip de un pasaporte colombiano del modelo anterior se lee con un Android con NFC, y las apps de Self y de ZKPassport generan una prueba con él. No se verificó ninguna prueba en un servidor propio, no se generó dentro de Social, y la comparación de rostro de ZKPassport falló.
+- **Sin probar:** el pasaporte del modelo 2026, un segundo teléfono y la cédula. La cédula se prueba después de G0, por decisión del responsable.
+- **Proveedor:** ninguno cumple hoy todo lo que pide el proyecto. ZKPassport es el que menos choca con los pilares, pero no tiene auditoría pública, así que por ADR-003 **no se puede adoptar hoy**. Antes de F2 hay que conseguir esa auditoría o cambiar la regla con un ADR. Self y Rarimo publican un identificador global del pasaporte.
+- **La tabla de arriba sigue siendo el punto de partida** hasta que S1 cierre.
 
 **Consecuencias para el diseño**
 

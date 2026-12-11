@@ -2,10 +2,10 @@
 
 **Este archivo es la memoria compartida entre sesiones y herramientas.** Todo agente lo lee al empezar y lo actualiza al elegir, entregar y cerrar una tarea. El detalle de cada tarea está en `docs/12-plan-de-desarrollo.md`.
 
-- **Fase actual:** F0 — Cimientos y spikes de riesgo
-- **Siguiente compuerta:** G0
+- **Fase actual:** F1 — Core social (alfa cerrada por invitación) (G0 aprobada el 2026-12-11)
+- **Siguiente compuerta:** G1
 - **País del piloto:** Colombia. Ciudad: Bogotá (D-01, confirmada el 2026-11-24)
-- **Última actualización:** 2026-11-24 (F0-T01 a T11 y el spike S3 fusionados en `main`; D-04 y D-17 decididas)
+- **Última actualización:** 2026-12-11 (G0 aprobada; D-22 decidida)
 
 ## Estados
 
@@ -15,9 +15,11 @@
 
 | Qué | Depende de |
 | :-- | :-- |
-| Compuerta G0 | Los spikes S1, S2, S4 y S5 (pruebas físicas del responsable) |
 | Spike S5 en Android, Apple, Linux y segundo dispositivo (no bloquea G0) | Un despliegue con HTTPS (decisión del responsable, 2026-11-26; `spikes/S5-llaves.md` §3.3) |
-| Spike S2 parcial: conexión directa válida (relevo fuera de las dos redes, QUIC, dos casas), consumo del relevo y alternativas de transferencia de bloques | Decisión del responsable en G0: aceptar S2 parcial o repetir antes de F3 (`spikes/S2-red.md` §6) |
+| Spike S2 parcial (aceptado en G0): conexión directa válida, QUIC, consumo del relevo y alternativas de transferencia de bloques (no bloquea F1) | Antes de cerrar el diseño de F3 (`spikes/S2-red.md` §6) |
+| Spike S1 parcial (aceptado en G0): cédula, pasaporte 2026, segundo teléfono, cifras, legal, métodos sin NFC y catálogo (no bloquea F1) | Antes de F2 (`spikes/S1-humanidad.md` §8) |
+| Proveedor de prueba de documento: ZKPassport sin auditoría pública frente a ADR-003 | Decisión del responsable antes de F2 (`15` D-23) |
+| Red entre nodos: libp2p frente a I-8 | Decisión del responsable con ADR antes de F3 (`15` D-20) |
 
 ## F0 — Cimientos y spikes
 
@@ -34,16 +36,49 @@
 | F0-T09 | Esquemas y deriva | hecha | Claude Code | `tarea/F0-T09-esquemas-y-deriva`, [#9](https://github.com/oniriumagency/social/pull/9) | 2026-11-24 |
 | F0-T10 | Fuzzing | hecha | Claude Code | `tarea/F0-T10-fuzzing`, [#10](https://github.com/oniriumagency/social/pull/10) | 2026-11-24 |
 | F0-T11 | Comprobación de reglas de agentes | hecha | Claude Code | `tarea/F0-T11-reglas-en-ci`, [#3](https://github.com/oniriumagency/social/pull/3) | 2026-11-24 |
-| F0-S1 | Spike: prueba de humanidad (Colombia) | en curso (parcial: pasaporte anterior en Android; faltan cédula, pasaporte 2026, segundo teléfono, cifras, legal y métodos sin NFC) | Claude Code | `tarea/F0-S1-informe-parcial` | 2026-12-11 |
-| F0-S2 | Spike: red entre nodos | hecha (parcial; G0 decide) | Claude Code | [#21](https://github.com/oniriumagency/social/pull/21) | 2026-12-10 |
+| F0-S1 | Spike: prueba de humanidad (Colombia) | hecha (parcial; aceptado en G0) | Claude Code | [#26](https://github.com/oniriumagency/social/pull/26) | 2026-12-11 |
+| F0-S2 | Spike: red entre nodos | hecha (parcial; aceptado en G0) | Claude Code | [#21](https://github.com/oniriumagency/social/pull/21) | 2026-12-10 |
 | F0-S3 | Spike: zonas | hecha | Claude Code | `tarea/F0-S3-zonas`, [#11](https://github.com/oniriumagency/social/pull/11) | 2026-11-24 |
-| F0-S4 | Spike: gobernador | en curso (falta macOS) | Claude Code | [#23](https://github.com/oniriumagency/social/pull/23), [#24](https://github.com/oniriumagency/social/pull/24) | 2026-12-10 |
+| F0-S4 | Spike: gobernador | hecha (Windows; Linux de escritorio parcial; macOS y latencia de extremo a extremo en F3, decidido en G0) | Claude Code | [#23](https://github.com/oniriumagency/social/pull/23), [#24](https://github.com/oniriumagency/social/pull/24) | 2026-12-10 |
 | F0-S5 | Spike: llaves | hecha (Windows; resto tras despliegue) | Claude Code | [#19](https://github.com/oniriumagency/social/pull/19), [#20](https://github.com/oniriumagency/social/pull/20) | 2026-11-26 |
-| G0 | Compuerta | en curso: D-19 y D-21 decididas el 2026-12-11; faltan S1 y las demás decisiones | | | |
+| G0 | Compuerta | **aprobada el 2026-12-11** | Responsable | `tarea/G0-cierre` | 2026-12-11 |
 
 **Orden recomendado para empezar:** F0-T01, luego F0-T02 y F0-T04 en paralelo, luego F0-T05 → T06 → T07 → T08. Los spikes S1, S2, S4 y S5 pueden arrancar en cuanto exista F0-T01. S1 es el de mayor riesgo: conviene empezarlo cuanto antes.
 
-## F1 a F5
+## F1 — Core social (alfa cerrada por invitación)
+
+| ID | Tarea | Estado | Herramienta | Rama o PR | Fecha |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| F1-T01 | Esqueleto de la pasarela | pendiente | | | |
+| F1-T02 | Base de datos | pendiente | | | |
+| F1-T03 | Ingesta | pendiente | | | |
+| F1-T04 | Atestación de alfa | pendiente | | | |
+| F1-T05 | Delegación de dispositivos | pendiente | | | |
+| F1-T06 | Catálogo de zonas v0 | pendiente | | | |
+| F1-T07 | `social-zones` | pendiente | | | |
+| F1-T08 | Feed por zona | pendiente | | | |
+| F1-T09 | Hilos, republicaciones y borrado | pendiente | | | |
+| F1-T10 | Seguimiento, reacciones y perfil | pendiente | | | |
+| F1-T11 | Niveles altos por puntuación | pendiente | | | |
+| F1-T12 | Media v0 | pendiente | | | |
+| F1-T13 | Tiempo real | pendiente | | | |
+| F1-T14 | Límites de frecuencia | pendiente | | | |
+| F1-T15 | Moderación v0 | pendiente | | | |
+| F1-T16 | Sistema de diseño | pendiente | | | |
+| F1-T17 | Cliente de API y estado | pendiente | | | |
+| F1-T18 | Gestión de llaves en el cliente | pendiente | | | |
+| F1-T19 | Web: bienvenida | pendiente | | | |
+| F1-T20 | Web: feed y composición | pendiente | | | |
+| F1-T21 | Web: hilo, perfil y social | pendiente | | | |
+| F1-T22 | Web: endurecimiento | pendiente | | | |
+| F1-T23 | Escritorio: cáscara Tauri | pendiente | | | |
+| F1-T24 | Observabilidad | pendiente | | | |
+| F1-T25 | Pruebas de extremo a extremo | pendiente | | | |
+| F1-T26 | Pruebas de carga | pendiente | | | |
+| F1-T27 | Preproducción | pendiente | | | |
+| F1-T28 | Revisión de seguridad de F1 | pendiente | | | |
+
+## F2 a F5
 
 Las tablas de estado de cada fase se añaden aquí cuando se aprueba la compuerta anterior.
 
@@ -75,4 +110,4 @@ Notas de tareas que quedaron a medias. Formato:
 
 | Compuerta | Fecha | Resultado | Informe |
 | :-- | :-- | :-- | :-- |
-| — | — | — | — |
+| G0 | 2026-12-11 | Aprobada. ADR-001 a ADR-015 confirmados; S1 y S2 aceptados como parciales; S3 y S5 hechos; S4 hecho salvo macOS (pasa a F3); D-01 a D-04 resueltas; `05`, `07` y `08` actualizados. | `docs/spikes/`, `15` (registro del 2026-12-11) |

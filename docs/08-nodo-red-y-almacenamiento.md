@@ -20,14 +20,21 @@ Un proceso que corre dentro de la app de escritorio (Tauri) o como servicio en u
 | :-- | :-- | :-- | :-- |
 | Batería y carga | API de energía del sistema, o crate de batería | IOKit, o crate de batería | `/sys/class/power_supply`, o crate de batería |
 | Red medida | Costo de conexión de la API de red de Windows | `NWPathMonitor` (`isExpensive`, `isConstrained`) | Propiedad `Metered` de NetworkManager por D-Bus |
-| Temperatura | Sin API fiable | `ProcessInfo.thermalState` | `/sys/class/thermal` |
+| Temperatura | Sin API fiable (confirmado en S4: `sysinfo` no la leyó) | `ProcessInfo.thermalState` | `/sys/class/thermal` |
 | Uso de CPU y RAM | `sysinfo` | `sysinfo` | `sysinfo` |
 | Disco libre | `sysinfo` | `sysinfo` | `sysinfo` |
 | Actividad del usuario | Tiempo desde la última entrada | Tiempo de inactividad del sistema | Depende del entorno gráfico |
 
 **Regla de respaldo:** si una señal no está disponible o es dudosa, el gobernador asume el caso más conservador. Sin dato de red medida, se trata como medida salvo que sea Ethernet. Sin dato de temperatura, se usa la carga de CPU sostenida como aproximación.
 
-La cobertura real de esta tabla se confirma en el spike S4. El resultado se guarda en `docs/spikes/S4-gobernador.md` y esta tabla se actualiza.
+**Resultado del spike S4 (`spikes/S4-gobernador.md`, aceptado en G0 el 2026-12-11):**
+
+- **Windows:** se leyeron la batería, la red medida y la actividad, y se detectó un cambio en cada una. La temperatura no está disponible, así que se usa la regla de respaldo.
+- **Linux de escritorio:** se leyeron la temperatura y la red medida. La batería y la actividad no se midieron (equipo sin batería, prueba por SSH).
+- **Linux sin entorno gráfico:** todas las señales del sistema salen «no disponible» sin errores, y se aplica la regla de respaldo.
+- **macOS:** sin medir. Se mide en F3, al construir el nodo de escritorio (decisión del responsable en G0). Hasta entonces aplica la regla de respaldo.
+- **Latencia:** la sonda añade como mucho 1 s más la lectura. Nadie ha medido todavía cuánto tarda cada sistema en publicar el cambio; se mide en F3.
+- **Crates:** `starship-battery`, `sysinfo` y `windows`, con `zbus` en Linux y `objc2` en macOS (`spikes/S4-gobernador.md` §2).
 
 ### 2.2 Estados
 
@@ -77,7 +84,13 @@ La cobertura real de esta tabla se confirma en el spike S4. El resultado se guar
 | Transferencia | Petición-respuesta con verificación BLAKE3 por rangos |
 | Difusión | No se usa hasta F5 |
 
-- El atravesamiento de NAT no siempre funciona. Una parte del tráfico irá por relevos que opera el proyecto, y ese ancho de banda es un costo. El spike S2 mide la tasa de éxito real.
+- El atravesamiento de NAT no siempre funciona. Una parte del tráfico irá por relevos que opera el proyecto, y ese ancho de banda es un costo.
+- **Resultado del spike S2 (`spikes/S2-red.md`, aceptado como parcial en G0 el 2026-12-11):**
+  - El relevo funcionó con un portátil en datos móviles: 4 de 6 intentos, entre 13 y 36 Mbit/s, y todos los bloques llegaron íntegros.
+  - La conexión directa **no se midió de forma válida**, por un error de montaje. QUIC no se probó.
+  - La tasa de éxito, el consumo del relevo y las alternativas de transferencia se miden antes de cerrar el diseño de F3 (`spikes/S2-red.md` §6).
+  - **UPnP no es fiable:** la regla caducó sin renovarse. El nodo debe comprobar su alcance desde fuera con AutoNAT.
+- **libp2p y la invariante I-8:** libp2p trae su propia criptografía (`ring` y, con QUIC, `aws-lc-rs`) y su propia llave de nodo. Hay que decidirlo con ADR antes de F3 (`15` D-20).
 - **El relevo no da anonimato.** La IP de un nodo es visible para sus pares. Quien no quiera exponerla no debe operar un nodo.
 - Todo mensaje entrante tiene tamaño máximo, plazo y límite por par. Un par que envía datos inválidos se penaliza y, si reincide, se bloquea.
 - Los navegadores no hablan con los nodos; obtienen la media de la pasarela. Los clientes de escritorio intentan primero con los nodos y recurren a la pasarela.

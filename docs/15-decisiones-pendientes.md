@@ -25,6 +25,8 @@ Decisiones que corresponden al responsable humano. Cada una tiene un **valor por
 | D-19 | Llaves no extraíbles en web frente a I-8 (sin criptografía en TypeScript), incluida la llave raíz creada en web | La llave de dispositivo web es no extraíble y queda atada al navegador | F1-T18 | **Decidida el 2026-12-11** (dirección; la vía técnica, B o A, queda abierta hasta probar B en navegadores) |
 | D-20 | Cómo encaja libp2p (criptografía propia, `ring`, `aws-lc-rs`) con I-8 y `deny.toml` | La sonda de S2 queda fuera del repositorio | F3 | Pendiente; hallazgo del spike S2 |
 | D-21 | Recuperación social con guardianes cuando se pierde todo | Guardianes de confianza (por ejemplo 2 de 3) | F2 | **Decidida el 2026-12-11** (añadir guardianes; el diseño y el papel del registro se fijan con ADR en F2) |
+| D-22 | Verificación opcional al registrarse y cuenta de pago («Contribuyente») | Recordatorios sin premio; contribuyente como rol aparte del nivel, con pago no enlazado | F2 | **Decidida el 2026-12-11** (dirección; privilegios y cobro con ADR antes de implementarlos) |
+| D-23 | Proveedor de prueba de documento sin auditoría pública (ZKPassport) frente a ADR-003 | Conseguir o encargar una auditoría pública | F2 | Pendiente; hallazgo del spike S1 |
 
 ---
 
@@ -182,7 +184,15 @@ Choca, por tanto, con `bans`, con la decisión del 2026-11-26 de frenar todo cra
 - **C. Otra biblioteca de red** que use solo primitivas de `social-crypto`. Aún no se ha revisado ninguna candidata (pendiente de `spikes/S2-red.md` §6). Reescribiría `docs/08` §3.
 - **D. Aislar la red:** el código de red vive en un espacio de trabajo o proceso propio, con su política de dependencias, como ya se hace con `fuzz/`, sin tocar la regla del espacio principal. Los eventos llegan al núcleo como bytes y se validan allí (I-9).
 
-**Recomendación:** ninguna firme hasta revisar alternativas (C). Con lo que hay hoy, D parece la que menos toca las reglas actuales. Cambia `deny.toml` o la estructura del repositorio (zona sensible), así que lo decide el responsable con ADR antes de F3.
+**Alternativas revisadas (2026-12-11):**
+
+- **iroh 1.7.** Hace lo mismo que libp2p: conexión directa, relevo y atravesamiento de NAT. Exige `ring` (vía `noq-proto`), crea su propia llave de nodo y no encontramos auditoría pública. No resuelve el choque.
+- **quinn 0.11 con rustls 0.23, sin proveedor criptográfico por defecto.** No arrastra `ring` ni `aws-lc-rs`, y rustls admite un proveedor criptográfico propio que `social-crypto` podría implementar (zona sensible). Cumple I-8, pero no trae atravesamiento de NAT ni relevo: habría que construirlos en F3.
+
+Quedan dos caminos reales: C con quinn (las reglas intactas, más trabajo en F3) o D. El responsable pidió no elegir todavía (2026-12-11).
+
+**Recomendación:** ninguna firme. Cualquier opción cambia `deny.toml`, `social-crypto` o la estructura del repositorio (zona sensible), así que lo decide el responsable con ADR antes de F3.
+
 ## D-21. Recuperación social con guardianes — DECIDIDA
 
 **Decisión del responsable (2026-12-11):** se añade a la escalera de recuperación (`05` §11) un paso con **guardianes**: personas de confianza que el usuario elige (por ejemplo 2 de 3) y que, juntas, le ayudan a recuperar la cuenta cuando perdió todos sus dispositivos, la passkey y la frase. La decisión vino de la pregunta del responsable sobre si soporte podría recuperar una cuenta.
@@ -196,6 +206,18 @@ Choca, por tanto, con `bans`, con la decisión del 2026-11-26 de frenar todo cra
 - **Billetera.** La llave de billetera se recupera «igual que la llave raíz» (`05` §11): decidir si los guardianes la cubren, sin enlazar cuenta y billetera (I-5); se resuelve en F4 a más tardar.
 - **Privacidad.** Quién es guardián de quién no debe publicarse ni enlazar cuentas con billeteras o nodos (I-5).
 - **Requisitos del guardián.** Nivel mínimo, cuántos, cómo se cambian.
+
+## D-22. Verificación opcional y contribuyente — DECIDIDA
+
+**Decisión del responsable (2026-12-11):** para reducir la fricción, la verificación más allá del nivel 1 se puede omitir al registrarse y se recuerda de vez en cuando. Se añade una cuenta de pago mensual, «Contribuyente» (el nombre puede cambiar), con privilegios por definir. Tras la recomendación del coordinador, el contribuyente queda como **rol aparte del nivel**: pagar nunca sube la confianza, y el pago no se relaciona con la cuenta (`05` §4.1, ADR-024).
+
+**Qué queda por definir (ADR antes de implementarlo):** los privilegios, sin tocar la tabla de niveles; el precio; el cobro mensual con vales firmados a ciegas, sin enlazar los periodos; el pago en tiendas de apps, que pueden exigir su propio sistema; la frecuencia de los recordatorios; y el aspecto de la insignia.
+
+## D-23. ZKPassport sin auditoría pública frente a ADR-003
+
+El spike S1 (`spikes/S1-humanidad.md` §2) concluye que ZKPassport es el proveedor que menos choca con los pilares, pero no tiene auditoría pública. ADR-003 dice que lo que no la tenga no se adopta. Self tiene auditorías, pero publica un identificador global del pasaporte y envía los datos a su TEE.
+
+**Opciones:** (A) esperar a que ZKPassport publique una auditoría; (B) encargarla nosotros (presupuesto, D-12); (C) cambiar ADR-003 con un nuevo ADR, con el riesgo que eso supone; (D) otro proveedor que aparezca. Lo decide el responsable antes de F2.
 
 ---
 
@@ -214,3 +236,5 @@ Choca, por tanto, con `bans`, con la decisión del 2026-11-26 de frenar todo cra
 | 2026-11-26 | — | El control de dependencias de Rust falla con cualquier crate sin mantenimiento, directo o transitivo (`unmaintained = "all"`). Cada excepción lleva su justificación escrita; la de `mach` (RUSTSEC-2020-0168) se retira al cerrar el spike S4. | `deny.toml`, `11`, `spikes/S4` |
 | 2026-12-11 | D-19 | En web la llave de dispositivo es no extraíble y queda atada al navegador; cambiar de navegador es un dispositivo nuevo. La vía técnica queda abierta. | `05` §11, `10` §2, `15`, ADR-022 |
 | 2026-12-11 | D-21 | Añadir recuperación social con guardianes (por ejemplo 2 de 3). Diseño con ADR en F2. | `05` §11, `12`, `15`, ADR-023 |
+| 2026-12-11 | G0 | El responsable confirma ADR-001 a ADR-015; acepta como parciales los spikes S1 y S2; la cédula se prueba después de G0; macOS del gobernador se mide en F3. | `05` §5.1, `07` §2.1, `08` §2.1 y §3, ADR, `PROGRESO.md` |
+| 2026-12-11 | D-22 | Verificación opcional al registrarse, con recordatorios sin premio; «Contribuyente» como rol de pago aparte del nivel, con pago no enlazado a la cuenta. | `05` §4.1, `15`, ADR-024 |
