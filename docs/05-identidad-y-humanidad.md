@@ -307,8 +307,8 @@ En F4, cada identidad de nivel 3 crea una billetera con el ámbito `social/v1/wa
 | Secreto | Dónde vive | Cómo se recupera |
 | :-- | :-- | :-- |
 | Secreto de identidad (Semaphore) | Derivado con HKDF de la salida PRF de una passkey sincronizada, o aleatorio en el almacén seguro si no hay PRF | Passkey sincronizada; frase de recuperación de 24 palabras |
-| Llave raíz de cuenta | Almacén seguro del sistema operativo; en web, llave no extraíble | Copia cifrada con una clave derivada del secreto de identidad; frase de recuperación |
-| Llave de dispositivo | En cada dispositivo, nunca se copia | No se recupera: se emite una nueva |
+| Llave raíz de cuenta | Almacén seguro del sistema operativo. En web se crea, se respalda y no se guarda en el navegador (ADR-022) | Copia cifrada con una clave derivada del secreto de identidad; frase de recuperación; guardianes (paso 3) |
+| Llave de dispositivo | En cada dispositivo, nunca se copia. En web, no extraíble y atada al navegador: otro navegador es otro dispositivo (ADR-022) | No se recupera: se emite una nueva |
 | Llave de billetera | Igual que la llave raíz | Igual que la llave raíz |
 
 **Delegación.** La llave raíz firma `device.grant` para cada dispositivo, con permisos y caducidad. `device.revoke` lo anula.
@@ -317,7 +317,8 @@ En F4, cada identidad de nivel 3 crea una billetera con el ámbito `social/v1/wa
 
 1. **Otro dispositivo propio activo:** autoriza al nuevo con un QR.
 2. **Passkey sincronizada o frase:** se regenera el secreto de identidad y se descifra la copia de la llave raíz.
-3. **Se perdió todo:** se repite un método ya usado. El registro reconoce su nullifier, retira el compromiso anterior de los árboles y añade el nuevo con el nivel que ese método otorga. Límite: una vez por época y método. La cuenta anterior caduca al final de su época; la identidad nueva crea una cuenta nueva. Seguidores e historial no se trasladan, porque nada relaciona ambas cuentas.
+3. **Guardianes:** personas de confianza que el usuario eligió (por ejemplo 2 de 3) le ayudan a recuperar la cuenta. El mecanismo, sus salvaguardas y qué se conserva (seguidores, historial, secreto de identidad) se fijan con ADR en F2 (ADR-023, `15` D-21).
+4. **Se perdió todo, también los guardianes:** se repite un método ya usado. El registro reconoce su nullifier, retira el compromiso anterior de los árboles y añade el nuevo con el nivel que ese método otorga. Límite: una vez por época y método. La cuenta anterior caduca al final de su época; la identidad nueva crea una cuenta nueva. Seguidores e historial no se trasladan, porque nada relaciona ambas cuentas.
 
 **Rotación de llave raíz comprometida:** `account.rotate` firmado por la llave antigua, o autorizado por el registro con una prueba del mismo ámbito y época. Retraso de 72 horas, cancelable por la llave antigua.
 

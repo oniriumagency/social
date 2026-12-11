@@ -35,11 +35,11 @@
 | F0-T10 | Fuzzing | hecha | Claude Code | `tarea/F0-T10-fuzzing`, [#10](https://github.com/oniriumagency/social/pull/10) | 2026-11-24 |
 | F0-T11 | Comprobación de reglas de agentes | hecha | Claude Code | `tarea/F0-T11-reglas-en-ci`, [#3](https://github.com/oniriumagency/social/pull/3) | 2026-11-24 |
 | F0-S1 | Spike: prueba de humanidad (Colombia) | pendiente | | | |
-| F0-S2 | Spike: red entre nodos | en revisión | Claude Code | `tarea/F0-S2-red` | 2026-12-09 |
+| F0-S2 | Spike: red entre nodos | hecha (parcial; G0 decide) | Claude Code | [#21](https://github.com/oniriumagency/social/pull/21) | 2026-12-10 |
 | F0-S3 | Spike: zonas | hecha | Claude Code | `tarea/F0-S3-zonas`, [#11](https://github.com/oniriumagency/social/pull/11) | 2026-11-24 |
-| F0-S4 | Spike: gobernador | en curso | Claude Code | `tarea/F0-S4-gobernador` | 2026-11-26 |
-| F0-S5 | Spike: llaves | en revisión | Claude Code | `tarea/F0-S5-llaves` | 2026-11-26 |
-| G0 | Compuerta | pendiente | | | |
+| F0-S4 | Spike: gobernador | en curso (falta macOS) | Claude Code | [#23](https://github.com/oniriumagency/social/pull/23), [#24](https://github.com/oniriumagency/social/pull/24) | 2026-12-10 |
+| F0-S5 | Spike: llaves | hecha (Windows; resto tras despliegue) | Claude Code | [#19](https://github.com/oniriumagency/social/pull/19), [#20](https://github.com/oniriumagency/social/pull/20) | 2026-11-26 |
+| G0 | Compuerta | en curso: D-19 y D-21 decididas el 2026-12-11; faltan S1 y las demás decisiones | | | |
 
 **Orden recomendado para empezar:** F0-T01, luego F0-T02 y F0-T04 en paralelo, luego F0-T05 → T06 → T07 → T08. Los spikes S1, S2, S4 y S5 pueden arrancar en cuanto exista F0-T01. S1 es el de mayor riesgo: conviene empezarlo cuanto antes.
 
