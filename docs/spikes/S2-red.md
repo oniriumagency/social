@@ -3,8 +3,8 @@
 > Estado: **parcial.** De los cinco pedidos de `docs/12` (F0-S2) se cumple uno: 100 MB por
 > relevo con verificación BLAKE3 por bloques. La tasa de conexión directa **no se midió de forma
 > válida** (§4), no hubo dos redes domésticas, no se midió el consumo del relevo y no se revisaron
-> las alternativas de transferencia de bloques. El responsable decide en G0 si acepta S2 así o se
-> repite la medición (§6).
+> las alternativas de transferencia de bloques. El responsable lo aceptó como parcial en G0
+> (2026-12-11); lo pendiente (§6) se mide antes de cerrar el diseño de F3.
 
 ## 1. Pregunta
 

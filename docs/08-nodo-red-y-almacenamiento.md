@@ -33,8 +33,8 @@ Un proceso que corre dentro de la app de escritorio (Tauri) o como servicio en u
 - **Linux de escritorio:** se leyeron la temperatura y la red medida. La batería y la actividad no se midieron (equipo sin batería, prueba por SSH).
 - **Linux sin entorno gráfico:** todas las señales del sistema salen «no disponible» sin errores, y se aplica la regla de respaldo.
 - **macOS:** sin medir. Se mide en F3, al construir el nodo de escritorio (decisión del responsable en G0). Hasta entonces aplica la regla de respaldo.
-- **Latencia:** la sonda añade como mucho 1 s más la lectura. Nadie ha medido todavía cuánto tarda cada sistema en publicar el cambio; se mide en F3.
-- **Crates:** `starship-battery`, `sysinfo` y `windows`, con `zbus` en Linux y `objc2` en macOS (`spikes/S4-gobernador.md` §2).
+- **Latencia:** la sonda añade como mucho 1 s más la lectura. Nadie ha medido todavía cuánto tarda cada sistema en publicar el cambio.
+- **Crates:** `starship-battery`, `sysinfo` y `windows`, con `zbus` en Linux y `objc2` en macOS (`spikes/S4-gobernador.md` §2). La actividad en Windows se leyó con `user-idle`, que no tiene publicaciones desde 2023 y no es candidato para el gobernador: la vía para Windows se decide al implementar `crates/social-governor`.
 
 ### 2.2 Estados
 

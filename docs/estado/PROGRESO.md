@@ -2,10 +2,10 @@
 
 **Este archivo es la memoria compartida entre sesiones y herramientas.** Todo agente lo lee al empezar y lo actualiza al elegir, entregar y cerrar una tarea. El detalle de cada tarea está en `docs/12-plan-de-desarrollo.md`.
 
-- **Fase actual:** F1 — Core social (alfa cerrada por invitación) (G0 aprobada el 2026-12-11)
-- **Siguiente compuerta:** G1
+- **Fase actual:** F0 — Cimientos y spikes de riesgo. El informe de G0 está en revisión (`G0-informe.md`); F1 empieza cuando el responsable lo apruebe por escrito allí.
+- **Siguiente compuerta:** G0
 - **País del piloto:** Colombia. Ciudad: Bogotá (D-01, confirmada el 2026-11-24)
-- **Última actualización:** 2026-12-11 (G0 aprobada; D-22 decidida)
+- **Última actualización:** 2026-12-11 (decisiones de G0 tomadas; informe de G0 en revisión; D-22 decidida)
 
 ## Estados
 
@@ -18,6 +18,8 @@
 | Spike S5 en Android, Apple, Linux y segundo dispositivo (no bloquea G0) | Un despliegue con HTTPS (decisión del responsable, 2026-11-26; `spikes/S5-llaves.md` §3.3) |
 | Spike S2 parcial (aceptado en G0): conexión directa válida, QUIC, consumo del relevo y alternativas de transferencia de bloques (no bloquea F1) | Antes de cerrar el diseño de F3 (`spikes/S2-red.md` §6) |
 | Spike S1 parcial (aceptado en G0): cédula, pasaporte 2026, segundo teléfono, cifras, legal, métodos sin NFC y catálogo (no bloquea F1) | Antes de F2 (`spikes/S1-humanidad.md` §8) |
+| F1-T06 (catálogo de zonas): dato oficial de IDECA y DANE, y sus licencias, incluida la ODbL del catálogo | Descarga del dato (bloqueada por la red del entorno) y consulta con el abogado (D-12) (`spikes/S3-zonas.md` §6) |
+| Spike S4: macOS (no bloquea F1); la excepción de `mach` en `deny.toml` sigue hasta cerrarlo | F3 (decisión del responsable en G0) |
 | Proveedor de prueba de documento: ZKPassport sin auditoría pública frente a ADR-003 | Decisión del responsable antes de F2 (`15` D-23) |
 | Red entre nodos: libp2p frente a I-8 | Decisión del responsable con ADR antes de F3 (`15` D-20) |
 
@@ -39,13 +41,15 @@
 | F0-S1 | Spike: prueba de humanidad (Colombia) | hecha (parcial; aceptado en G0) | Claude Code | [#26](https://github.com/oniriumagency/social/pull/26) | 2026-12-11 |
 | F0-S2 | Spike: red entre nodos | hecha (parcial; aceptado en G0) | Claude Code | [#21](https://github.com/oniriumagency/social/pull/21) | 2026-12-10 |
 | F0-S3 | Spike: zonas | hecha | Claude Code | `tarea/F0-S3-zonas`, [#11](https://github.com/oniriumagency/social/pull/11) | 2026-11-24 |
-| F0-S4 | Spike: gobernador | hecha (Windows; Linux de escritorio parcial; macOS y latencia de extremo a extremo en F3, decidido en G0) | Claude Code | [#23](https://github.com/oniriumagency/social/pull/23), [#24](https://github.com/oniriumagency/social/pull/24) | 2026-12-10 |
+| F0-S4 | Spike: gobernador | en curso (Windows hecho; Linux de escritorio parcial; macOS en F3 por decisión de G0; latencia de extremo a extremo sin medir) | Claude Code | [#23](https://github.com/oniriumagency/social/pull/23), [#24](https://github.com/oniriumagency/social/pull/24) | 2026-12-10 |
 | F0-S5 | Spike: llaves | hecha (Windows; resto tras despliegue) | Claude Code | [#19](https://github.com/oniriumagency/social/pull/19), [#20](https://github.com/oniriumagency/social/pull/20) | 2026-11-26 |
-| G0 | Compuerta | **aprobada el 2026-12-11** | Responsable | `tarea/G0-cierre` | 2026-12-11 |
+| G0 | Compuerta | en revisión: decisiones tomadas el 2026-12-11; falta la aprobación escrita en `G0-informe.md` | Claude Code | `tarea/G0-cierre` | 2026-12-11 |
 
 **Orden recomendado para empezar:** F0-T01, luego F0-T02 y F0-T04 en paralelo, luego F0-T05 → T06 → T07 → T08. Los spikes S1, S2, S4 y S5 pueden arrancar en cuanto exista F0-T01. S1 es el de mayor riesgo: conviene empezarlo cuanto antes.
 
 ## F1 — Core social (alfa cerrada por invitación)
+
+No empieza hasta que el responsable apruebe `G0-informe.md`.
 
 | ID | Tarea | Estado | Herramienta | Rama o PR | Fecha |
 | :-- | :-- | :-- | :-- | :-- | :-- |
@@ -110,4 +114,4 @@ Notas de tareas que quedaron a medias. Formato:
 
 | Compuerta | Fecha | Resultado | Informe |
 | :-- | :-- | :-- | :-- |
-| G0 | 2026-12-11 | Aprobada. ADR-001 a ADR-015 confirmados; S1 y S2 aceptados como parciales; S3 y S5 hechos; S4 hecho salvo macOS (pasa a F3); D-01 a D-04 resueltas; `05`, `07` y `08` actualizados. | `docs/spikes/`, `15` (registro del 2026-12-11) |
+| G0 | 2026-12-11 | En revisión: pendiente de la aprobación escrita del responsable. | [`G0-informe.md`](G0-informe.md) |

@@ -189,7 +189,7 @@ Choca, por tanto, con `bans`, con la decisión del 2026-11-26 de frenar todo cra
 - **iroh 1.7.** Hace lo mismo que libp2p: conexión directa, relevo y atravesamiento de NAT. Exige `ring` (vía `noq-proto`), crea su propia llave de nodo y no encontramos auditoría pública. No resuelve el choque.
 - **quinn 0.11 con rustls 0.23, sin proveedor criptográfico por defecto.** No arrastra `ring` ni `aws-lc-rs`, y rustls admite un proveedor criptográfico propio que `social-crypto` podría implementar (zona sensible). Cumple I-8, pero no trae atravesamiento de NAT ni relevo: habría que construirlos en F3.
 
-Quedan dos caminos reales: C con quinn (las reglas intactas, más trabajo en F3) o D. El responsable pidió no elegir todavía (2026-12-11).
+Siguen abiertas A, C (con quinn: las reglas intactas, más trabajo en F3) y D. El responsable pidió no elegir todavía (2026-12-11).
 
 **Recomendación:** ninguna firme. Cualquier opción cambia `deny.toml`, `social-crypto` o la estructura del repositorio (zona sensible), así que lo decide el responsable con ADR antes de F3.
 
@@ -211,7 +211,16 @@ Quedan dos caminos reales: C con quinn (las reglas intactas, más trabajo en F3)
 
 **Decisión del responsable (2026-12-11):** para reducir la fricción, la verificación más allá del nivel 1 se puede omitir al registrarse y se recuerda de vez en cuando. Se añade una cuenta de pago mensual, «Contribuyente» (el nombre puede cambiar), con privilegios por definir. Tras la recomendación del coordinador, el contribuyente queda como **rol aparte del nivel**: pagar nunca sube la confianza, y el pago no se relaciona con la cuenta (`05` §4.1, ADR-024).
 
-**Qué queda por definir (ADR antes de implementarlo):** los privilegios, sin tocar la tabla de niveles; el precio; el cobro mensual con vales firmados a ciegas, sin enlazar los periodos; el pago en tiendas de apps, que pueden exigir su propio sistema; la frecuencia de los recordatorios; y el aspecto de la insignia.
+**Qué queda por definir (ADR antes de implementarlo):**
+
+- Los privilegios. La recomendación de no tocar la tabla de niveles está pendiente de que el responsable la confirme.
+- El precio.
+- El cobro mensual sin enlazar los periodos entre sí. Los vales firmados a ciegas son la dirección de partida.
+- Cobrar en la web sin cargar nada de terceros (I-6), y el pago en tiendas de apps, que pueden exigir su propio sistema.
+- La marca pública de contribuyente, que es un cambio de protocolo (`06`, `spec/` y vectores).
+- La frecuencia de los recordatorios y la revisión legal de su texto (`10` §6.1).
+- El aspecto de la insignia.
+- Añadir esta vía de ingresos a `01` §5.
 
 ## D-23. ZKPassport sin auditoría pública frente a ADR-003
 
