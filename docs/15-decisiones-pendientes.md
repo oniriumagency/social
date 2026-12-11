@@ -213,7 +213,7 @@ Siguen abiertas A, C (con quinn: las reglas intactas, más trabajo en F3) y D. E
 
 **Qué queda por definir (ADR antes de implementarlo):**
 
-- Los privilegios. La recomendación de no tocar la tabla de niveles está pendiente de que el responsable la confirme.
+- Los privilegios, incluido si el rol puede quitar límites de la tabla de niveles. El responsable lo aplazó a este ADR (2026-12-11). La recomendación del autor es que no, porque esos límites frenan a las granjas.
 - El precio.
 - El cobro mensual sin enlazar los periodos entre sí. Los vales firmados a ciegas son la dirección de partida.
 - Cobrar en la web sin cargar nada de terceros (I-6), y el pago en tiendas de apps, que pueden exigir su propio sistema.

@@ -91,7 +91,7 @@ El nivel se decide por la **combinación más fuerte**, no por la suma. Diez mé
 
 **Contribuyente** es un **rol aparte del nivel** para quien paga una suscripción mensual. Sus privilegios se definen más adelante, con estos límites:
 
-1. **Pagar nunca sube el nivel ni el puntaje de confianza** (decisión del responsable). Un contribuyente sin verificar sigue en nivel 1. **Recomendación, pendiente de que el responsable la confirme:** que el rol tampoco conceda ningún privilegio de la tabla de niveles (límites de publicación, imágenes, peso en los feeds, avalar, billetera ni puntos).
+1. **Pagar nunca sube el nivel ni el puntaje de confianza** (decisión del responsable). Un contribuyente sin verificar sigue en nivel 1. Si el rol puede conceder privilegios de la tabla de niveles (límites de publicación, imágenes, peso en los feeds, avalar, billetera o puntos) **queda abierto**: el responsable lo aplazó al ADR de privilegios del contribuyente (2026-12-11). **Recomendación del autor:** que no los conceda, porque los límites del nivel 1 son lo que frena a las granjas.
 2. **Recomendación, sin decidir:** que la insignia de nivel y la de contribuyente se distingan a simple vista, para que la de nivel siga significando «qué tan probable es que sea humano», nunca «pagó».
 3. **El pago no se relaciona con la cuenta** (decisión del responsable; I-5). Ni el servicio de cobro ni la pasarela pueden unir el medio de pago con la cuenta. Lo que se publica de la cuenta lleva como mucho «contribuyente», nunca datos del pago. **Dirección de partida, no decidida:** pagar aparte y canjear un vale firmado a ciegas, como en las cuentas secundarias (§9). §9 no sirve tal cual, porque exige una prueba contra el grupo de nivel 3 y un tope por humano, y aquí el pago es mensual.
 
