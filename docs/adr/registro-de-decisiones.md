@@ -22,7 +22,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 - **Invariantes y amenazas.** Qué invariante o punto de `04` toca, si toca alguno.
 ```
 
-**Estado.** ADR-001 a ADR-015 salen de la auditoría del 2026-11-23: aceptados, pendientes de confirmación en la compuerta G0. ADR-016 a ADR-019 son decisiones del responsable del proyecto. ADR-020 y ADR-021 salen de F0-T06 y F0-T07 y los aceptó el responsable el 2026-11-24.
+**Estado.** ADR-001 a ADR-015 salen de la auditoría del 2026-11-23: aceptados, pendientes de confirmación en la compuerta G0. ADR-016 a ADR-019 son decisiones del responsable del proyecto. ADR-020 y ADR-021 salen de F0-T06 y F0-T07 y los aceptó el responsable el 2026-11-24. ADR-022 y ADR-023 son decisiones del responsable del 2026-12-11 (D-19 y D-21).
 
 | ADR | Decisión |
 | :-- | :-- |
@@ -47,6 +47,8 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 | 019 | El piloto es Colombia |
 | 020 | Precisiones de la envoltura v1 |
 | 021 | Reglas de validación por tipo v1 |
+| 022 | En web, llave de dispositivo no extraíble y atada al navegador |
+| 023 | Recuperación social con guardianes; soporte nunca recupera cuentas |
 
 ---
 
@@ -241,3 +243,27 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 - **Descartado.** Confiar en que el almacén nunca guarde delegaciones imposibles: la validación universal no debe depender del almacén de cada participante. Consultar solo la delegación más reciente: renovar invalidaría en silencio eventos ya aceptados.
 - **Consecuencias.** Cualquier participante decide igual con los vectores de `spec/vectors/validation.json`. El almacén de delegaciones guarda el historial, no solo la última. La semántica temporal de la revocación queda abierta (D-18).
 - **Invariantes y amenazas.** Refuerza I-9. Ligado a `04` §6 (núcleo) y a D-18.
+
+## ADR-022. En web, llave de dispositivo no extraíble y atada al navegador
+
+- **Fecha y estado.** 2026-12-11. Aceptada en su dirección (decisión D-19); la vía técnica queda abierta entre B y A. Tareas: F1-T18 y F1-T19.
+- **Contexto.** `10` §2 y `05` §11 piden llaves no extraíbles en web, y en el navegador eso solo existe como `CryptoKey` de WebCrypto; I-8 prohíbe la criptografía en TypeScript. El spike S5 midió en Windows que Chrome, Edge y Firefox crean, conservan y usan una llave Ed25519 no exportable (`spikes/S5-llaves.md` §3.2). Opciones completas en `15` D-19.
+- **Decisión.**
+  1. En web, la llave de dispositivo es no extraíble y queda atada a ese navegador. Cambiar de navegador es un dispositivo nuevo: se crea otra llave y se autoriza con `device.grant` desde otro dispositivo propio (QR), con la passkey sincronizada o con la frase.
+  2. La llave raíz se crea en el núcleo WASM, se respalda (frase o copia cifrada) y después no se guarda en el navegador.
+  3. **Vía técnica B** (WebCrypto llamado desde `social-crypto` compilado a WASM, con `web-sys`): la regla «sin criptografía en TypeScript» y su lint quedan como están. Antes de adoptarla se prueba en Chrome, Edge y Firefox con IndexedDB, y se define qué hace un navegador sin Ed25519 en WebCrypto. Las dependencias nuevas de `social-crypto` son zona sensible y las aprueba el responsable.
+  4. Si B no se confirma, la vía A (un módulo mínimo de TypeScript con WebCrypto) cambia I-8 y exige una aprobación aparte del responsable, con su propio ADR.
+- **Descartado.** C (llave extraíble con caducidad corta): un XSS copia la llave. D (la web no firma): F1 dejaría de ser primero web.
+- **Consecuencias.** Un usuario solo web necesita la frase o la passkey para autorizar otro navegador. En web firma el navegador, no el crate auditado: la auditoría de G2 debe cubrir esa frontera.
+- **Invariantes y amenazas.** Con B no cambia ninguna invariante. Cubre la fila «XSS y robo de llaves» de `04`.
+
+## ADR-023. Recuperación social con guardianes; soporte nunca recupera cuentas
+
+- **Fecha y estado.** 2026-12-11. Aceptada en su dirección (decisión D-21); el diseño se fija con un ADR de F2. Tareas: la de recuperación de F2.
+- **Contexto.** Hoy, quien pierde dispositivos, passkey y frase solo puede re-inscribirse con el documento y empieza una cuenta nueva sin seguidores ni historial (`05` §11). El responsable preguntó si soporte podría recuperar la cuenta: no puede, porque nada en el servidor relaciona cuenta e identidad civil y ningún operador puede firmar por un usuario (pilares 1 y 3).
+- **Decisión.**
+  1. La escalera de recuperación añade un paso con guardianes: personas de confianza que el usuario elige (por ejemplo 2 de 3) y que, juntas, le devuelven la cuenta.
+  2. Soporte y el operador nunca pueden recuperar una cuenta ni cambiar su llave.
+  3. El ADR de F2 elige el mecanismo: partes cifradas de la copia de la llave raíz (reparto de secreto con una biblioteca auditada vía `social-crypto`, ADR-003) o rotación de la llave raíz firmada por k de n guardianes (cambio de protocolo: `06`, esquemas y vectores).
+- **Consecuencias.** La rotación por guardianes lleva el mismo retraso de 72 horas, cancelable por la llave antigua, y avisa a todos los dispositivos. Quién es guardián de quién no se publica ni relaciona cuentas con billeteras o nodos (I-5).
+- **Invariantes y amenazas.** No cambia ninguna invariante. Añade una amenaza a `04` en F2: guardianes que se confabulan.
