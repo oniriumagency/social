@@ -82,5 +82,6 @@ No se publica todavía el catálogo de `spec/methods/`. Lo único confirmado es 
 4. Tiempos de la prueba ZK en el teléfono y de Semaphore en Tauri y Rust.
 5. Derechos de petición a la Registraduría y a la Cancillería.
 6. Revisión legal, métodos sin NFC y catálogo.
+7. Comprobar que los circuitos de ZKPassport se pueden integrar dentro de la app de Social. Hoy su SDK abre la app de ZKPassport para generar la prueba, y la verificación debe ocurrir en Social, sin enviar al usuario a una app de terceros.
 
 **Recomendación provisional (no es decisión):** tomar **ZKPassport** como candidato principal para `chip`, condicionado a encontrar o encargar una auditoría de sus circuitos antes de F2, y descartar en su forma actual las rutas que publican un identificador global (Self, Rarimo). El borrador de ADR se escribe cuando S1 cierre.
