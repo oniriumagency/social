@@ -119,4 +119,4 @@ de la regla.
 - **Consumo aislado de un relevo.**
 - **Alternativas de transferencia de bloques** (estado actual frente a petición-respuesta propia
   con BLAKE3 por rangos): trabajo de escritorio, no necesita equipos.
-- **Cuándo:** lo decide el responsable en G0 (aceptar S2 parcial y medir en F3, o repetir antes).
+- **Cuándo:** antes de cerrar el diseño de F3. El responsable aceptó S2 como parcial en G0 (2026-12-11).

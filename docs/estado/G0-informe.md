@@ -47,6 +47,7 @@ Ninguno afecta a F1. Las vulnerabilidades concretas, si las hubiera, no se descr
 Ninguna decisión pendiente bloquea el inicio de F1. Lo que sí bloquea tareas concretas de F1:
 
 - **F1-T06 (catálogo de zonas):** falta el dato oficial de IDECA y DANE y la consulta de sus licencias con el abogado, incluida la ODbL del catálogo (`spikes/S3-zonas.md` §6; D-12).
+- **F1-T18 (gestión de llaves en el cliente):** D-19 está decidida en su dirección, pero la vía técnica (B o A) sigue abierta hasta probar B en los navegadores (`15` D-19).
 - **F1-T27 (preproducción):** D-13, proveedor de infraestructura.
 - **G1 (alfa con usuarios reales):** D-09 (política de contenido), D-11 (entidad legal) y D-12 (presupuesto de auditoría y asesoría legal).
 
