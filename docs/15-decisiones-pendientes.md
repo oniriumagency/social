@@ -22,9 +22,9 @@ Decisiones que corresponden al responsable humano. Cada una tiene un **valor por
 | D-16 | Política de retos: frecuencia, plazos y efecto en el puntaje | Valores de `05` §6.2 | F2-T24 | Pendiente de calibrar |
 | D-17 | Exigir que los eventos viajen en su forma canónica exacta | Forma canónica obligatoria | — | **Decidida el 2026-11-24** |
 | D-18 | Efecto de una revocación sobre eventos fechados antes de ella | La revocación vale desde su `created_at` (`06` §4) | F3 | Pendiente; propuesta del responsable el 2026-11-24 |
-| D-19 | Llaves no extraíbles en web frente a I-8 (sin criptografía en TypeScript), incluida la llave raíz creada en web | La llave de dispositivo web es no extraíble y queda atada al navegador | F1-T18 | **Decidida el 2026-12-11** (dirección; la vía técnica, B o A, se fija en el ADR-022) |
+| D-19 | Llaves no extraíbles en web frente a I-8 (sin criptografía en TypeScript), incluida la llave raíz creada en web | La llave de dispositivo web es no extraíble y queda atada al navegador | F1-T18 | **Decidida el 2026-12-11** (dirección; la vía técnica, B o A, queda abierta hasta probar B en navegadores) |
 | D-20 | Cómo encaja libp2p (criptografía propia, `ring`, `aws-lc-rs`) con I-8 y `deny.toml` | La sonda de S2 queda fuera del repositorio | F3 | Pendiente; hallazgo del spike S2 |
-| D-21 | Recuperación social con guardianes cuando se pierde todo | Guardianes de confianza (por ejemplo 2 de 3) recuperan la cuenta; soporte nunca puede | F2 | **Decidida el 2026-12-11** (dirección; el diseño se fija con ADR en F2) |
+| D-21 | Recuperación social con guardianes cuando se pierde todo | Guardianes de confianza (por ejemplo 2 de 3) | F2 | **Decidida el 2026-12-11** (añadir guardianes; el diseño y el papel del registro se fijan con ADR en F2) |
 
 ---
 
@@ -138,7 +138,7 @@ Hoy una revocación de dispositivo solo afecta a los eventos con `created_at` ig
 
 ## D-19. Llaves no extraíbles en web frente a I-8 — DECIDIDA
 
-**Decisión del responsable (2026-12-11):** en web la llave de dispositivo es **no extraíble y queda atada al navegador**. Cambiar de navegador equivale a un dispositivo nuevo: se crea otra llave y se autoriza desde otro dispositivo propio (QR), con la passkey sincronizada o con la frase. La llave raíz se crea, se respalda y después no se guarda en el navegador. La vía técnica es B si se confirma en navegadores (Chrome, Edge y Firefox, con IndexedDB); si no, A, que cambia I-8 y exige una aprobación aparte (ADR-022).
+**Decisión del responsable (2026-12-11):** en web la llave de dispositivo es **no extraíble y queda atada al navegador**. Cambiar de navegador equivale a un dispositivo nuevo: se crea otra llave y se autoriza desde otro dispositivo propio (QR), con la passkey sincronizada o con la frase. La llave raíz se crea, se respalda y después no se guarda en el navegador. La vía técnica (B o A, abajo) no la decidió: queda abierta hasta probar B en navegadores. La recomendación sigue siendo B; A cambia I-8 y exigiría una aprobación aparte (ADR-022).
 
 **Contexto previo a la decisión:**
 
@@ -185,12 +185,15 @@ Choca, por tanto, con `bans`, con la decisión del 2026-11-26 de frenar todo cra
 **Recomendación:** ninguna firme hasta revisar alternativas (C). Con lo que hay hoy, D parece la que menos toca las reglas actuales. Cambia `deny.toml` o la estructura del repositorio (zona sensible), así que lo decide el responsable con ADR antes de F3.
 ## D-21. Recuperación social con guardianes — DECIDIDA
 
-**Decisión del responsable (2026-12-11):** se añade a la escalera de recuperación (`05` §11) un paso con **guardianes**: personas de confianza que el usuario elige (por ejemplo 2 de 3) y que, juntas, pueden devolverle la cuenta cuando perdió todos sus dispositivos, la passkey y la frase. Así conserva su cuenta, sus seguidores y su historial, que la re-inscripción con el documento no conserva. **Soporte y el operador nunca pueden recuperar una cuenta**: nadie fuera del usuario y sus guardianes tiene ese poder, y nada en el servidor relaciona cuenta e identidad civil.
+**Decisión del responsable (2026-12-11):** se añade a la escalera de recuperación (`05` §11) un paso con **guardianes**: personas de confianza que el usuario elige (por ejemplo 2 de 3) y que, juntas, le ayudan a recuperar la cuenta cuando perdió todos sus dispositivos, la passkey y la frase. La decisión vino de la pregunta del responsable sobre si soporte podría recuperar una cuenta.
 
 **Qué queda por diseñar (ADR en F2, antes de la tarea de recuperación):**
 
 - **Mecanismo.** Dos vías: (a) los guardianes guardan partes cifradas de la copia de la llave raíz (reparto de secreto con una biblioteca auditada, vía `social-crypto`); (b) los guardianes firman una rotación de la llave raíz (`account.rotate`) que el protocolo acepta con k de n firmas. La (b) cambia el protocolo: ADR, `06`, esquemas y vectores.
-- **Abuso.** Que los guardianes no puedan quedarse con la cuenta: retraso de 72 horas cancelable por la llave antigua, como la rotación actual, y aviso a todos los dispositivos.
+- **Abuso.** Que los guardianes no puedan quedarse con la cuenta. Con (b) cabe el retraso de 72 horas cancelable por la llave antigua y el aviso a los dispositivos; con (a) los guardianes reconstruyen la llave y no hay evento que retrasar, así que hace falta otra salvaguarda.
+- **Secreto de identidad.** Los guardianes devuelven la llave raíz, no el secreto de identidad, y `05` §8 lo exige para renovar cada época. Hay que decidir si también se respalda con los guardianes o si la recuperación termina en re-inscripción; de eso depende conservar seguidores e historial.
+- **Papel del registro.** Hoy el protocolo acepta un `account.rotate` autorizado por el registro con una prueba del usuario (`06` §4, `05` §11). Hay que decidir si eso se mantiene, se limita o se quita; quitarlo es un cambio de protocolo.
+- **Billetera.** La llave de billetera se recupera «igual que la llave raíz» (`05` §11): decidir si los guardianes la cubren, sin enlazar cuenta y billetera (I-5); se resuelve en F4 a más tardar.
 - **Privacidad.** Quién es guardián de quién no debe publicarse ni enlazar cuentas con billeteras o nodos (I-5).
 - **Requisitos del guardián.** Nivel mínimo, cuántos, cómo se cambian.
 
@@ -209,5 +212,5 @@ Choca, por tanto, con `bans`, con la decisión del 2026-11-26 de frenar todo cra
 | 2026-11-24 | D-03 | Modelo A: descuento financiado por el comercio. Sin aliados, solo se muestra el saldo y ventajas digitales sin costo dentro de la app; se ratifica con el dictamen de F4-T00. | `09` §7, `15`, `PROGRESO.md` |
 | 2026-11-24 | D-17 | Los eventos solo son válidos en su forma canónica JCS exacta (`E_JSON_NOT_CANONICAL`). | `06` §1 y §3, `15`, ADR-020, `spec/vectors/envelope.json`, `PROGRESO.md` |
 | 2026-11-26 | — | El control de dependencias de Rust falla con cualquier crate sin mantenimiento, directo o transitivo (`unmaintained = "all"`). Cada excepción lleva su justificación escrita; la de `mach` (RUSTSEC-2020-0168) se retira al cerrar el spike S4. | `deny.toml`, `11`, `spikes/S4` |
-| 2026-12-11 | D-19 | En web la llave de dispositivo es no extraíble y queda atada al navegador; cambiar de navegador es un dispositivo nuevo. Vía técnica B si se confirma en navegadores, si no A. | `05` §11, `10` §2, `15`, ADR-022 |
-| 2026-12-11 | D-21 | Recuperación social con guardianes (por ejemplo 2 de 3); soporte nunca recupera cuentas. Diseño con ADR en F2. | `05` §11, `15`, ADR-023 |
+| 2026-12-11 | D-19 | En web la llave de dispositivo es no extraíble y queda atada al navegador; cambiar de navegador es un dispositivo nuevo. La vía técnica queda abierta. | `05` §11, `10` §2, `15`, ADR-022 |
+| 2026-12-11 | D-21 | Añadir recuperación social con guardianes (por ejemplo 2 de 3). Diseño con ADR en F2. | `05` §11, `12`, `15`, ADR-023 |

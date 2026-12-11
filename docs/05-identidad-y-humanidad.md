@@ -317,10 +317,8 @@ En F4, cada identidad de nivel 3 crea una billetera con el ámbito `social/v1/wa
 
 1. **Otro dispositivo propio activo:** autoriza al nuevo con un QR.
 2. **Passkey sincronizada o frase:** se regenera el secreto de identidad y se descifra la copia de la llave raíz.
-3. **Guardianes:** personas de confianza que el usuario eligió (por ejemplo 2 de 3) le devuelven la cuenta, con sus seguidores e historial. Retraso y aviso como en la rotación. El diseño se fija con ADR en F2 (ADR-023, `15` D-21).
+3. **Guardianes:** personas de confianza que el usuario eligió (por ejemplo 2 de 3) le ayudan a recuperar la cuenta. El mecanismo, sus salvaguardas y qué se conserva (seguidores, historial, secreto de identidad) se fijan con ADR en F2 (ADR-023, `15` D-21).
 4. **Se perdió todo, también los guardianes:** se repite un método ya usado. El registro reconoce su nullifier, retira el compromiso anterior de los árboles y añade el nuevo con el nivel que ese método otorga. Límite: una vez por época y método. La cuenta anterior caduca al final de su época; la identidad nueva crea una cuenta nueva. Seguidores e historial no se trasladan, porque nada relaciona ambas cuentas.
-
-**Soporte no recupera cuentas.** Ni soporte ni el operador pueden devolver una cuenta ni cambiar su llave: solo el usuario, sus dispositivos, su frase o passkey y sus guardianes.
 
 **Rotación de llave raíz comprometida:** `account.rotate` firmado por la llave antigua, o autorizado por el registro con una prueba del mismo ámbito y época. Retraso de 72 horas, cancelable por la llave antigua.
 
