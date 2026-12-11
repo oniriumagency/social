@@ -34,7 +34,7 @@
 | F0-T09 | Esquemas y deriva | hecha | Claude Code | `tarea/F0-T09-esquemas-y-deriva`, [#9](https://github.com/oniriumagency/social/pull/9) | 2026-11-24 |
 | F0-T10 | Fuzzing | hecha | Claude Code | `tarea/F0-T10-fuzzing`, [#10](https://github.com/oniriumagency/social/pull/10) | 2026-11-24 |
 | F0-T11 | Comprobación de reglas de agentes | hecha | Claude Code | `tarea/F0-T11-reglas-en-ci`, [#3](https://github.com/oniriumagency/social/pull/3) | 2026-11-24 |
-| F0-S1 | Spike: prueba de humanidad (Colombia) | pendiente | | | |
+| F0-S1 | Spike: prueba de humanidad (Colombia) | en curso (parcial: pasaporte anterior en Android; faltan cédula, pasaporte 2026, segundo teléfono, cifras, legal y métodos sin NFC) | Claude Code | `tarea/F0-S1-informe-parcial` | 2026-12-11 |
 | F0-S2 | Spike: red entre nodos | hecha (parcial; G0 decide) | Claude Code | [#21](https://github.com/oniriumagency/social/pull/21) | 2026-12-10 |
 | F0-S3 | Spike: zonas | hecha | Claude Code | `tarea/F0-S3-zonas`, [#11](https://github.com/oniriumagency/social/pull/11) | 2026-11-24 |
 | F0-S4 | Spike: gobernador | en curso (falta macOS) | Claude Code | [#23](https://github.com/oniriumagency/social/pull/23), [#24](https://github.com/oniriumagency/social/pull/24) | 2026-12-10 |
