@@ -339,6 +339,56 @@ async fn concurrent_calls_create_each_partition_once(pool: PgPool) {
     assert_eq!(partition_bounds(&pool).await.len(), 4);
 }
 
+#[test]
+fn the_scheduled_task_runs_every_hour() {
+    assert_eq!(
+        partitions::MAINTENANCE_INTERVAL,
+        std::time::Duration::from_secs(3_600)
+    );
+}
+
+/// El arranque se niega a servir con una base sin migrar.
+#[sqlx::test(migrations = false)]
+async fn start_refuses_a_database_without_migrations(pool: PgPool) {
+    let err = partitions::start(&pool, partitions::MAINTENANCE_INTERVAL)
+        .await
+        .expect_err("unmigrated database");
+    assert_eq!(err.code, "E_DB_SCHEMA");
+}
+
+/// El arranque asegura las particiones y la tarea programada repone las que falten.
+#[sqlx::test]
+async fn start_ensures_partitions_and_the_scheduled_task_restores_them(pool: PgPool) {
+    let every = std::time::Duration::from_millis(100);
+    let task = partitions::start(&pool, every).await.expect("start");
+    let before = partition_bounds(&pool).await;
+    assert_eq!(before.len(), 4, "{before:?}");
+
+    let (last, _) = before.last().cloned().unwrap();
+    // Nombre leído del catálogo, con la forma post_zones_AAAA_MM.
+    assert!(
+        last.starts_with("post_zones_")
+            && last[11..].chars().all(|c| c.is_ascii_digit() || c == '_')
+    );
+    sqlx::query(sqlx::AssertSqlSafe(format!("DROP TABLE {last}")))
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(partition_bounds(&pool).await.len(), 3);
+
+    let mut restored = false;
+    for _ in 0..50 {
+        tokio::time::sleep(every).await;
+        if partition_bounds(&pool).await == before {
+            restored = true;
+            break;
+        }
+    }
+    assert!(!task.is_finished(), "the scheduled task must keep running");
+    task.abort();
+    assert!(restored, "the scheduled task did not recreate {last}");
+}
+
 #[sqlx::test]
 async fn run_once_keeps_partitions_current(pool: PgPool) {
     partitions::run_once(&pool).await;
@@ -435,9 +485,11 @@ async fn authentication_errors_do_not_leak_the_password(pool: PgPool) {
         .expect_err("wrong password");
     let shown = db::describe(&err);
     // PostgreSQL responde 28P01 y cierra. En Windows el cierre puede llegar como un reinicio
-    // de la conexión antes de que el cliente lea la respuesta; las dos salidas valen.
+    // de la conexión antes de que el cliente lea la respuesta.
+    // Solo en Windows se acepta el reinicio; en el resto tiene que llegar el 28P01.
+    let reset_on_windows = cfg!(windows) && shown.starts_with("error de red");
     assert!(
-        shown.contains("SQLSTATE 28P01") || shown.starts_with("error de red"),
+        shown.contains("SQLSTATE 28P01") || reset_on_windows,
         "{shown}"
     );
     assert!(!shown.contains("hunter2"), "{shown}");

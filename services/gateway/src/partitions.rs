@@ -8,6 +8,7 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use sqlx::PgPool;
+use tokio::task::JoinHandle;
 
 use crate::db::DbError;
 
@@ -37,11 +38,22 @@ pub fn now_unix() -> i64 {
         .unwrap_or(0)
 }
 
-/// Tarea programada: asegura las particiones cada [`MAINTENANCE_INTERVAL`]. Un fallo se
-/// registra y se reintenta en la vuelta siguiente; las particiones ya existen con meses de
-/// margen, así que un fallo aislado no corta la ingesta.
-pub async fn maintain(pool: PgPool) {
-    let mut interval = tokio::time::interval(MAINTENANCE_INTERVAL);
+/// Arranque de la base de datos para servir: comprueba el esquema, asegura las
+/// particiones y lanza la tarea programada que las mantiene cada `every`. La pasarela usa
+/// [`MAINTENANCE_INTERVAL`]. Si el esquema no está al día o no se pueden crear las
+/// particiones, devuelve el error y no lanza nada.
+pub async fn start(pool: &PgPool, every: Duration) -> Result<JoinHandle<()>, DbError> {
+    crate::db::check_schema(pool).await?;
+    let created = ensure(pool, now_unix()).await?;
+    tracing::info!(created, "post_zones partitions ensured");
+    Ok(tokio::spawn(maintain(pool.clone(), every)))
+}
+
+/// Tarea programada: asegura las particiones cada `every`. Un fallo se registra y se
+/// reintenta en la vuelta siguiente; las particiones ya existen con meses de margen, así
+/// que un fallo aislado no corta la ingesta.
+pub async fn maintain(pool: PgPool, every: Duration) {
+    let mut interval = tokio::time::interval(every);
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     // La primera vuelta es inmediata y ya la hizo el arranque.
     interval.tick().await;

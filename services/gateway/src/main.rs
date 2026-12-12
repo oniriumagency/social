@@ -58,14 +58,10 @@ async fn main() -> ExitCode {
 }
 
 async fn run_server(config: Config, pool: sqlx::PgPool) -> ExitCode {
-    if let Err(err) = db::check_schema(&pool).await {
-        return fail(&err, "database schema is not up to date");
-    }
-    match partitions::ensure(&pool, partitions::now_unix()).await {
-        Ok(created) => tracing::info!(created, "post_zones partitions ensured"),
-        Err(err) => return fail(&err, "cannot ensure post_zones partitions"),
-    }
-    let maintenance = tokio::spawn(partitions::maintain(pool.clone()));
+    let maintenance = match partitions::start(&pool, partitions::MAINTENANCE_INTERVAL).await {
+        Ok(handle) => handle,
+        Err(err) => return fail(&err, "cannot prepare the database"),
+    };
 
     let listener = match tokio::net::TcpListener::bind(config.bind).await {
         Ok(l) => l,
