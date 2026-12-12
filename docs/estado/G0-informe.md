@@ -1,6 +1,6 @@
 # Informe de la compuerta G0
 
-> Estado: **en revisión**. Lo preparó Claude Code el 2026-12-11 según `docs/13` §9. F1 no empieza hasta que el responsable escriba su aprobación en la última sección.
+> Estado: **aprobado** por el responsable el 2026-12-11 (§6). Lo preparó Claude Code el 2026-12-11 según `docs/13` §9.
 
 ## 1. Tareas de F0
 
@@ -62,4 +62,4 @@ Bloquean fases posteriores: D-23 y lo pendiente de S1, antes de F2; D-20 y lo pe
 
 ## 6. Aprobación del responsable
 
-_Pendiente._
+**Aprobado.** Respuesta del responsable al informe, escrita en el chat del proyecto el 2026-12-11 a las 23:46 (hora de Bogotá): «Aprobado, procedamos». Antes pidió leer el informe, y recibió el enlace y un resumen. F1 empieza con esta aprobación.
