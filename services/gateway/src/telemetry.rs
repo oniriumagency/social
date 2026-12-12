@@ -1,5 +1,6 @@
-//! Trazas. Ningún campo lleva la IP ni la ruta completa de la petición: solo el método, la
-//! plantilla de la ruta, el estado y la duración (`docs/10` §5). Los valores sensibles se
+//! Trazas. Ningún campo lleva la IP ni la ruta completa de la petición: solo el método (los
+//! desconocidos, como `OTHER`), la plantilla de la ruta, el estado y la duración
+//! (`docs/10` §5). Los valores sensibles se
 //! redactan por tipo (`crate::redact`).
 
 use tracing::Subscriber;

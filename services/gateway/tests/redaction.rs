@@ -71,12 +71,23 @@ async fn run_and_capture(format: LogFormat) -> (String, String) {
     assert_eq!(body_json(&response)["protocol_versions"][0], 1);
     let missing = http(addr, &get("/v1/accounts/acct-in-path")).await;
     assert!(missing.starts_with("HTTP/1.1 404"), "{missing}");
+    // Un método inventado es texto libre del cliente.
+    let odd = http(
+        addr,
+        "ACCT-IN-METHOD-0123456789 /v1/info HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+    )
+    .await;
+    assert!(odd.starts_with("HTTP/1.1 405"), "{odd}");
     let _ = tx.send(());
     server.await.expect("join").expect("serve");
     (capture.text(), addr.ip().to_string())
 }
 
 fn assert_clean(out: &str, peer_ip: &str) {
+    assert!(
+        out.contains("OTHER"),
+        "the unknown method was not grouped:\n{out}"
+    );
     assert!(
         out.contains("request"),
         "the request was not traced:\n{out}"
@@ -95,6 +106,7 @@ fn assert_clean(out: &str, peer_ip: &str) {
         peer_ip,
         "acct-in-query",
         "acct-in-path",
+        "ACCT-IN-METHOD",
     ] {
         assert!(!out.contains(leaked), "«{leaked}» reached the logs:\n{out}");
     }

@@ -12,4 +12,4 @@ pub mod telemetry;
 
 pub use config::{Config, ConfigError, LogFormat};
 pub use error::{ApiCode, ApiError};
-pub use server::{app, serve};
+pub use server::{app, serve, serve_router};

@@ -8,6 +8,10 @@
 use std::fmt;
 use std::net::{IpAddr, SocketAddr};
 
+use axum::extract::connect_info::Connected;
+use axum::serve::IncomingStream;
+use tokio::net::TcpListener;
+
 /// Texto que se muestra en lugar de un secreto.
 pub const REDACTED_SECRET: &str = "[secreto redactado]";
 /// Texto que se muestra en lugar de una IP.
@@ -54,6 +58,14 @@ impl ClientIp {
 impl From<SocketAddr> for ClientIp {
     fn from(addr: SocketAddr) -> Self {
         Self(addr.ip())
+    }
+}
+
+/// La información de conexión de axum es directamente `ClientIp`: la dirección del par
+/// nunca entra en la petición con un tipo que se pueda registrar.
+impl Connected<IncomingStream<'_, TcpListener>> for ClientIp {
+    fn connect_info(stream: IncomingStream<'_, TcpListener>) -> Self {
+        Self::from(*stream.remote_addr())
     }
 }
 

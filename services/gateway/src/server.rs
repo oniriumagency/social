@@ -1,11 +1,11 @@
 //! Enrutado, middleware de trazas y arranque con cierre ordenado.
 
 use std::future::Future;
-use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 use axum::Router;
-use axum::extract::{ConnectInfo, MatchedPath, Request};
+use axum::extract::{MatchedPath, Request};
+use axum::http::Method;
 use axum::middleware::{self, Next};
 use axum::response::Response;
 use axum::routing::get;
@@ -24,13 +24,26 @@ pub fn app() -> Router {
         .layer(middleware::from_fn(trace))
 }
 
-/// Traza de cada petición, y paso de la IP a un tipo que se redacta solo.
-async fn trace(mut req: Request, next: Next) -> Response {
-    // La IP solo queda disponible como `ClientIp`, que nunca se puede registrar (I-4).
-    if let Some(ConnectInfo(addr)) = req.extensions_mut().remove::<ConnectInfo<SocketAddr>>() {
-        req.extensions_mut().insert(ClientIp::from(addr));
+/// Nombre del método para las trazas. HTTP admite métodos inventados, que serían texto
+/// libre del cliente: se agrupan en `OTHER`.
+fn method_label(method: &Method) -> &'static str {
+    match *method {
+        Method::GET => "GET",
+        Method::POST => "POST",
+        Method::PUT => "PUT",
+        Method::DELETE => "DELETE",
+        Method::HEAD => "HEAD",
+        Method::OPTIONS => "OPTIONS",
+        Method::PATCH => "PATCH",
+        Method::CONNECT => "CONNECT",
+        Method::TRACE => "TRACE",
+        _ => "OTHER",
     }
-    let method = req.method().clone();
+}
+
+/// Traza de cada petición.
+async fn trace(req: Request, next: Next) -> Response {
+    let method = method_label(req.method());
     // Solo la plantilla de la ruta: la ruta real o la consulta podrían llevar identificadores.
     let route = req
         .extensions()
@@ -41,9 +54,9 @@ async fn trace(mut req: Request, next: Next) -> Response {
     let status = response.status();
     let latency_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
     if status.is_server_error() {
-        tracing::error!(%method, %route, status = status.as_u16(), latency_ms, "request");
+        tracing::error!(method, %route, status = status.as_u16(), latency_ms, "request");
     } else {
-        tracing::info!(%method, %route, status = status.as_u16(), latency_ms, "request");
+        tracing::info!(method, %route, status = status.as_u16(), latency_ms, "request");
     }
     response
 }
@@ -51,6 +64,20 @@ async fn trace(mut req: Request, next: Next) -> Response {
 /// Sirve la API en `listener` hasta que `shutdown` se resuelva. Después deja de aceptar
 /// conexiones y espera a las peticiones en curso como mucho `grace`.
 pub async fn serve<F>(listener: TcpListener, shutdown: F, grace: Duration) -> std::io::Result<()>
+where
+    F: Future<Output = ()> + Send + 'static,
+{
+    serve_router(listener, app(), shutdown, grace).await
+}
+
+/// Como [`serve`], con un router dado. La información de conexión que reciben los
+/// manejadores es `ConnectInfo<ClientIp>`, nunca la dirección del par (I-4).
+pub async fn serve_router<F>(
+    listener: TcpListener,
+    router: Router,
+    shutdown: F,
+    grace: Duration,
+) -> std::io::Result<()>
 where
     F: Future<Output = ()> + Send + 'static,
 {
@@ -62,7 +89,7 @@ where
     };
     let server = axum::serve(
         listener,
-        app().into_make_service_with_connect_info::<SocketAddr>(),
+        router.into_make_service_with_connect_info::<ClientIp>(),
     )
     .with_graceful_shutdown(signal)
     .into_future();
