@@ -15,6 +15,7 @@ axum = { version = "0.8.9", default-features = false, features = ["http1", "json
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 social-core = { path = "../../crates/social-core" }
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "macros", "migrate"] }
 tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros", "net", "signal", "time"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["fmt", "env-filter", "json"] }

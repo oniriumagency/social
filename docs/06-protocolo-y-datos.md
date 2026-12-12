@@ -163,7 +163,7 @@ Por IP se limita solo en memoria, con un hash con sal que rota cada hora. Nunca 
 
 ## 9. Modelo de datos de la pasarela
 
-Esquema orientativo. Las migraciones reales viven en `services/gateway/migrations`.
+Esquema orientativo. Las migraciones reales viven en `services/gateway/migrations` (F1-T02) y añaden comprobaciones de longitud de identificadores (32 bytes) y de rango. La tabla `challenges` y la columna `accounts.trust_score` llegan con F2-T24, en una migración nueva (I-14).
 
 ```sql
 CREATE TABLE events (
@@ -249,6 +249,8 @@ CREATE TABLE zone_stats (
 - El feed de seguidos se resuelve en lectura mientras el número de seguidos sea moderado. Si la medición lo pide, se pasa a reparto en escritura con ADR.
 - Los niveles país, continente y global reciben demasiado volumen para un orden cronológico puro. Desde F1 se sirven con una muestra por puntuación simple (reacciones y respuestas con decaimiento temporal), calculada por lotes. La fórmula es pública.
 - No hay tabla que guarde IP.
+- **Particiones de `post_zones`.** Una por mes UTC, con nombre `post_zones_AAAA_MM` y límites en segundos Unix. Las crea la función `ensure_post_zones_partitions`, que la pasarela llama al arrancar y cada hora: asegura el mes anterior, el actual y los dos siguientes. Es idempotente y segura con varias pasarelas a la vez. Una fila sin partición se rechaza; la ingesta ya limita `created_at` a 10 minutos del reloj.
+- **Esquema al arrancar.** La pasarela no aplica migraciones: comprueba que todas las suyas están aplicadas y sin cambios, y si no, no arranca (`E_DB_SCHEMA`). Se aplican con `pnpm db:migrate`. Una migración más nueva que el binario se acepta, porque las migraciones son compatibles hacia atrás.
 
 ## 10. Versionado y compatibilidad
 

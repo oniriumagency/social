@@ -57,12 +57,12 @@ deny = [
   { crate = "curve25519-dalek", wrappers = ["ed25519-dalek"] },
   { crate = "x25519-dalek", wrappers = ["social-crypto"] },
   { crate = "blake3", wrappers = ["social-crypto"] },
-  { crate = "sha2", wrappers = ["social-crypto", "ed25519-dalek"] },
+  { crate = "sha2", wrappers = ["social-crypto", "ed25519-dalek", "sqlx-core", "sqlx-macros-core", "sqlx-postgres"] },
   { crate = "sha3", wrappers = ["social-crypto"] },
-  { crate = "hkdf", wrappers = ["social-crypto"] },
-  { crate = "hmac", wrappers = ["hkdf"] },
+  { crate = "hkdf", wrappers = ["social-crypto", "sqlx-postgres"] },
+  { crate = "hmac", wrappers = ["hkdf", "sqlx-postgres"] },
   { crate = "chacha20poly1305", wrappers = ["social-crypto"] },
-  { crate = "chacha20", wrappers = ["chacha20poly1305", "proptest"] },
+  { crate = "chacha20", wrappers = ["chacha20poly1305", "proptest", "rand"] },
   { crate = "poly1305", wrappers = ["chacha20poly1305"] },
   { crate = "aes-gcm", wrappers = ["social-crypto"] },
   { crate = "rsa", wrappers = ["social-crypto"] },
@@ -79,9 +79,16 @@ deny = [
   { crate = "secp256k1", wrappers = ["social-crypto"] },
   { crate = "ed25519-zebra", wrappers = ["social-crypto"] },
   { crate = "ed25519-compact", wrappers = ["social-crypto"] },
+  # Excepción acotada para sqlx (ADR-025, aprobada por el responsable el 2026-12-12): el
+  # cliente de PostgreSQL usa SHA-256, HMAC y HKDF para iniciar sesión con SCRAM, y MD5 solo
+  # si el servidor pide el método antiguo, que la configuración del proyecto no permite.
+  # sqlx-core y sqlx-macros-core usan SHA-2 como suma de control de migraciones y nombres
+  # de la caché de consultas, sin papel de seguridad. sqlx-postgres activa además el
+  # generador de rand (ChaCha, de ahí `rand` como envoltorio de chacha20) para el nonce de
+  # SCRAM. Ningún crate del proyecto importa estas piezas directamente.
+  { crate = "md-5", wrappers = ["sqlx-postgres"] },
   # Algoritmos rotos: prohibidos en todo el grafo.
   { crate = "sha1" },
-  { crate = "md-5" },
   { crate = "ring" },
   { crate = "aws-lc-rs" },
   { crate = "aws-lc-sys" },

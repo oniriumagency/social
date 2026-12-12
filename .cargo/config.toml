@@ -1,0 +1,7 @@
+# Configuración de Cargo del repositorio.
+
+[env]
+# Las macros de sqlx verifican las consultas con los datos de `services/gateway/.sqlx`, sin
+# conectarse a la base de datos al compilar (F1-T02). `pnpm db:prepare` los regenera contra
+# una base real y `pnpm db:prepare --check` comprueba que siguen al día.
+SQLX_OFFLINE = "true"

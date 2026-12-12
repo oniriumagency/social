@@ -59,6 +59,8 @@ STEPS["check:rust"] = [
   ...STEPS["test:rust"],
   // Esquemas de spec/ sin deriva (trabajo `spec` de docs/11 §5).
   ["cargo", "run", "--locked", "-p", "xtask", "--", "spec", "--check"],
+  // Consultas SQL verificadas contra la base real y caché `.sqlx` al día (F1-T02).
+  ["node", "scripts/gateway.mjs", "prepare", "--check"],
 ];
 STEPS["check:ts"] = [
   ["pnpm", "exec", "prettier", "--check", "--log-level", "warn", "."],
