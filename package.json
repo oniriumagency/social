@@ -11,7 +11,7 @@
   "scripts": {
     "bootstrap": "node scripts/bootstrap.mjs",
     "dev:infra": "node scripts/dev-infra.mjs",
-    "dev": "cargo run --locked -p social-gateway",
+    "dev": "node scripts/gateway.mjs serve",
     "dev:desktop": "node scripts/pending.mjs dev:desktop F1-T23",
     "fmt": "node scripts/run.mjs fmt",
     "fmt:check": "node scripts/run.mjs fmt:check",
@@ -23,7 +23,8 @@
     "test:vectors": "node scripts/run.mjs test:vectors",
     "vectors:gen": "cargo run -p xtask -- vectors",
     "test:e2e": "node scripts/pending.mjs test:e2e F1-T25",
-    "db:migrate": "node scripts/pending.mjs db:migrate F1-T02",
+    "db:migrate": "node scripts/gateway.mjs migrate",
+    "db:prepare": "node scripts/gateway.mjs prepare",
     "spec:gen": "cargo run --locked -p xtask -- spec",
     "spec:check": "cargo run --locked -p xtask -- spec --check",
     "fuzz": "node scripts/fuzz.mjs",

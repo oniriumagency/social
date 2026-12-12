@@ -228,6 +228,12 @@ El spike S1 (`spikes/S1-humanidad.md` §2) concluye que ZKPassport es el proveed
 
 **Opciones:** (A) esperar a que ZKPassport publique una auditoría; (B) encargarla nosotros (presupuesto, D-12); (C) cambiar ADR-003 con un nuevo ADR, con el riesgo que eso supone; (D) otro proveedor que aparezca. Lo decide el responsable antes de F2.
 
+## D-24. Cifrado de la conexión con PostgreSQL frente a I-8
+
+La pasarela habla con PostgreSQL sin TLS (ADR-025). Las funciones de TLS de `sqlx` 0.9 traen OpenSSL (`tls-native-tls` en Linux) o `rustls` con `ring` o `aws-lc-rs`, y los tres están prohibidos en todo el grafo por `deny.toml`. Hoy no hay producción, así que no hay riesgo presente, pero F1-T27 (preproducción) lo necesita resuelto.
+
+**Opciones:** (A) permitir `rustls` con un proveedor concreto como otra excepción acotada, con ADR; (B) `rustls` con un proveedor de criptografía que pase por `social-crypto`, si existe uno auditado (relacionado con D-20); (C) una topología en la que el tráfico no salga de una red privada o de un túnel cifrado gestionado por la plataforma, sin TLS en el proceso; (D) PostgreSQL en la misma máquina, por socket local. Lo decide el responsable antes de F1-T27.
+
 ---
 
 ## Registro de decisiones tomadas

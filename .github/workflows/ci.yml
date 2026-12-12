@@ -42,6 +42,33 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # PostgreSQL real para las pruebas de integración y para verificar las consultas SQL
+      # (F1-T02, docs/14). Se usa el que traen las imágenes de GitHub, sin acciones de terceros.
+      # Las credenciales son desechables y solo viven en la máquina efímera de CI. Las
+      # contraseñas se guardan con SCRAM, así que nunca se inicia sesión con MD5 (ADR-025).
+      - name: PostgreSQL (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo systemctl start postgresql.service
+          sudo -u postgres psql -v ON_ERROR_STOP=1 \
+            -c "SET password_encryption = 'scram-sha-256'" \
+            -c "ALTER USER postgres PASSWORD 'ci-postgres'" \
+            -c "CREATE DATABASE social"
+          echo "DATABASE_URL=postgres://postgres:ci-postgres@127.0.0.1:5432/social" >> "$GITHUB_ENV"
+      - name: PostgreSQL (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $svc = Get-Service -Name 'postgresql*' | Select-Object -First 1
+          Set-Service -InputObject $svc -StartupType Manual
+          Start-Service -InputObject $svc
+          $env:PGPASSWORD = 'root'
+          & "$env:PGBIN\psql.exe" -U postgres -h 127.0.0.1 -v ON_ERROR_STOP=1 `
+            -c "SET password_encryption = 'scram-sha-256'" `
+            -c "ALTER USER postgres PASSWORD 'ci-postgres'" `
+            -c "CREATE DATABASE social"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          "DATABASE_URL=postgres://postgres:ci-postgres@127.0.0.1:5432/social" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - run: pnpm check:rust
 
   ts:

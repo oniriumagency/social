@@ -49,20 +49,21 @@ allow-wildcard-paths = true
 # `wrappers` lista quién puede depender directamente de cada una; cualquier otro crate del
 # grafo que la importe hace fallar `pnpm check:supply` y el trabajo supply-chain de CI.
 # Para otra biblioteca criptográfica, añádela aquí en el mismo PR (aprobación humana, I-15).
-# proptest, rand y tempfile son solo de pruebas: generan datos de prueba y archivos
-# temporales, nunca material criptográfico del protocolo. const-random-macro (vía ahash
+# proptest y tempfile son solo de pruebas: generan datos de prueba y archivos temporales,
+# nunca material criptográfico del protocolo. rand también: en el binario de la pasarela solo
+# llega por sqlx-postgres, para el nonce de SCRAM (ADR-025). const-random-macro (vía ahash
 # en h3o) y ahash solo siembran tablas hash contra colisiones, no material del protocolo.
 deny = [
   { crate = "ed25519-dalek", wrappers = ["social-crypto"] },
   { crate = "curve25519-dalek", wrappers = ["ed25519-dalek"] },
   { crate = "x25519-dalek", wrappers = ["social-crypto"] },
   { crate = "blake3", wrappers = ["social-crypto"] },
-  { crate = "sha2", wrappers = ["social-crypto", "ed25519-dalek"] },
+  { crate = "sha2", wrappers = ["social-crypto", "ed25519-dalek", "sqlx-core", "sqlx-macros-core", "sqlx-postgres"] },
   { crate = "sha3", wrappers = ["social-crypto"] },
-  { crate = "hkdf", wrappers = ["social-crypto"] },
-  { crate = "hmac", wrappers = ["hkdf"] },
+  { crate = "hkdf", wrappers = ["social-crypto", "sqlx-postgres"] },
+  { crate = "hmac", wrappers = ["hkdf", "sqlx-postgres"] },
   { crate = "chacha20poly1305", wrappers = ["social-crypto"] },
-  { crate = "chacha20", wrappers = ["chacha20poly1305", "proptest"] },
+  { crate = "chacha20", wrappers = ["chacha20poly1305", "proptest", "rand"] },
   { crate = "poly1305", wrappers = ["chacha20poly1305"] },
   { crate = "aes-gcm", wrappers = ["social-crypto"] },
   { crate = "rsa", wrappers = ["social-crypto"] },
@@ -79,9 +80,15 @@ deny = [
   { crate = "secp256k1", wrappers = ["social-crypto"] },
   { crate = "ed25519-zebra", wrappers = ["social-crypto"] },
   { crate = "ed25519-compact", wrappers = ["social-crypto"] },
+  # Excepción acotada para sqlx (ADR-025). sqlx-postgres usa SHA-256 y HMAC para iniciar
+  # sesión con SCRAM, el generador ChaCha de rand (de ahí `rand` como envoltorio de chacha20)
+  # para el nonce de SCRAM, MD5 solo si el servidor pide el método antiguo, que la
+  # configuración del proyecto no permite, y HKDF solo para los candados con nombre, que no
+  # usamos. sqlx-core y sqlx-macros-core usan SHA-2 como suma de control y para nombres de
+  # bases de prueba y de la caché, sin papel de seguridad. Ningún crate nuestro las importa.
+  { crate = "md-5", wrappers = ["sqlx-postgres"] },
   # Algoritmos rotos: prohibidos en todo el grafo.
   { crate = "sha1" },
-  { crate = "md-5" },
   { crate = "ring" },
   { crate = "aws-lc-rs" },
   { crate = "aws-lc-sys" },

@@ -11,6 +11,8 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-social}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env (copia .env.example)}
       POSTGRES_DB: ${POSTGRES_DB:-social}
+      # Contraseñas con SCRAM: el cliente nunca inicia sesión con MD5 (ADR-025).
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:

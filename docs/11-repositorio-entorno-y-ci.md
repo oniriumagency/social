@@ -98,7 +98,7 @@ Definidas en el `package.json` raíz. Son las únicas que usan humanos, agentes 
 | :-- | :-- |
 | `pnpm bootstrap` | Instala dependencias, `cargo-deny`, `wasm-bindgen-cli` (versión fijada) y Chromium para pruebas; compila el núcleo WASM en `packages/core/src/generated/`; prepara ganchos de git. |
 | `pnpm dev:infra` | Levanta PostgreSQL y el almacenamiento S3 local (SeaweedFS) con Docker Compose. Acciones: `down`, `reset`, `status`. |
-| `pnpm dev` | Arranca la pasarela en modo desarrollo. La web se añade con F1-T19. |
+| `pnpm dev` | Arranca la pasarela en modo desarrollo, con las variables de `.env`. Exige `DATABASE_URL` y el esquema al día. La web se añade con F1-T19. |
 | `pnpm dev:desktop` | Arranca la app de escritorio. |
 | `pnpm fmt` | Formatea Rust y TypeScript. |
 | `pnpm lint` | `cargo clippy` con avisos como errores, y ESLint. |
@@ -106,13 +106,14 @@ Definidas en el `package.json` raíz. Son las únicas que usan humanos, agentes 
 | `pnpm test` | Pruebas unitarias y de integración de Rust y TypeScript. |
 | `pnpm test:vectors` | Vectores dorados en nativo, en WASM sobre Node y en WASM dentro de Chromium (Playwright). |
 | `pnpm test:e2e` | Playwright. |
-| `pnpm db:migrate` | Aplica migraciones. |
+| `pnpm db:migrate` | Aplica las migraciones pendientes de `services/gateway/migrations` a la base de `DATABASE_URL` (`social-gateway migrate`). |
+| `pnpm db:prepare` | Regenera `services/gateway/.sqlx`, los datos con los que las macros de `sqlx` verifican las consultas al compilar sin base de datos (`SQLX_OFFLINE` en `.cargo/config.toml`). Aplica antes las migraciones a la base de `DATABASE_URL`. `pnpm db:prepare --check` falla si la caché no coincide con el código, y forma parte de `pnpm check:rust`. |
 | `pnpm spec:gen` | Regenera `spec/schemas/` (esquemas JSON de la envoltura y de cada tipo, desde la tabla de `social-core`). La OpenAPI se añade con la pasarela en F1. `pnpm spec:check` comprueba que no hay diferencias y forma parte de `pnpm check`. |
 | `pnpm vectors:gen` | Regenera `spec/vectors/` desde `social-core`. Cambiar un vector existente es un cambio de protocolo y exige ADR. |
 | `pnpm fuzz` | Fuzzing con cargo-fuzz (nightly fijada en `fuzz/rust-toolchain.toml`, solo en `fuzz/`): `json_parse`, `event_parse`, `event_validate` (bytes crudos) y `event_build` (construye y firma eventos con las llaves de prueba para llegar a papeles, delegaciones y atestación), sembrados con todas las listas de los vectores dorados. Por defecto 60 s por objetivo; `pnpm fuzz <objetivo> <segundos>`. Compila para el triple anfitrión que da `rustc -vV` en `fuzz/`, no para el destino por defecto de cargo-fuzz, que en un binario precompilado puede ser musl. CI lo ejecuta cada noche y conserva el corpus. `pnpm check:fuzz` comprueba que los objetivos compilan con su `Cargo.lock`. |
 | `pnpm spike:gobernador` | Sonda del spike S4 (`tools/governor-probe`): lee cada segundo batería, red medida, temperatura, CPU, memoria, disco libre y actividad del usuario, y escribe un informe de texto sin datos que identifiquen el equipo. `pnpm spike:gobernador <segundos> <archivo>`; por defecto 600 s. |
 | `pnpm check:rules` | Verifica que `CLAUDE.md` y `ANTIGRAVITY.md` comparten el mismo bloque de reglas. |
-| `pnpm check:rust` / `pnpm check:ts` | Formato, lint, tipos y pruebas de un solo lenguaje. Son los trabajos `rust` y `ts` de CI. |
+| `pnpm check:rust` / `pnpm check:ts` | Formato, lint, tipos y pruebas de un solo lenguaje. Son los trabajos `rust` y `ts` de CI. `check:rust` necesita un PostgreSQL real en `DATABASE_URL` con un rol superusuario (`pnpm dev:infra` en local), porque las pruebas crean bases efímeras y comprueban que la contraseña usa SCRAM. Además aplica las migraciones a esa base. CI usa el PostgreSQL que traen las imágenes de Linux y Windows. |
 | `pnpm check:supply` | `cargo-deny` (licencias, orígenes, crates prohibidos, avisos de RustSec) y `pnpm audit`. Falla con cualquier vulnerabilidad o crate sin mantenimiento, directo o transitivo (`unmaintained = "all"`); cada excepción en `ignore` de `deny.toml` lleva su justificación en `reason`. |
 | `pnpm check:secrets` | gitleaks sobre todo el historial. En local se omite con un aviso si gitleaks no está instalado; en CI es obligatorio. |
 | `pnpm check` | **Todo lo anterior que debe pasar antes de un PR:** fmt, lint, typecheck, test, vectors, spec sin cambios, reglas, dependencias y secretos. |
@@ -179,5 +180,5 @@ Reglas:
 | Producción | Reales | Mínimo, con registro de accesos |
 
 - Los agentes **nunca** reciben credenciales de producción.
-- La configuración llega por variables de entorno. `.env.example` documenta cada variable sin valores reales. La pasarela lee `SOCIAL_GATEWAY_BIND`, `SOCIAL_LOG`, `SOCIAL_LOG_FORMAT` y `SOCIAL_SHUTDOWN_GRACE_SECS`. Todas tienen un valor por defecto, y un valor inválido detiene el arranque con `E_CONFIG` sin repetir el valor.
+- La configuración llega por variables de entorno. `.env.example` documenta cada variable sin valores reales. La pasarela lee `SOCIAL_GATEWAY_BIND`, `SOCIAL_LOG`, `SOCIAL_LOG_FORMAT`, `SOCIAL_SHUTDOWN_GRACE_SECS` y `SOCIAL_DB_MAX_CONNECTIONS`, que tienen valor por defecto, y `DATABASE_URL`, que es obligatoria y conserva el nombre que usan las macros y las pruebas de `sqlx`. Un valor inválido detiene el arranque con `E_CONFIG` sin repetir el valor, y los errores de conexión nunca muestran la URL: de la base solo se toma el código SQLSTATE. En un PostgreSQL de Windows, una contraseña errónea puede llegar como `E_DB_CONNECT` «error de red (ConnectionReset)», porque el servidor cierra antes de que el cliente lea el 28P01.
 - Existe un generador de datos sintéticos (`tools/xtask seed`) para feeds de prueba y de carga.
