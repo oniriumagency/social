@@ -130,6 +130,8 @@ Sin sesiones ni cookies. Toda escritura es un evento firmado. Las lecturas de co
 
 - **Paginación:** por cursor opaco que codifica `(created_at, id)`. Nunca por desplazamiento.
 - **Errores:** `{ "error": { "code": "E_SIG_INVALID", "message": "..." } }` con códigos estables enumerados en `social-core` (`ErrorCode`). Envoltura (pasos 1 a 4): `E_EVENT_TOO_LARGE`, `E_JSON_INVALID`, `E_JSON_DUPLICATE_KEY`, `E_JSON_FLOAT`, `E_JSON_NULL`, `E_JSON_INT_RANGE`, `E_JSON_NOT_CANONICAL`, `E_SCHEMA`, `E_UNKNOWN_FIELD`, `E_VERSION_UNSUPPORTED`, `E_PUBKEY_INVALID`, `E_ID_MISMATCH`, `E_SIG_INVALID`.
+- **Códigos propios de la pasarela** (transporte, no validación de eventos): `E_NOT_FOUND` (404, ruta inexistente), `E_METHOD_NOT_ALLOWED` (405) y `E_INTERNAL` (500, sin detalle en la respuesta). Los códigos del núcleo salen con 400, salvo `E_EVENT_TOO_LARGE`, que sale con 413. Ningún código propio coincide con uno del núcleo, y una prueba lo comprueba.
+- **`GET /v1/info`** devuelve `gateway_version`, `protocol_versions` (las versiones que acepta), `registry_keys` (vacía hasta la atestación de alfa, F1-T04), `limits` (`max_event_bytes`, `max_tags`) y `catalog_version` (ausente hasta el catálogo v0, F1-T06).
 - **Respuestas de feed:** eventos completos con firma, para que el cliente verifique.
 - **No existe ningún endpoint que reciba coordenadas.**
 - Una cuenta en pausa recibe `E_STEP_UP_REQUIRED` al publicar, con el identificador del reto pendiente. Puede seguir leyendo.

@@ -5,7 +5,7 @@
 - **Fase actual:** F1 — Core social (alfa cerrada por invitación). G0 aprobada el 2026-12-11 (`G0-informe.md`).
 - **Siguiente compuerta:** G1
 - **País del piloto:** Colombia. Ciudad: Bogotá (D-01, confirmada el 2026-11-24)
-- **Última actualización:** 2026-12-11 (G0 aprobada; D-22 decidida)
+- **Última actualización:** 2026-12-12 (F1-T01 en revisión)
 
 ## Estados
 
@@ -51,7 +51,7 @@
 
 | ID | Tarea | Estado | Herramienta | Rama o PR | Fecha |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| F1-T01 | Esqueleto de la pasarela | pendiente | | | |
+| F1-T01 | Esqueleto de la pasarela | en revisión | Claude Code | `tarea/F1-T01-esqueleto-pasarela` | 2026-12-12 |
 | F1-T02 | Base de datos | pendiente | | | |
 | F1-T03 | Ingesta | pendiente | | | |
 | F1-T04 | Atestación de alfa | pendiente | | | |

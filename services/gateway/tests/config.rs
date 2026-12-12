@@ -1,0 +1,66 @@
+//! Configuración por entorno (F1-T01).
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::collections::HashMap;
+use std::time::Duration;
+
+use social_gateway::config::{ENV_BIND, ENV_LOG, ENV_LOG_FORMAT, ENV_SHUTDOWN_GRACE};
+use social_gateway::{Config, LogFormat};
+
+fn load(vars: &[(&str, &str)]) -> Result<Config, social_gateway::ConfigError> {
+    let map: HashMap<String, String> = vars
+        .iter()
+        .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+        .collect();
+    Config::from_lookup(|k| map.get(k).cloned())
+}
+
+#[test]
+fn defaults_listen_only_locally() {
+    let c = load(&[]).expect("defaults");
+    assert_eq!(c.bind.to_string(), "127.0.0.1:8080");
+    assert_eq!(c.log_filter, "info");
+    assert_eq!(c.log_format, LogFormat::Text);
+    assert_eq!(c.shutdown_grace, Duration::from_secs(10));
+}
+
+#[test]
+fn reads_every_variable() {
+    let c = load(&[
+        (ENV_BIND, "0.0.0.0:9000"),
+        (ENV_LOG, "social_gateway=debug"),
+        (ENV_LOG_FORMAT, "json"),
+        (ENV_SHUTDOWN_GRACE, "3"),
+    ])
+    .expect("config");
+    assert_eq!(c.bind.to_string(), "0.0.0.0:9000");
+    assert_eq!(c.log_filter, "social_gateway=debug");
+    assert_eq!(c.log_format, LogFormat::Json);
+    assert_eq!(c.shutdown_grace, Duration::from_secs(3));
+}
+
+#[test]
+fn empty_values_use_defaults() {
+    let c = load(&[(ENV_BIND, " "), (ENV_LOG_FORMAT, "")]).expect("config");
+    assert_eq!(c.bind.to_string(), "127.0.0.1:8080");
+    assert_eq!(c.log_format, LogFormat::Text);
+}
+
+#[test]
+fn invalid_values_fail_with_a_stable_code_and_never_echo_the_value() {
+    let cases = [
+        (ENV_BIND, "postgres://user:hunter2@db"),
+        (ENV_LOG_FORMAT, "hunter2"),
+        (ENV_SHUTDOWN_GRACE, "hunter2"),
+        (ENV_SHUTDOWN_GRACE, "301"),
+        (ENV_LOG, "[hunter2"),
+    ];
+    for (var, value) in cases {
+        let err = load(&[(var, value)]).expect_err(var);
+        assert_eq!(err.var, var);
+        let shown = err.to_string();
+        assert!(shown.starts_with("E_CONFIG: "), "{shown}");
+        assert!(!shown.contains("hunter2"), "the value leaked: {shown}");
+    }
+}
