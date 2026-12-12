@@ -434,6 +434,11 @@ async fn authentication_errors_do_not_leak_the_password(pool: PgPool) {
         .await
         .expect_err("wrong password");
     let shown = db::describe(&err);
-    assert!(shown.contains("28P01"), "{shown}");
+    // PostgreSQL responde 28P01 y cierra. En Windows el cierre puede llegar como un reinicio
+    // de la conexión antes de que el cliente lea la respuesta; las dos salidas valen.
+    assert!(
+        shown.contains("SQLSTATE 28P01") || shown.starts_with("error de red"),
+        "{shown}"
+    );
     assert!(!shown.contains("hunter2"), "{shown}");
 }
