@@ -22,7 +22,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 - **Invariantes y amenazas.** Qué invariante o punto de `04` toca, si toca alguno.
 ```
 
-**Estado.** ADR-001 a ADR-015 salen de la auditoría del 2026-11-23 y el responsable los confirmó en la compuerta G0 el 2026-12-11, con dos notas: ADR-003 queda ligado a D-23 (el proveedor de documento candidato no tiene auditoría pública) y ADR-005 a D-20 (la llave del nodo de libp2p). ADR-016 a ADR-019 son decisiones del responsable del proyecto. ADR-020 y ADR-021 salen de F0-T06 y F0-T07 y los aceptó el responsable el 2026-11-24. ADR-022 y ADR-023 son decisiones del responsable del 2026-12-11 (D-19 y D-21). ADR-024 es una decisión del responsable del 2026-12-11 (D-22).
+**Estado.** ADR-001 a ADR-015 salen de la auditoría del 2026-11-23 y el responsable los confirmó en la compuerta G0 el 2026-12-11, con dos notas: ADR-003 queda ligado a D-23 (el proveedor de documento candidato no tiene auditoría pública) y ADR-005 a D-20 (la llave del nodo de libp2p). ADR-016 a ADR-019 son decisiones del responsable del proyecto. ADR-020 y ADR-021 salen de F0-T06 y F0-T07 y los aceptó el responsable el 2026-11-24. ADR-022 y ADR-023 son decisiones del responsable del 2026-12-11 (D-19 y D-21). ADR-024 es una decisión del responsable del 2026-12-11 (D-22). ADR-025 sale de F1-T02 y lo aprobó el responsable el 2026-12-12.
 
 | ADR | Decisión |
 | :-- | :-- |
@@ -277,3 +277,28 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 - **Descartado.** Contribuyente como nivel de confianza: la insignia pasaría a significar «pagó» y no «es humano», y daría a las granjas una forma de comprar confianza.
 - **Consecuencias.** Menos fricción al entrar, y una fuente de ingresos que no toca la confianza. Habrá más cuentas de nivel 1, así que los límites de ese nivel tienen que funcionar bien. El cobro mensual con vales necesita una renovación que no enlace los periodos entre sí.
 - **Invariantes y amenazas.** I-5 (el pago no se enlaza con la cuenta) e I-14 (verificarse no se premia). En F2 se añade a `04` la amenaza de usar el rol de pago como señal para desanonimizar.
+
+## ADR-025. Excepción acotada de criptografía para el cliente de PostgreSQL
+
+- **Fecha y estado.** 2026-12-12. El responsable aprobó el plan de F1-T02 con «cuatro piezas solo para iniciar sesión» (SHA-256, HMAC, HKDF y MD5). Después, en este PR, se precisó lo siguiente, que el responsable acepta al fusionar: SHA-2 también sirve de suma de control; HKDF no es de inicio de sesión; hay una quinta pieza, el generador ChaCha que llega por `rand`.
+- **Contexto.** El plan pide `sqlx` para la base de datos (`12` F1-T02, CLAUDE.md §6). `deny.toml` solo permite estas piezas dentro de `social-crypto` (I-8) y prohíbe MD5 en todo el grafo. El otro cliente de Rust, `tokio-postgres`, trae las mismas piezas. Uso de cada una en `sqlx` 0.9.1:
+  - `sqlx-postgres` usa SHA-256 y HMAC para iniciar sesión con SCRAM, y el generador ChaCha de `rand` para el nonce de SCRAM.
+  - `sqlx-postgres` usa MD5 para el método antiguo de inicio de sesión de PostgreSQL.
+  - `sqlx-postgres` usa HKDF solo para derivar la llave de los candados con nombre (`advisory_lock.rs`), que el proyecto no usa.
+  - `sqlx-core` usa SHA-2 como suma de control de las migraciones y para nombrar las bases de prueba.
+  - `sqlx-macros-core` usa SHA-2 para nombrar la caché de consultas.
+  - Ninguno de los usos de SHA-2 como suma de control o como nombre tiene papel de seguridad.
+- **Decisión.**
+  - `deny.toml` permite `sha2`, `hmac`, `hkdf` y `md-5` solo como dependencias directas de los crates de `sqlx` que las usan, y `chacha20` solo a través de `rand`.
+  - Ningún crate del proyecto las importa, así que I-8 sigue en pie para nuestro código.
+  - Para que MD5 no se use nunca, las contraseñas de PostgreSQL se guardan con SCRAM en local (`--auth-host=scram-sha-256` en Docker Compose) y en CI. Una prueba comprueba que el rol usa SCRAM.
+- **Lo que esta excepción no cubre: TLS.** `sqlx` se compila sin TLS. Con `sslmode=require`, la pasarela sale con `E_DB_CONNECT`; por defecto se conecta sin cifrar. Las únicas funciones de TLS de `sqlx` traen OpenSSL, `ring` o `aws-lc-rs`, y los tres están prohibidos en todo el grafo. Cifrar la conexión con la base exige otra decisión, abierta como D-24 en `15` y necesaria antes de F1-T27.
+- **Descartado.**
+  - Pasar la autenticación por `social-crypto`: obligaría a reescribir el protocolo de PostgreSQL.
+  - Otro cliente de PostgreSQL: trae lo mismo.
+  - Autenticación sin contraseña: no la ofrecen todos los proveedores gestionados.
+- **Consecuencias.**
+  - La excepción se revisa al actualizar `sqlx`.
+  - Los servicios con base de datos de fases futuras (registro, ledger) la heredan si usan `sqlx`.
+  - El `Cargo.lock` lista `sha1`, `sqlx-mysql`, `sqlx-sqlite` y `libsqlite3-sys` porque `sqlx-macros-core` los declara como opcionales. No se compilan, y `cargo deny` lo comprueba sobre el grafo real.
+- **Invariantes y amenazas.** I-8: la criptografía del proyecto sigue en `social-crypto`. Toca `deny.toml`, que es cadena de suministro y CI (I-15).
