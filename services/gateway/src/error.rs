@@ -1,0 +1,105 @@
+//! Errores de la API con códigos estables (`docs/06` §6).
+//!
+//! Los errores de validación de eventos usan los códigos del núcleo (`ErrorCode`). La
+//! pasarela solo añade los códigos de transporte que el núcleo no cubre.
+
+use std::fmt;
+
+use axum::Json;
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use serde_json::json;
+use social_core::{CoreError, ErrorCode};
+
+/// Código de error de la API.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ApiCode {
+    /// Error de validación del núcleo.
+    Core(ErrorCode),
+    /// La ruta no existe.
+    NotFound,
+    /// La ruta existe, pero no con ese método.
+    MethodNotAllowed,
+    /// Fallo interno. El detalle va a las trazas, nunca a la respuesta.
+    Internal,
+}
+
+impl ApiCode {
+    /// Códigos propios de la pasarela, además de los del núcleo.
+    pub const GATEWAY: &'static [Self] = &[Self::NotFound, Self::MethodNotAllowed, Self::Internal];
+
+    /// Código estable en el cable.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Core(code) => code.as_str(),
+            Self::NotFound => "E_NOT_FOUND",
+            Self::MethodNotAllowed => "E_METHOD_NOT_ALLOWED",
+            Self::Internal => "E_INTERNAL",
+        }
+    }
+
+    /// Estado HTTP que acompaña al código.
+    pub const fn status(self) -> StatusCode {
+        match self {
+            Self::Core(ErrorCode::EventTooLarge) => StatusCode::PAYLOAD_TOO_LARGE,
+            Self::Core(_) => StatusCode::BAD_REQUEST,
+            Self::NotFound => StatusCode::NOT_FOUND,
+            Self::MethodNotAllowed => StatusCode::METHOD_NOT_ALLOWED,
+            Self::Internal => StatusCode::INTERNAL_SERVER_ERROR,
+        }
+    }
+}
+
+impl fmt::Display for ApiCode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// Error que la pasarela devuelve al cliente.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ApiError {
+    /// Código estable.
+    pub code: ApiCode,
+    /// Mensaje para desarrolladores. Nunca lleva secretos ni datos personales.
+    pub message: String,
+}
+
+impl ApiError {
+    /// Crea un error con su mensaje.
+    pub fn new(code: ApiCode, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+        }
+    }
+
+    /// Ruta inexistente.
+    pub fn not_found() -> Self {
+        Self::new(ApiCode::NotFound, "route not found")
+    }
+
+    /// Método no admitido en la ruta.
+    pub fn method_not_allowed() -> Self {
+        Self::new(ApiCode::MethodNotAllowed, "method not allowed")
+    }
+
+    /// Fallo interno, sin detalle.
+    pub fn internal() -> Self {
+        Self::new(ApiCode::Internal, "internal error")
+    }
+}
+
+impl From<CoreError> for ApiError {
+    fn from(err: CoreError) -> Self {
+        // El detalle del núcleo solo nombra campos (ver `CoreError`).
+        Self::new(ApiCode::Core(err.code), err.detail)
+    }
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        let body = json!({ "error": { "code": self.code.as_str(), "message": self.message } });
+        (self.code.status(), Json(body)).into_response()
+    }
+}

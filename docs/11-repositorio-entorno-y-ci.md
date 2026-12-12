@@ -98,7 +98,7 @@ Definidas en el `package.json` raíz. Son las únicas que usan humanos, agentes 
 | :-- | :-- |
 | `pnpm bootstrap` | Instala dependencias, `cargo-deny`, `wasm-bindgen-cli` (versión fijada) y Chromium para pruebas; compila el núcleo WASM en `packages/core/src/generated/`; prepara ganchos de git. |
 | `pnpm dev:infra` | Levanta PostgreSQL y el almacenamiento S3 local (SeaweedFS) con Docker Compose. Acciones: `down`, `reset`, `status`. |
-| `pnpm dev` | Arranca pasarela y web en modo desarrollo. |
+| `pnpm dev` | Arranca la pasarela en modo desarrollo. La web se añade con F1-T19. |
 | `pnpm dev:desktop` | Arranca la app de escritorio. |
 | `pnpm fmt` | Formatea Rust y TypeScript. |
 | `pnpm lint` | `cargo clippy` con avisos como errores, y ESLint. |
@@ -179,5 +179,5 @@ Reglas:
 | Producción | Reales | Mínimo, con registro de accesos |
 
 - Los agentes **nunca** reciben credenciales de producción.
-- La configuración llega por variables de entorno. `.env.example` documenta cada variable sin valores reales.
+- La configuración llega por variables de entorno. `.env.example` documenta cada variable sin valores reales. La pasarela lee `SOCIAL_GATEWAY_BIND`, `SOCIAL_LOG`, `SOCIAL_LOG_FORMAT` y `SOCIAL_SHUTDOWN_GRACE_SECS`. Todas tienen un valor por defecto, y un valor inválido detiene el arranque con `E_CONFIG` sin repetir el valor.
 - Existe un generador de datos sintéticos (`tools/xtask seed`) para feeds de prueba y de carga.

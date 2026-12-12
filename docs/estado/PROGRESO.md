@@ -5,7 +5,7 @@
 - **Fase actual:** F1 — Core social (alfa cerrada por invitación). G0 aprobada el 2026-12-11 (`G0-informe.md`).
 - **Siguiente compuerta:** G1
 - **País del piloto:** Colombia. Ciudad: Bogotá (D-01, confirmada el 2026-11-24)
-- **Última actualización:** 2026-12-11 (G0 aprobada; D-22 decidida)
+- **Última actualización:** 2026-12-12 (F1-T01 en revisión)
 
 ## Estados
 
@@ -22,6 +22,7 @@
 | Spike S4: macOS (no bloquea F1); la excepción de `mach` en `deny.toml` sigue hasta cerrarlo | F3 (decisión del responsable en G0) |
 | Proveedor de prueba de documento: ZKPassport sin auditoría pública frente a ADR-003 | Decisión del responsable antes de F2 (`15` D-23) |
 | Red entre nodos: libp2p frente a I-8 | Decisión del responsable con ADR antes de F3 (`15` D-20) |
+| Trabajo sin tarea en `12`: generar OpenAPI desde el código, y límites y plazos de conexión del servidor de la pasarela (hallado en la revisión de F1-T01) | Asignarlo a una tarea antes de F1-T27 |
 
 ## F0 — Cimientos y spikes
 
@@ -51,7 +52,7 @@
 
 | ID | Tarea | Estado | Herramienta | Rama o PR | Fecha |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| F1-T01 | Esqueleto de la pasarela | pendiente | | | |
+| F1-T01 | Esqueleto de la pasarela | en revisión | Claude Code | `tarea/F1-T01-esqueleto-pasarela` | 2026-12-12 |
 | F1-T02 | Base de datos | pendiente | | | |
 | F1-T03 | Ingesta | pendiente | | | |
 | F1-T04 | Atestación de alfa | pendiente | | | |
