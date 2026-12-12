@@ -1,6 +1,6 @@
 # Spike S4 — Gobernador de recursos
 
-**Estado:** en curso. El prototipo está listo y probado en Linux sin entorno gráfico, en un portátil con Windows (sin temperatura ni latencia de extremo a extremo) y, en parte, en un Linux de escritorio (§3.2: temperatura y red medida leídas; sin actividad, batería ni latencias). Falta macOS: no hay equipo Apple disponible; se decide en G0 cómo cubrirlo.
+**Estado:** en curso. El prototipo está listo y probado en Linux sin entorno gráfico, en un portátil con Windows (sin temperatura ni latencia de extremo a extremo) y, en parte, en un Linux de escritorio (§3.2: temperatura y red medida leídas; sin actividad, batería ni latencias). Falta macOS: no hay equipo Apple disponible, y el responsable decidió en G0 (2026-12-11) medirlo en F3. El spike sigue abierto hasta entonces, y con él la excepción de `mach` en `deny.toml`.
 
 **Pregunta (`12` F0-S4):** ¿se pueden leer de verdad, en cada sistema, la batería, la red medida, la temperatura y la actividad del usuario, con qué latencia y con qué crates?
 

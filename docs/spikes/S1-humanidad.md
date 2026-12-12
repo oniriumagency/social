@@ -1,6 +1,6 @@
 # Spike S1 — Prueba de humanidad (Colombia)
 
-> Estado: **parcial.** Hecha la prueba real con un pasaporte del modelo anterior en un Android, y la primera revisión de proveedores y de Semaphore v4. Faltan la cédula, un pasaporte del modelo 2026, un segundo teléfono, las cifras oficiales, la revisión legal y los métodos sin NFC (§8). G0 decide si acepta este informe parcial.
+> Estado: **parcial.** Hecha la prueba real con un pasaporte del modelo anterior en un Android, y la primera revisión de proveedores y de Semaphore v4. Faltan la cédula, un pasaporte del modelo 2026, un segundo teléfono, las cifras oficiales, la revisión legal y los métodos sin NFC (§8). El responsable lo aceptó como parcial en G0 (2026-12-11); lo pendiente se completa antes de F2. La cédula va después de G0.
 
 **Pregunta (`12` F0-S1):** ¿se puede probar en Colombia que una cuenta es de un humano único, sin que el documento salga del teléfono, y con qué proveedor?
 

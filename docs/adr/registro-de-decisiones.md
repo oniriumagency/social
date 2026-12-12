@@ -22,7 +22,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 - **Invariantes y amenazas.** Qué invariante o punto de `04` toca, si toca alguno.
 ```
 
-**Estado.** ADR-001 a ADR-015 salen de la auditoría del 2026-11-23: aceptados, pendientes de confirmación en la compuerta G0. ADR-016 a ADR-019 son decisiones del responsable del proyecto. ADR-020 y ADR-021 salen de F0-T06 y F0-T07 y los aceptó el responsable el 2026-11-24. ADR-022 y ADR-023 son decisiones del responsable del 2026-12-11 (D-19 y D-21).
+**Estado.** ADR-001 a ADR-015 salen de la auditoría del 2026-11-23 y el responsable los confirmó en la compuerta G0 el 2026-12-11, con dos notas: ADR-003 queda ligado a D-23 (el proveedor de documento candidato no tiene auditoría pública) y ADR-005 a D-20 (la llave del nodo de libp2p). ADR-016 a ADR-019 son decisiones del responsable del proyecto. ADR-020 y ADR-021 salen de F0-T06 y F0-T07 y los aceptó el responsable el 2026-11-24. ADR-022 y ADR-023 son decisiones del responsable del 2026-12-11 (D-19 y D-21). ADR-024 es una decisión del responsable del 2026-12-11 (D-22).
 
 | ADR | Decisión |
 | :-- | :-- |
@@ -49,6 +49,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 | 021 | Reglas de validación por tipo v1 |
 | 022 | En web, llave de dispositivo no extraíble y atada al navegador |
 | 023 | Recuperación social con guardianes |
+| 024 | Verificación diferida con recordatorios sin premio, y contribuyente como rol aparte del nivel |
 
 ---
 
@@ -263,3 +264,16 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 - **Decisión del responsable.** La escalera de recuperación añade un paso con guardianes: personas de confianza que el usuario elige (por ejemplo 2 de 3) y que, juntas, le ayudan a recuperar la cuenta.
 - **Abierto para el ADR de F2** (detalle en `15` D-21): el mecanismo (partes cifradas de la copia de la llave raíz, con una biblioteca auditada vía `social-crypto`, o rotación firmada por k de n guardianes, que cambia el protocolo); la salvaguarda contra guardianes que se confabulan, que depende del mecanismo; qué pasa con el secreto de identidad; el papel de la firma del registro; y si los guardianes cubren la llave de billetera sin enlazarla con la cuenta (I-5).
 - **Invariantes y amenazas.** No cambia ninguna invariante. Añade una amenaza a `04` en F2: guardianes que se confabulan.
+
+## ADR-024. Verificación diferida y rol de contribuyente
+
+- **Fecha y estado.** 2026-12-11. Aceptada en su dirección (decisión D-22). El cobro y los privilegios del contribuyente se fijan con un ADR antes de implementarlos.
+- **Contexto.** Pedir el pasaporte al registrarse añade fricción. El responsable propuso que se pueda omitir la verificación, con recordatorios, y añadir una cuenta de pago mensual con funciones extra. Los niveles de `05` §4 ya permiten entrar con nivel 1, pero el plan no preveía recordatorios ni pagos por funciones.
+- **Decisión del responsable.**
+  1. Al registrarse, verificarse más allá del nivel 1 es opcional y se recuerda de vez en cuando. El recordatorio solo explica lo que se desbloquea y nunca ofrece premios (I-14, `05` §4 regla 7).
+  2. **Contribuyente** es un rol aparte del nivel. Pagar no sube el nivel ni el puntaje de confianza. Los privilegios se definen después.
+  3. El pago no se relaciona con la cuenta (I-5).
+- **Recomendaciones del autor, sin decidir.** Que pagar no quite los límites de publicación, imágenes ni peso en los feeds de una cuenta de nivel bajo, porque esos límites frenan a las granjas; el responsable aplazó esa decisión al ADR de privilegios (2026-12-11). Billetera, puntos y aval quedan fuera por I-14. Que la insignia de contribuyente se distinga de la de nivel. Que el cobro use vales firmados a ciegas como dirección de partida: `05` §9 no sirve tal cual (prueba de nivel 3, tope por humano, pago único).
+- **Descartado.** Contribuyente como nivel de confianza: la insignia pasaría a significar «pagó» y no «es humano», y daría a las granjas una forma de comprar confianza.
+- **Consecuencias.** Menos fricción al entrar, y una fuente de ingresos que no toca la confianza. Habrá más cuentas de nivel 1, así que los límites de ese nivel tienen que funcionar bien. El cobro mensual con vales necesita una renovación que no enlace los periodos entre sí.
+- **Invariantes y amenazas.** I-5 (el pago no se enlaza con la cuenta) e I-14 (verificarse no se premia). En F2 se añade a `04` la amenaza de usar el rol de pago como señal para desanonimizar.

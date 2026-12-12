@@ -31,13 +31,20 @@ El catálogo es un conjunto de datos versionado que construye `tools/zone-pipeli
 - `id` es opaco y estable entre versiones: `z_` más 60 bits en base32 del hash del identificador de origen.
 - Si una zona se divide o se fusiona, una tabla de alias mantiene válidas las publicaciones antiguas.
 - Cada zona guarda su **cobertura**: el conjunto compactado de celdas H3 de resolución 9 (unos 0,1 km²) que la componen. Se calcula una sola vez en el pipeline.
-- Fuentes candidatas generales: Overture Maps (divisiones), OpenStreetMap, geoBoundaries. Las de Colombia están en §2.1. **Sus licencias (varias son ODbL) se revisan en el spike S3 antes de adoptarlas**; la atribución es obligatoria.
+- Fuentes candidatas generales: Overture Maps (divisiones), OpenStreetMap, geoBoundaries. Las de Colombia están en §2.1. **Sus licencias (varias son ODbL) se revisaron en el spike S3**: Overture «divisions» es ODbL y geoBoundaries es CC BY 4.0; las de IDECA y DANE siguen sin verificar y se confirman con el abogado (D-12) antes de F1-T06. La atribución es obligatoria.
 
 **Por qué H3 no es el catálogo:** la gente piensa en "mi barrio" y "mi ciudad", no en hexágonos. H3 sirve aquí para tres cosas: precomputar coberturas, repartir el catálogo en paquetes y dar un barrio sintético donde no hay datos.
 
 ### 2.1 Colombia: cómo se aplican los niveles
 
-El piloto es Colombia, con Bogotá como ciudad por defecto (`15` D-01). Las fuentes de esta tabla son **candidatas**: el spike S3 comprueba su cobertura, su calidad y su licencia antes de adoptarlas.
+El piloto es Colombia, con Bogotá como ciudad por defecto (`15` D-01). Las fuentes de esta tabla son **candidatas**.
+
+**Resultado del spike S3 (`spikes/S3-zonas.md`, confirmado en G0 el 2026-12-11):**
+
+- **El diseño se mantiene:** tabla de celda H3 r9 a zona, paquetes por celda r3 y barrio sintético de respaldo. La búsqueda en WASM tarda unos 2 µs por punto, y el paquete de Bogotá pesa unos 30 KB con gzip.
+- **Ciudad y localidad están completas** con datos abiertos: las 20 localidades cubren el 99,4 % de la ciudad.
+- **El barrio no está cubierto** con datos abiertos globales, que solo cubren el 1,7 %. Hace falta el dato oficial de IDECA, con el sector catastral como geometría y el nombre de uso común del barrio. Mientras tanto, la precisión por defecto en Bogotá es la **localidad** (R4).
+- En los bordes, el 96,7 % de los puntos resuelve la misma localidad que la geometría; el resto está a menos de una celda del borde.
 
 | Nivel | En Colombia | Fuente candidata |
 | :-- | :-- | :-- |
