@@ -2184,6 +2184,7 @@ name = "social-gateway"
 version = "0.0.0"
 dependencies = [
  "axum",
+ "futures-util",
  "hex",
  "http-body-util",
  "serde",

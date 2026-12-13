@@ -495,3 +495,40 @@ async fn authentication_errors_do_not_leak_the_password(pool: PgPool) {
     );
     assert!(!shown.contains("hunter2"), "{shown}");
 }
+
+/// La migración de F1-T03 solo convierte tablas vacías: con filas de antes, falla entera
+/// en vez de convertir datos en silencio.
+#[sqlx::test(migrations = false)]
+async fn the_ingest_history_migration_refuses_existing_rows(pool: PgPool) {
+    let dir = format!("{}/migrations", env!("CARGO_MANIFEST_DIR"));
+    let read = |name: &str| std::fs::read_to_string(format!("{dir}/{name}")).unwrap();
+    sqlx::raw_sql(sqlx::AssertSqlSafe(read(
+        "20261212000000_initial_schema.sql",
+    )))
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO events (id, account, signer, kind, created_at, raw)
+         VALUES ($1, $1, $1, 'post.create', 0, '{}'::jsonb)",
+    )
+    .bind(vec![1u8; 32])
+    .execute(&pool)
+    .await
+    .unwrap();
+    let err = sqlx::raw_sql(sqlx::AssertSqlSafe(read(
+        "20261213000000_ingest_history.sql",
+    )))
+    .execute(&pool)
+    .await
+    .expect_err("must refuse existing rows");
+    assert!(err.to_string().contains("deben estar vacías"), "{err}");
+    // Nada cambió: raw sigue siendo jsonb.
+    let ty: String = sqlx::query_scalar(
+        "SELECT data_type FROM information_schema.columns WHERE table_name = 'events' AND column_name = 'raw'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(ty, "jsonb");
+}

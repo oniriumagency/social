@@ -28,6 +28,7 @@ Decisiones que corresponden al responsable humano. Cada una tiene un **valor por
 | D-22 | Verificación opcional al registrarse y cuenta de pago («Contribuyente») | Recordatorios sin premio; contribuyente como rol aparte del nivel, con pago no enlazado | F2 | **Decidida el 2026-12-11** (dirección; privilegios y cobro con ADR antes de implementarlos) |
 | D-23 | Proveedor de prueba de documento sin auditoría pública (ZKPassport) frente a ADR-003 | Conseguir o encargar una auditoría pública | F2 | Pendiente; hallazgo del spike S1 |
 | D-24 | Cifrado de la conexión con PostgreSQL frente a I-8 (`sqlx` sin TLS) | Ninguna: hoy la pasarela conecta sin cifrar | F1-T27 | Pendiente; hallazgo de la revisión de F1-T02 (ADR-025) |
+| D-25 | Qué atestación cuenta cuando dos están vigentes a la vez (solapadas) | Ninguna fijada: la pasarela usa hoy la de `valid_from` más reciente | F1-T04 | Pendiente; hallazgo de la revisión de F1-T03 |
 
 ---
 
@@ -234,6 +235,14 @@ El spike S1 (`spikes/S1-humanidad.md` §2) concluye que ZKPassport es el proveed
 La pasarela habla con PostgreSQL sin TLS (ADR-025). Las funciones de TLS de `sqlx` 0.9 traen OpenSSL (`tls-native-tls` en Linux) o `rustls` con `ring` o `aws-lc-rs`, y los tres están prohibidos en todo el grafo por `deny.toml`. Hoy no hay producción, así que no hay riesgo presente, pero F1-T27 (preproducción) lo necesita resuelto.
 
 **Opciones:** (A) permitir `rustls` con un proveedor concreto como otra excepción acotada, con ADR; (B) `rustls` con un proveedor de criptografía que pase por `social-crypto`, si existe uno auditado (relacionado con D-20); (C) una topología en la que el tráfico no salga de una red privada o de un túnel cifrado gestionado por la plataforma, sin TLS en el proceso; (D) PostgreSQL en la misma máquina, por socket local. Lo decide el responsable antes de F1-T27.
+
+## D-25. Atestaciones solapadas
+
+Una cuenta puede tener dos atestaciones vigentes al mismo tiempo: por ejemplo, una de nivel 1 que aún no vence y otra de nivel 2 emitida después. La validación universal (`docs/06` §3, paso 6) pide «una atestación vigente en `created_at`», pero no dice cuál cuenta si hay varias, y eso cambia el resultado: con la de nivel 1 una imagen se rechaza (`E_LEVEL_INSUFFICIENT`) y con la de nivel 2 se acepta. Todos los receptores (pasarela, nodos, clientes) deben elegir igual, así que es una regla del protocolo: exige ADR, `docs/06`, el núcleo y un vector dorado.
+
+Hoy la pasarela usa la de `valid_from` más reciente (F1-T03), y la prueba `overlapping_attestations_use_the_most_recent_for_now` lo fija **de forma provisional**. El contexto de los vectores (`MemoryContext`) toma la primera de su lista, que no es una regla.
+
+**Opciones:** (A) la de `valid_from` más reciente: la última emitida manda, aunque baje el nivel; (B) la de nivel más alto entre las vigentes; (C) prohibir el solape: una atestación nueva cierra la anterior y el registro no emite solapes. La decide el responsable antes de F1-T04, que proyecta `account.attest`.
 
 ---
 

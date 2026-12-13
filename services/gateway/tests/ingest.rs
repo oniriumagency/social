@@ -338,6 +338,40 @@ async fn storage_failures_are_internal_errors_without_detail(pool: PgPool) {
     assert_eq!(body["error"]["message"], "internal error");
 }
 
+/// Los eventos que fallan antes del paso 5 (forma, identificador, firma) se rechazan sin
+/// leer delegaciones ni atestaciones: siguen dando su código aunque esas tablas fallen.
+#[sqlx::test]
+async fn events_failing_before_step_5_do_not_read_state(pool: PgPool) {
+    let state = vector_state(&pool, 0).await;
+    for table in ["device_grants", "attestations"] {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "ALTER TABLE {table} RENAME TO {table}_gone"
+        )))
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let s = suite("envelope.json");
+    let mut checked = 0;
+    for vector in list(&s, "invalid") {
+        let code = expected_error(vector);
+        let Some(event) = vector.as_object().unwrap().get("event") else {
+            continue;
+        };
+        let Some(raw) = event.as_str() else { continue };
+        let (_, body) = post(&state, raw.to_owned()).await;
+        assert_eq!(body["error"]["code"], code, "{}", field(vector, "name"));
+        checked += 1;
+    }
+    assert!(checked > 0);
+    // Uno válido de dispositivo sí necesita su estado: sin las tablas es un error interno.
+    let v = suite("validation.json");
+    let raw = field(&list(&v, "valid")[0], "event").to_owned();
+    let now = created_at(&raw);
+    let (status, _) = post(&state.with_clock(move || now), raw).await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+}
+
 #[test]
 fn lookup_reads_account_signer_and_time_or_nothing() {
     let s = suite("validation.json");
@@ -510,4 +544,104 @@ async fn the_delegation_that_counts_is_the_one_in_force_at_created_at(pool: PgPo
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body["error"]["code"], "E_DELEGATION_EXPIRED", "{body}");
+}
+
+/// Cuerpo enviado por trozos que cuenta cuántos bytes lee el servidor y puede cortarse
+/// con un error de red tras los primeros trozos.
+fn counted_stream(
+    chunk: &'static [u8],
+    chunks: usize,
+    fail_after: Option<usize>,
+    pulled: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+) -> Body {
+    let stream = futures_util::stream::unfold(0usize, move |i| {
+        let pulled = pulled.clone();
+        async move {
+            if fail_after == Some(i) {
+                return Some((Err(std::io::Error::other("connection reset")), i + 1));
+            }
+            if i >= chunks {
+                return None;
+            }
+            pulled.fetch_add(chunk.len(), std::sync::atomic::Ordering::SeqCst);
+            Some((Ok::<_, std::io::Error>(chunk), i + 1))
+        }
+    });
+    Body::from_stream(stream)
+}
+
+/// El límite de lectura se aplica mientras llega el cuerpo: de un envío enorme el
+/// servidor no lee mucho más que el máximo de un evento.
+#[sqlx::test]
+async fn the_read_limit_stops_reading_a_huge_body(pool: PgPool) {
+    let state = vector_state(&pool, 0).await;
+    let pulled = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    // 64 MiB en trozos de 1 KiB.
+    let body = counted_stream(&[b' '; 1024], 64 * 1024, None, pulled.clone());
+    let (status, json) = post(&state, body).await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(json["error"]["code"], "E_EVENT_TOO_LARGE");
+    let read = pulled.load(std::sync::atomic::Ordering::SeqCst);
+    assert!(read <= MAX_EVENT_BYTES + 2 * 1024, "read {read} bytes");
+}
+
+/// Un cuerpo que se corta a medias no es «demasiado grande»: es JSON inválido.
+#[sqlx::test]
+async fn a_truncated_body_is_not_reported_as_too_large(pool: PgPool) {
+    let state = vector_state(&pool, 0).await;
+    let pulled = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let body = counted_stream(b"{\"id\"", 10, Some(1), pulled);
+    let (status, json) = post(&state, body).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{json}");
+    assert_eq!(json["error"]["code"], "E_JSON_INVALID");
+}
+
+/// Atestaciones solapadas: dos vigentes a la vez para la misma cuenta. La pasarela usa la
+/// de `valid_from` más reciente. Regla PROVISIONAL: la regla universal está abierta en
+/// `docs/15` (D-25) y esta prueba se ajustará a lo que se decida.
+#[sqlx::test]
+async fn overlapping_attestations_use_the_most_recent_for_now(pool: PgPool) {
+    let account_key = test_key(1);
+    let account = account_key.verifying_key().to_bytes();
+    let t0 = social_core::vectors::T0;
+    let day = 86_400;
+    // Nivel 1 desde t0 y nivel 2 desde t0 + 10 días; ambas vigentes 100 días.
+    for (valid_from, level) in [(t0, 1i16), (t0 + 10 * day, 2)] {
+        sqlx::query(
+            "INSERT INTO attestations (account, valid_from, expires_at, level) VALUES ($1, $2, $3, $4)",
+        )
+        .bind(&account[..])
+        .bind(valid_from)
+        .bind(valid_from + 100 * day)
+        .bind(level)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let profile = |at: i64| {
+        let mut content = std::collections::BTreeMap::new();
+        content.insert("name".to_owned(), Json::from("Ana"));
+        content.insert("avatar".to_owned(), Json::from(social_core::vectors::CID));
+        social_core::UnsignedEvent {
+            account,
+            signer: account,
+            created_at: at,
+            kind: "account.profile".to_owned(),
+            tags: Vec::new(),
+            content,
+        }
+        .sign(&account_key)
+        .expect("sign")
+        .to_canonical_vec()
+    };
+    let state = AppState::new(pool.clone(), Keys::default());
+    // Antes de la de nivel 2 solo vale la de nivel 1: la imagen no se acepta.
+    let at = t0 + day;
+    let (_, body) = post(&state.clone().with_clock(move || at), profile(at)).await;
+    assert_eq!(body["error"]["code"], "E_LEVEL_INSUFFICIENT", "{body}");
+    // Con las dos vigentes cuenta la más reciente (nivel 2).
+    let at = t0 + 20 * day;
+    let (status, body) = post(&state.with_clock(move || at), profile(at)).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
 }

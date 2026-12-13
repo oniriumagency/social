@@ -2,6 +2,17 @@
 -- Una migración fusionada no se edita: los cambios van en una migración nueva.
 -- Compatible hacia atrás: el binario de F1-T02 no usa estas tablas ni esta columna.
 
+-- Esta migración convierte columnas y añade una columna obligatoria sin valor por omisión:
+-- solo es segura con las tablas vacías, como están tras F1-T02 (nada escribía en ellas).
+-- Si alguna tiene filas, falla en vez de convertir datos en silencio.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM events) OR EXISTS (SELECT 1 FROM device_grants) THEN
+    RAISE EXCEPTION 'ingest_history: events y device_grants deben estar vacías';
+  END IF;
+END
+$$;
+
 -- El evento se guarda con sus bytes exactos (la forma canónica firmada). jsonb reordena
 -- claves y espacios y rechaza el carácter \u0000, que el protocolo admite en un texto.
 ALTER TABLE events ALTER COLUMN raw TYPE bytea USING convert_to(raw::text, 'UTF8');

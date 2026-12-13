@@ -20,6 +20,7 @@
 | Spike S1 parcial (aceptado en G0): cédula, pasaporte 2026, segundo teléfono, cifras, legal, métodos sin NFC y catálogo (no bloquea F1) | Antes de F2 (`spikes/S1-humanidad.md` §8) |
 | F1-T06 (catálogo de zonas): dato oficial de IDECA y DANE, y sus licencias, incluida la ODbL del catálogo | Descarga del dato (bloqueada por la red del entorno) y consulta con el abogado (D-12) (`spikes/S3-zonas.md` §6) |
 | Spike S4: macOS (no bloquea F1); la excepción de `mach` en `deny.toml` sigue hasta cerrarlo | F3 (decisión del responsable en G0) |
+| F1-T04 (atestación de alfa): qué atestación cuenta cuando dos están vigentes a la vez | Decisión del responsable sobre D-25 (`15`) |
 | Proveedor de prueba de documento: ZKPassport sin auditoría pública frente a ADR-003 | Decisión del responsable antes de F2 (`15` D-23) |
 | Red entre nodos: libp2p frente a I-8 | Decisión del responsable con ADR antes de F3 (`15` D-20) |
 | F1-T27 (preproducción): cifrado de la conexión con PostgreSQL, y rol de la pasarela con permiso para crear las particiones de `post_zones` | Decisión del responsable antes de F1-T27 (`15` D-24, ADR-025, `06` §9) |

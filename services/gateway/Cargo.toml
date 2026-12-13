@@ -13,6 +13,7 @@ workspace = true
 [dependencies]
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio", "query", "matched-path"] }
 hex = "0.4.3"
+http-body-util = "0.1.5"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 social-core = { path = "../../crates/social-core" }
@@ -24,6 +25,6 @@ tracing-subscriber = { version = "0.3.23", features = ["fmt", "env-filter", "jso
 [dev-dependencies]
 # Solo para firmar eventos sintéticos en las pruebas (I-8: la criptografía pasa por social-crypto).
 social-crypto = { path = "../../crates/social-crypto" }
-http-body-util = "0.1.5"
 tokio = { version = "1.54.2", features = ["io-util", "rt-multi-thread", "macros", "net", "signal", "time"] }
+futures-util = { version = "0.3.34", default-features = false }
 tower = { version = "0.5.3", features = ["util"] }
