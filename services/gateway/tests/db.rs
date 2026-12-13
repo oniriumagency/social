@@ -23,6 +23,7 @@ const MID_DEC_2026: i64 = DEC_2026 + 14 * 86_400 + 3_600;
 
 const TABLES: &[&str] = &[
     "accounts",
+    "attestations",
     "device_grants",
     "events",
     "follows",
@@ -72,7 +73,7 @@ fn sqlstate(err: &sqlx::Error) -> String {
 // --- Migraciones y esquema ---
 
 #[sqlx::test]
-async fn migrations_create_the_phase_1_tables(pool: PgPool) {
+async fn migrations_create_the_gateway_tables(pool: PgPool) {
     let rows = sqlx::query(
         "SELECT c.relname::text AS name FROM pg_class c
          JOIN pg_namespace n ON n.oid = c.relnamespace

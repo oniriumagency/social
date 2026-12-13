@@ -29,7 +29,7 @@ async fn handlers_see_client_ip_and_never_the_socket_address() {
         .await
         .expect("bind");
     let addr = listener.local_addr().expect("addr");
-    let router = app().route("/probe", get(probe));
+    let router = app(common::offline_state()).route("/probe", get(probe));
     let (tx, rx) = tokio::sync::oneshot::channel::<()>();
     let server = tokio::spawn(serve_router(
         listener,

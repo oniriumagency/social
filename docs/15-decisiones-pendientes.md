@@ -27,6 +27,7 @@ Decisiones que corresponden al responsable humano. Cada una tiene un **valor por
 | D-21 | Recuperación social con guardianes cuando se pierde todo | Guardianes de confianza (por ejemplo 2 de 3) | F2 | **Decidida el 2026-12-11** (añadir guardianes; el diseño y el papel del registro se fijan con ADR en F2) |
 | D-22 | Verificación opcional al registrarse y cuenta de pago («Contribuyente») | Recordatorios sin premio; contribuyente como rol aparte del nivel, con pago no enlazado | F2 | **Decidida el 2026-12-11** (dirección; privilegios y cobro con ADR antes de implementarlos) |
 | D-23 | Proveedor de prueba de documento sin auditoría pública (ZKPassport) frente a ADR-003 | Conseguir o encargar una auditoría pública | F2 | Pendiente; hallazgo del spike S1 |
+| D-24 | Cifrado de la conexión con PostgreSQL frente a I-8 (`sqlx` sin TLS) | Ninguna: hoy la pasarela conecta sin cifrar | F1-T27 | Pendiente; hallazgo de la revisión de F1-T02 (ADR-025) |
 
 ---
 

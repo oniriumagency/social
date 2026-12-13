@@ -13,6 +13,13 @@ pub const ENV_LOG_FORMAT: &str = "SOCIAL_LOG_FORMAT";
 /// Segundos que el cierre ordenado espera a las peticiones en curso
 /// (`SOCIAL_SHUTDOWN_GRACE_SECS`).
 pub const ENV_SHUTDOWN_GRACE: &str = "SOCIAL_SHUTDOWN_GRACE_SECS";
+/// Llaves públicas del registro, en hexadecimal y separadas por comas
+/// (`SOCIAL_REGISTRY_KEYS`). Se publican en `/v1/info`.
+pub const ENV_REGISTRY_KEYS: &str = "SOCIAL_REGISTRY_KEYS";
+/// Llaves públicas de los operadores de moderación (`SOCIAL_OPERATOR_KEYS`).
+pub const ENV_OPERATOR_KEYS: &str = "SOCIAL_OPERATOR_KEYS";
+/// Máximo de llaves por lista.
+const MAX_KEYS: usize = 16;
 
 const DEFAULT_BIND: &str = "127.0.0.1:8080";
 const DEFAULT_LOG: &str = "info";
@@ -39,6 +46,10 @@ pub struct Config {
     pub log_format: LogFormat,
     /// Tiempo máximo de espera del cierre ordenado.
     pub shutdown_grace: Duration,
+    /// Llaves públicas del registro (firman `account.attest`).
+    pub registry_keys: Vec<[u8; 32]>,
+    /// Llaves públicas de los operadores (firman `mod.action`).
+    pub operator_keys: Vec<[u8; 32]>,
 }
 
 /// Error de configuración, con un código estable.
@@ -115,11 +126,48 @@ impl Config {
                 })?,
         };
 
+        let registry_keys = parse_keys(get(ENV_REGISTRY_KEYS), ENV_REGISTRY_KEYS)?;
+        let operator_keys = parse_keys(get(ENV_OPERATOR_KEYS), ENV_OPERATOR_KEYS)?;
+
         Ok(Self {
             bind,
             log_filter,
             log_format,
             shutdown_grace: Duration::from_secs(grace_secs),
+            registry_keys,
+            operator_keys,
         })
     }
+}
+
+/// Lista de llaves públicas: 64 caracteres hexadecimales en minúsculas cada una, separadas
+/// por comas, sin repetir y como mucho [`MAX_KEYS`]. Ausente o vacía, lista vacía.
+fn parse_keys(value: Option<String>, var: &'static str) -> Result<Vec<[u8; 32]>, ConfigError> {
+    let err = ConfigError {
+        var,
+        expected: "una lista de hasta 16 llaves públicas distintas en hexadecimal en minúsculas (64 caracteres), separadas por comas",
+    };
+    let Some(value) = value else {
+        return Ok(Vec::new());
+    };
+    let mut keys: Vec<[u8; 32]> = Vec::new();
+    for part in value.split(',') {
+        let part = part.trim();
+        let valid_hex = part.len() == 64
+            && part
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+        if !valid_hex {
+            return Err(err);
+        }
+        let mut key = [0u8; 32];
+        for (i, byte) in key.iter_mut().enumerate() {
+            *byte = u8::from_str_radix(&part[2 * i..2 * i + 2], 16).map_err(|_| err.clone())?;
+        }
+        if keys.contains(&key) || keys.len() == MAX_KEYS {
+            return Err(err);
+        }
+        keys.push(key);
+    }
+    Ok(keys)
 }

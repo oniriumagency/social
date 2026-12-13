@@ -6,7 +6,7 @@
 use std::process::ExitCode;
 
 use social_gateway::server::shutdown_signal;
-use social_gateway::{Config, DbConfig, DbError, db, partitions, serve, telemetry};
+use social_gateway::{AppState, Config, DbConfig, DbError, Keys, db, partitions, serve, telemetry};
 
 #[derive(Clone, Copy)]
 enum Command {
@@ -75,7 +75,14 @@ async fn run_server(config: Config, pool: sqlx::PgPool) -> ExitCode {
         version = env!("CARGO_PKG_VERSION"),
         "gateway listening"
     );
-    let result = serve(listener, shutdown_signal(), config.shutdown_grace).await;
+    let state = AppState::new(
+        pool.clone(),
+        Keys {
+            registry: config.registry_keys.clone(),
+            operator: config.operator_keys.clone(),
+        },
+    );
+    let result = serve(listener, state, shutdown_signal(), config.shutdown_grace).await;
     maintenance.abort();
     pool.close().await;
     match result {

@@ -2184,10 +2184,12 @@ name = "social-gateway"
 version = "0.0.0"
 dependencies = [
  "axum",
+ "hex",
  "http-body-util",
  "serde",
  "serde_json",
  "social-core",
+ "social-crypto",
  "sqlx",
  "tokio",
  "tower",

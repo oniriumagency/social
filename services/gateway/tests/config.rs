@@ -64,3 +64,35 @@ fn invalid_values_fail_with_a_stable_code_and_never_echo_the_value() {
         assert!(!shown.contains("hunter2"), "the value leaked: {shown}");
     }
 }
+
+#[test]
+fn registry_and_operator_keys_are_lowercase_hex_lists() {
+    use social_gateway::config::{ENV_OPERATOR_KEYS, ENV_REGISTRY_KEYS};
+    let a = "ab".repeat(32);
+    let b = "cd".repeat(32);
+    let c = load(&[
+        (ENV_REGISTRY_KEYS, &format!("{a}, {b}")),
+        (ENV_OPERATOR_KEYS, &b),
+    ])
+    .expect("keys");
+    assert_eq!(c.registry_keys, vec![[0xab; 32], [0xcd; 32]]);
+    assert_eq!(c.operator_keys, vec![[0xcd; 32]]);
+    assert!(load(&[]).unwrap().registry_keys.is_empty());
+
+    let many = (0..17u8)
+        .map(|i| format!("{i:02x}").repeat(32))
+        .collect::<Vec<_>>()
+        .join(",");
+    for bad in [
+        "AB".repeat(32),
+        "ab".repeat(31),
+        format!("{a},{a}"),
+        format!("{a},"),
+        format!("{a}hunter2"),
+        many,
+    ] {
+        let err = load(&[(ENV_REGISTRY_KEYS, &bad)]).expect_err(&bad);
+        assert_eq!(err.var, ENV_REGISTRY_KEYS);
+        assert!(!err.to_string().contains("hunter2"));
+    }
+}

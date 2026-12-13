@@ -61,6 +61,7 @@ async fn run_and_capture(format: LogFormat) -> (String, String) {
     let (tx, rx) = tokio::sync::oneshot::channel::<()>();
     let server = tokio::spawn(serve(
         listener,
+        common::offline_state(),
         async {
             let _ = rx.await;
         },

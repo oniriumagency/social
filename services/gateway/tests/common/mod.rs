@@ -66,3 +66,12 @@ pub fn body_json(response: &str) -> serde_json::Value {
     let body = response.split("\r\n\r\n").nth(1).expect("body");
     serde_json::from_str(body).expect("json body")
 }
+
+/// Estado de la API con un grupo de conexiones perezoso que nunca conecta: para las
+/// pruebas de rutas que no tocan la base de datos.
+pub fn offline_state() -> social_gateway::AppState {
+    let pool = sqlx::postgres::PgPoolOptions::new()
+        .connect_lazy("postgres://offline@127.0.0.1:1/offline")
+        .expect("lazy pool");
+    social_gateway::AppState::new(pool, social_gateway::Keys::default())
+}

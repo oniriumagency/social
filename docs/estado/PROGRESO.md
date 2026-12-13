@@ -54,8 +54,8 @@
 | ID | Tarea | Estado | Herramienta | Rama o PR | Fecha |
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | F1-T01 | Esqueleto de la pasarela | hecha | Claude Code | PR #28 | 2026-12-12 |
-| F1-T02 | Base de datos | en revisión | Claude Code | `tarea/F1-T02-base-de-datos` | 2026-12-12 |
-| F1-T03 | Ingesta | pendiente | | | |
+| F1-T02 | Base de datos | hecha | Claude Code | PR #29 | 2026-12-12 |
+| F1-T03 | Ingesta | en revisión | Claude Code | `tarea/F1-T03-ingesta` | 2026-12-13 |
 | F1-T04 | Atestación de alfa | pendiente | | | |
 | F1-T05 | Delegación de dispositivos | pendiente | | | |
 | F1-T06 | Catálogo de zonas v0 | pendiente | | | |

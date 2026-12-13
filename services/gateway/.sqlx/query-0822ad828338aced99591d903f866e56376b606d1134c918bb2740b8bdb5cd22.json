@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "(SELECT caps, granted_at, expires_at, revoked_at FROM device_grants\n            WHERE account = $1 AND device = $2 AND granted_at <= $3\n            ORDER BY granted_at DESC LIMIT 1)\n           UNION ALL\n           (SELECT caps, granted_at, expires_at, revoked_at FROM device_grants\n            WHERE account = $1 AND device = $2\n            ORDER BY granted_at ASC LIMIT 1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "caps",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "granted_at",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "expires_at",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "revoked_at",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Bytea",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "0822ad828338aced99591d903f866e56376b606d1134c918bb2740b8bdb5cd22"
+}

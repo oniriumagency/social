@@ -20,6 +20,7 @@ async fn stops_when_signalled() {
     let (tx, rx) = tokio::sync::oneshot::channel::<()>();
     let server = tokio::spawn(serve(
         listener,
+        common::offline_state(),
         async {
             let _ = rx.await;
         },
@@ -52,6 +53,7 @@ async fn an_unfinished_request_does_not_block_shutdown_past_the_grace_period() {
     let grace = Duration::from_millis(300);
     let server = tokio::spawn(serve(
         listener,
+        common::offline_state(),
         async {
             let _ = rx.await;
         },
