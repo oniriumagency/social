@@ -1,0 +1,53 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT level, valid_from, expires_at FROM attestations\n           WHERE account = $1 AND valid_from <= $2 AND $2 < expires_at\n           ORDER BY valid_from DESC LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "level",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "attestations",
+            "name": "level"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "valid_from",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "attestations",
+            "name": "valid_from"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "expires_at",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "attestations",
+            "name": "expires_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "09ecd6f65735c52f2ce3a5bca9626987431c7a2b0471b66ec45f050f3fa5c037"
+}

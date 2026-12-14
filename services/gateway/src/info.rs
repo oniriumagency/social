@@ -2,8 +2,11 @@
 //! versión de catálogo.
 
 use axum::Json;
+use axum::extract::State;
 use serde::Serialize;
 use social_core::{MAX_EVENT_BYTES, MAX_TAGS, PROTOCOL_VERSION};
+
+use crate::state::AppState;
 
 /// Respuesta de `GET /v1/info`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -12,7 +15,7 @@ pub struct Info {
     pub gateway_version: &'static str,
     /// Versiones de protocolo que la pasarela acepta.
     pub protocol_versions: Vec<i64>,
-    /// Llaves públicas vigentes del registro. Vacía hasta F1-T04 (atestación de alfa).
+    /// Llaves públicas vigentes del registro, en hexadecimal (`SOCIAL_REGISTRY_KEYS`).
     pub registry_keys: Vec<String>,
     /// Límites de los eventos.
     pub limits: Limits,
@@ -31,12 +34,12 @@ pub struct Limits {
 }
 
 impl Info {
-    /// Información de esta compilación.
-    pub fn current() -> Self {
+    /// Información de esta compilación con las llaves del registro configuradas.
+    pub fn current(registry_keys: &[[u8; 32]]) -> Self {
         Self {
             gateway_version: env!("CARGO_PKG_VERSION"),
             protocol_versions: vec![PROTOCOL_VERSION],
-            registry_keys: Vec::new(),
+            registry_keys: registry_keys.iter().map(hex::encode).collect(),
             limits: Limits {
                 max_event_bytes: MAX_EVENT_BYTES,
                 max_tags: MAX_TAGS,
@@ -47,6 +50,6 @@ impl Info {
 }
 
 /// Manejador de `GET /v1/info`.
-pub async fn get_info() -> Json<Info> {
-    Json(Info::current())
+pub async fn get_info(State(state): State<AppState>) -> Json<Info> {
+    Json(Info::current(&state.keys.registry))
 }

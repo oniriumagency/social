@@ -18,7 +18,10 @@ async fn call(method: &str, uri: &str) -> (StatusCode, serde_json::Value) {
         .uri(uri)
         .body(Body::empty())
         .expect("request");
-    let res = app().oneshot(req).await.expect("response");
+    let res = app(common::offline_state())
+        .oneshot(req)
+        .await
+        .expect("response");
     let status = res.status();
     let bytes = res.into_body().collect().await.expect("body").to_bytes();
     (status, serde_json::from_slice(&bytes).expect("json"))

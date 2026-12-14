@@ -130,8 +130,9 @@ Sin sesiones ni cookies. Toda escritura es un evento firmado. Las lecturas de co
 
 - **Paginación:** por cursor opaco que codifica `(created_at, id)`. Nunca por desplazamiento.
 - **Errores:** `{ "error": { "code": "E_SIG_INVALID", "message": "..." } }` con códigos estables enumerados en `social-core` (`ErrorCode`). Envoltura (pasos 1 a 4): `E_EVENT_TOO_LARGE`, `E_JSON_INVALID`, `E_JSON_DUPLICATE_KEY`, `E_JSON_FLOAT`, `E_JSON_NULL`, `E_JSON_INT_RANGE`, `E_JSON_NOT_CANONICAL`, `E_SCHEMA`, `E_UNKNOWN_FIELD`, `E_VERSION_UNSUPPORTED`, `E_PUBKEY_INVALID`, `E_ID_MISMATCH`, `E_SIG_INVALID`.
-- **Códigos propios de la pasarela** (transporte, no validación de eventos): `E_NOT_FOUND` (404, ruta inexistente), `E_METHOD_NOT_ALLOWED` (405) y `E_INTERNAL` (500, sin detalle en la respuesta). Los códigos del núcleo salen con 400, salvo `E_EVENT_TOO_LARGE`, que sale con 413. Esta correspondencia se confirma en F1-T03, al exponer la validación completa. Ningún código propio coincide con uno del núcleo, y una prueba lo comprueba.
-- **`GET /v1/info`** devuelve `gateway_version`, `protocol_versions` (las versiones que acepta), `registry_keys` (vacía hasta la atestación de alfa, F1-T04), `limits` (`max_event_bytes`, `max_tags`) y `catalog_version` (ausente hasta el catálogo v0, F1-T06).
+- **Códigos propios de la pasarela** (no son de la validación universal): `E_NOT_FOUND` (404, ruta inexistente), `E_METHOD_NOT_ALLOWED` (405), `E_INTERNAL` (500, sin detalle en la respuesta), `E_CLOCK_SKEW` (400, paso 7: `created_at` a más de 10 minutos del reloj) y `E_KIND_NOT_ACCEPTED` (400, `auth.request`, que no se guarda ni se reenvía). Los códigos del núcleo salen con 400, salvo `E_EVENT_TOO_LARGE`, que sale con 413 (confirmado en F1-T03 con todos los vectores dorados por HTTP). Ningún código propio coincide con uno del núcleo, y una prueba lo comprueba.
+- **`POST /v1/events`** (F1-T03). El cuerpo son los bytes canónicos del evento. Se lee como mucho un byte más que el límite; un cuerpo que se corta a medias da `E_JSON_INVALID` (400), no `E_EVENT_TOO_LARGE`. Orden: validación universal (pasos 1 a 6 y límites del tipo), primero solo con las llaves y, si falla en los pasos 5 o 6, otra vez con las delegaciones y atestaciones vigentes en `created_at` (ADR-026); paso 7; tipos efímeros. Responde `201` con `{"id": "..."}` si el evento es nuevo y `200` con el mismo cuerpo si ya estaba. Los límites de frecuencia (paso 8) llegan con F1-T14. Las llaves del registro y de los operadores salen de la configuración (`SOCIAL_REGISTRY_KEYS`, `SOCIAL_OPERATOR_KEYS`).
+- **`GET /v1/info`** devuelve `gateway_version`, `protocol_versions` (las versiones que acepta), `registry_keys` (las de `SOCIAL_REGISTRY_KEYS`; vacía si no hay), `limits` (`max_event_bytes`, `max_tags`) y `catalog_version` (ausente hasta el catálogo v0, F1-T06).
 - **Respuestas de feed:** eventos completos con firma, para que el cliente verifique.
 - **No existe ningún endpoint que reciba coordenadas.**
 - Una cuenta en pausa recibe `E_STEP_UP_REQUIRED` al publicar, con el identificador del reto pendiente. Puede seguir leyendo.
@@ -165,6 +166,8 @@ Por IP se limita solo en memoria, con un hash con sal que rota cada hora. Nunca 
 
 Esquema orientativo. Las migraciones reales viven en `services/gateway/migrations` (F1-T02) y añaden comprobaciones de longitud de identificadores (32 bytes) y de rango. La tabla `challenges` y la columna `accounts.trust_score` llegan con F2-T24, en una migración nueva (I-14).
 
+El esquema de abajo ya incluye los cambios de F1-T03 (ADR-026): `events.raw` es `bytea` con los bytes exactos recibidos, porque `jsonb` reordena claves y espacios y rechaza `\u0000`, que el protocolo admite; `device_grants` guarda el historial, con `granted_at` en la clave, porque cuenta la delegación vigente en `created_at` (§4); y `attestations` guarda el historial de atestaciones, solo con el nivel (I-5). Qué atestación cuenta si dos se solapan está abierto (D-25).
+
 ```sql
 CREATE TABLE events (
   id          bytea PRIMARY KEY,           -- 32 bytes
@@ -173,7 +176,7 @@ CREATE TABLE events (
   kind        text  NOT NULL,
   created_at  bigint NOT NULL,
   received_at timestamptz NOT NULL DEFAULT now(),
-  raw         jsonb NOT NULL,              -- evento completo y firmado
+  raw         bytea NOT NULL,              -- bytes exactos del evento firmado, máx. 16 KiB
   deleted_at  timestamptz
 );
 CREATE INDEX events_account_idx ON events (account, created_at DESC, id);
@@ -198,13 +201,22 @@ CREATE TABLE challenges (
   outcome     text                       -- passed | ignored | failed
 );
 
-CREATE TABLE device_grants (
+CREATE TABLE device_grants (             -- una fila por device.grant (historial)
   account    bytea NOT NULL,
   device     bytea NOT NULL,
   caps       text[] NOT NULL,
-  expires_at bigint NOT NULL,
+  granted_at bigint NOT NULL,
+  expires_at bigint NOT NULL,             -- > granted_at
   revoked_at bigint,
-  PRIMARY KEY (account, device)
+  PRIMARY KEY (account, device, granted_at)
+);
+
+CREATE TABLE attestations (              -- historial de atestaciones; solo el nivel (I-5)
+  account    bytea NOT NULL,
+  valid_from bigint NOT NULL,
+  expires_at bigint NOT NULL,             -- > valid_from
+  level      smallint NOT NULL,           -- 1, 2 o 3
+  PRIMARY KEY (account, valid_from)
 );
 
 CREATE TABLE posts (

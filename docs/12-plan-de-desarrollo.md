@@ -57,7 +57,7 @@ Plan completo de cero a fin. Cada tarea está pensada para que un agente la comp
 | :-- | :-- | :-- | :-- |
 | F1-T01 | Esqueleto de la pasarela | `services/gateway` con axum: configuración por entorno, errores tipados con los códigos del núcleo, trazas, `GET /v1/info`, cierre ordenado. La capa de registros redacta por tipo: una prueba demuestra que un secreto o una IP no llegan a la salida. | G0 |
 | F1-T02 | Base de datos | Migraciones de `06` §9 con `sqlx`; particiones mensuales de `post_zones` creadas por una tarea programada; `pnpm db:migrate`. Las consultas se verifican en compilación. | T01 |
-| F1-T03 | Ingesta | `POST /v1/events` con validación completa (pasos 1 a 8), inserción idempotente y almacenes reales de delegaciones y atestaciones. Los vectores dorados inválidos se rechazan con su código exacto. | T02 |
+| F1-T03 | Ingesta | `POST /v1/events` con validación completa (pasos 1 a 7; el paso 8, límites de frecuencia, llega con F1-T14), inserción idempotente y almacenes reales de delegaciones y atestaciones. Los vectores dorados inválidos se rechazan con su código exacto. | T02 |
 | F1-T04 | Atestación de alfa | `InviteProvider` detrás de `HumanityProvider`; herramienta de administración para emitir invitaciones de un solo uso; emisión de `account.attest` con `tier: alpha`. Una invitación no sirve dos veces, ni bajo carrera. | T03 |
 | F1-T05 | Delegación de dispositivos | Proyección de `device.grant` y `device.revoke`. Un evento firmado por un dispositivo revocado o caducado se rechaza. | T03 |
 | F1-T06 | Catálogo de zonas v0 | `tools/zone-pipeline` produce el catálogo y los paquetes de la ciudad piloto más la escalera país, continente y global para todo el mundo; carga en la tabla `zones`; paquetes firmados. | G0, S3 |

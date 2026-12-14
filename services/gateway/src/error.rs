@@ -22,11 +22,21 @@ pub enum ApiCode {
     MethodNotAllowed,
     /// Fallo interno. El detalle va a las trazas, nunca a la respuesta.
     Internal,
+    /// `created_at` a más de 10 minutos del reloj del servidor (paso 7, solo en la ingesta).
+    ClockSkew,
+    /// Tipo válido que no se guarda ni se reenvía (`auth.request`).
+    KindNotAccepted,
 }
 
 impl ApiCode {
     /// Códigos propios de la pasarela, además de los del núcleo.
-    pub const GATEWAY: &'static [Self] = &[Self::NotFound, Self::MethodNotAllowed, Self::Internal];
+    pub const GATEWAY: &'static [Self] = &[
+        Self::NotFound,
+        Self::MethodNotAllowed,
+        Self::Internal,
+        Self::ClockSkew,
+        Self::KindNotAccepted,
+    ];
 
     /// Código estable en el cable.
     pub const fn as_str(self) -> &'static str {
@@ -35,6 +45,8 @@ impl ApiCode {
             Self::NotFound => "E_NOT_FOUND",
             Self::MethodNotAllowed => "E_METHOD_NOT_ALLOWED",
             Self::Internal => "E_INTERNAL",
+            Self::ClockSkew => "E_CLOCK_SKEW",
+            Self::KindNotAccepted => "E_KIND_NOT_ACCEPTED",
         }
     }
 
@@ -46,6 +58,7 @@ impl ApiCode {
             Self::NotFound => StatusCode::NOT_FOUND,
             Self::MethodNotAllowed => StatusCode::METHOD_NOT_ALLOWED,
             Self::Internal => StatusCode::INTERNAL_SERVER_ERROR,
+            Self::ClockSkew | Self::KindNotAccepted => StatusCode::BAD_REQUEST,
         }
     }
 }

@@ -8,20 +8,24 @@ use axum::extract::{MatchedPath, Request};
 use axum::http::Method;
 use axum::middleware::{self, Next};
 use axum::response::Response;
-use axum::routing::get;
+use axum::routing::{get, post};
 use tokio::net::TcpListener;
 
 use crate::error::ApiError;
 use crate::info::get_info;
+use crate::ingest::post_event;
 use crate::redact::ClientIp;
+use crate::state::AppState;
 
 /// Router de la API v1.
-pub fn app() -> Router {
+pub fn app(state: AppState) -> Router {
     Router::new()
         .route("/v1/info", get(get_info))
+        .route("/v1/events", post(post_event))
         .method_not_allowed_fallback(|| async { ApiError::method_not_allowed() })
         .fallback(|| async { ApiError::not_found() })
         .layer(middleware::from_fn(trace))
+        .with_state(state)
 }
 
 /// Nombre del método para las trazas. HTTP admite métodos inventados, que serían texto
@@ -63,11 +67,16 @@ async fn trace(req: Request, next: Next) -> Response {
 
 /// Sirve la API en `listener` hasta que `shutdown` se resuelva. Después deja de aceptar
 /// conexiones y espera a las peticiones en curso como mucho `grace`.
-pub async fn serve<F>(listener: TcpListener, shutdown: F, grace: Duration) -> std::io::Result<()>
+pub async fn serve<F>(
+    listener: TcpListener,
+    state: AppState,
+    shutdown: F,
+    grace: Duration,
+) -> std::io::Result<()>
 where
     F: Future<Output = ()> + Send + 'static,
 {
-    serve_router(listener, app(), shutdown, grace).await
+    serve_router(listener, app(state), shutdown, grace).await
 }
 
 /// Como [`serve`], con un router dado. La información de conexión que reciben los

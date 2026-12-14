@@ -22,7 +22,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 - **Invariantes y amenazas.** Qué invariante o punto de `04` toca, si toca alguno.
 ```
 
-**Estado.** ADR-001 a ADR-015 salen de la auditoría del 2026-11-23 y el responsable los confirmó en la compuerta G0 el 2026-12-11, con dos notas: ADR-003 queda ligado a D-23 (el proveedor de documento candidato no tiene auditoría pública) y ADR-005 a D-20 (la llave del nodo de libp2p). ADR-016 a ADR-019 son decisiones del responsable del proyecto. ADR-020 y ADR-021 salen de F0-T06 y F0-T07 y los aceptó el responsable el 2026-11-24. ADR-022 y ADR-023 son decisiones del responsable del 2026-12-11 (D-19 y D-21). ADR-024 es una decisión del responsable del 2026-12-11 (D-22). ADR-025 sale de F1-T02 y lo aprobó el responsable el 2026-12-12.
+**Estado.** ADR-001 a ADR-015 salen de la auditoría del 2026-11-23 y el responsable los confirmó en la compuerta G0 el 2026-12-11, con dos notas: ADR-003 queda ligado a D-23 (el proveedor de documento candidato no tiene auditoría pública) y ADR-005 a D-20 (la llave del nodo de libp2p). ADR-016 a ADR-019 son decisiones del responsable del proyecto. ADR-020 y ADR-021 salen de F0-T06 y F0-T07 y los aceptó el responsable el 2026-11-24. ADR-022 y ADR-023 son decisiones del responsable del 2026-12-11 (D-19 y D-21). ADR-024 es una decisión del responsable del 2026-12-11 (D-22). ADR-025 sale de F1-T02 y lo aprobó el responsable el 2026-12-12. ADR-026 sale de F1-T03: el responsable aprobó el plan el 2026-12-12 y acepta al fusionar lo que el PR añadió.
 
 | ADR | Decisión |
 | :-- | :-- |
@@ -302,3 +302,22 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
   - Los servicios con base de datos de fases futuras (registro, ledger) la heredan si usan `sqlx`.
   - El `Cargo.lock` lista `sha1`, `sqlx-mysql`, `sqlx-sqlite` y `libsqlite3-sys` porque `sqlx-macros-core` los declara como opcionales. No se compilan, y `cargo deny` lo comprueba sobre el grafo real.
 - **Invariantes y amenazas.** I-8: la criptografía del proyecto sigue en `social-crypto`. Toca `deny.toml`, que es cadena de suministro y CI (I-15).
+
+## ADR-026. Ingesta: bytes exactos, historial de estado y dos códigos de la pasarela
+
+- **Fecha y estado.** 2026-12-13. Tarea relacionada: F1-T03. Las decisiones 1 y 2 las aprobó el responsable el 2026-12-12 al aprobar el plan de F1-T03. La decisión 3 (los dos códigos nuevos) no estaba en ese plan: se añadió en el PR y el responsable la acepta al fusionarlo.
+- **Contexto.** La ingesta (`06` §3 y §6) valida con la validación universal del núcleo y guarda el evento. El esquema de F1-T02 guardaba el evento en `jsonb` y una sola fila de delegación por dispositivo. `jsonb` rechaza el carácter `\u0000`, que el protocolo admite en un texto, y reordena claves y espacios, así que no devuelve los bytes firmados. Con una sola fila de delegación, renovar o revocar cambiaría la validez de eventos ya firmados (`06` §4, «Quién firma»).
+- **Decisión.**
+  1. `events.raw` pasa a `bytea` con los bytes exactos recibidos (la forma canónica firmada), con un máximo de 16 KiB.
+  2. Las delegaciones (`device_grants`) guardan historial: `granted_at` entra en la llave. Las atestaciones viven en su propia tabla (`attestations`) con solo el nivel y su vigencia, nunca los métodos (I-5). La validación usa el estado vigente en `created_at` del evento.
+  3. La pasarela tiene dos códigos propios: `E_CLOCK_SKEW` (400) para el paso 7, porque el reloj es una regla de ingesta y no de la validación universal, y `E_KIND_NOT_ACCEPTED` (400) para los tipos válidos que no se guardan ni se reenvían (`auth.request`).
+  4. La ingesta valida primero solo con las llaves, sin leer la base. Solo si el fallo es de los pasos 5 o 6 (delegación o atestación) carga el estado del evento y valida otra vez. Más estado nunca convierte en válido un evento que ya falló por otra razón, así que el resultado es el mismo que validar siempre con estado.
+- **Descartado.**
+  - Guardar `jsonb` y regenerar la forma canónica al servir: depende de que la regeneración sea idéntica y no resuelve el carácter nulo.
+  - Guardar solo la última delegación: invalidaría eventos ya aceptados.
+  - Usar códigos del núcleo para el reloj y los tipos efímeros: el núcleo los usaría también en nodos y clientes, donde no aplican.
+- **Consecuencias.**
+  - La migración solo es segura con las tablas vacías y falla si `events` o `device_grants` tienen filas.
+  - Qué atestación cuenta cuando dos se solapan no está fijado: queda abierto como D-25 (`15`) y bloquea F1-T04.
+  - Las proyecciones (F1-T04, F1-T05) llenan estas tablas.
+- **Invariantes y amenazas.** I-5 (la atestación guarda solo el nivel) e I-9 (validación completa antes de guardar). Toca una migración (I-15).
