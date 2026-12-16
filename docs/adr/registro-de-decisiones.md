@@ -375,7 +375,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 - **Fecha y estado.** 2026-12-16. Decisiones del responsable (documento «Invitaciones y caducidades de la alfa»). Se implementan sobre la arquitectura de ADR-028.
 - **Contexto.** La alfa entra por invitación y el plan solo preveía una herramienta de administración. El responsable quiere que la gente también invite, que las reglas de caducidad se prueben desde la alfa y que las cuentas de la alfa no caduquen al terminarla.
 - **Decisión.**
-  1. **La invitación es un método de fuerza baja solo de la alfa.** Da nivel 1 y lo conserva para siempre la cuenta que entró así, también al terminar la alfa.
+  1. **La invitación es un método de fuerza baja solo de la alfa.** Da nivel 1 y lo conserva la cuenta que entró así mientras siga activa (punto 7), también al terminar la alfa.
   2. **Nivel 2 de prueba durante 60 días** desde el canje: durante ese plazo la invitación cuenta como método de fuerza media. Pasado el plazo cuenta el mejor método real; sin él, la cuenta queda en nivel 1 con su historial y sus seguidores.
   3. **Cupo:** cada cuenta puede tener 10 códigos activos cada 30 días. Las primeras invitaciones salen de una llave de arranque del proyecto, sin cupo, y se ven en la lista pública como tales.
   4. **Un código sin usar vence a los 7 días** y su plaza vuelve al cupo. Cada código sirve una sola vez, también bajo carrera (ADR-028, regla de desempate).
