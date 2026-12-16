@@ -48,7 +48,8 @@ impl ValidationContext for MemoryContext {
         self.attestations
             .get(account)?
             .iter()
-            .find(|a| a.valid_from <= at && at < a.expires_at)
+            .filter(|a| a.valid_from <= at && at < a.expires_at)
+            .max_by_key(|a| (a.valid_from, std::cmp::Reverse(a.level)))
             .copied()
     }
 }
@@ -60,7 +61,7 @@ pub const ZONE: &str = "z_3k9dq7m2x4pa";
 /// Identificador de contenido de prueba válido.
 pub const CID: &str = "b3_afurvqfaykmqtj5r2xhj5kxprhmpfwoxwoxqkhqpbdddpqhsvqfq";
 /// Número de llaves de prueba que usa el contexto (de 1 a este valor).
-pub const TEST_KEYS: u8 = 13;
+pub const TEST_KEYS: u8 = 15;
 
 fn key(n: u8) -> SigningKey {
     let mut seed = [0u8; 32];
@@ -105,6 +106,8 @@ const DEV_A_REACT_ONLY: u8 = 10;
 const STRANGER: u8 = 11;
 const DEV_A_RENEWED: u8 = 12; // delegación renovada: dos device.grant sucesivos
 const DEV_A_ROOT_CAP: u8 = 13; // delegación con un tipo que un dispositivo no firma
+const ROOT_UP: u8 = 14; // nivel 1 y luego nivel 2, solapadas (D-25)
+const ROOT_DOWN: u8 = 15; // nivel 2 y luego nivel 1, solapadas (D-25)
 
 const ALL_DEVICE_KINDS: [&str; 8] = [
     "auth.request",
@@ -226,6 +229,12 @@ fn context_json() -> Json {
             Json::Array(vec![
                 att(ROOT_A, 3, T0 - 10 * DAY, T0 + 30 * DAY),
                 att(ROOT_B, 1, T0 - 10 * DAY, T0 + 30 * DAY),
+                // Solapadas (D-25, ADR-027): cuenta la de valid_from mayor. El orden de la
+                // lista pone primero la que no cuenta.
+                att(ROOT_UP, 1, T0 - 10 * DAY, T0 + 30 * DAY),
+                att(ROOT_UP, 2, T0 - 5 * DAY, T0 + 30 * DAY),
+                att(ROOT_DOWN, 2, T0 - 10 * DAY, T0 + 30 * DAY),
+                att(ROOT_DOWN, 1, T0 - 5 * DAY, T0 + 30 * DAY),
             ]),
         ),
     ])
@@ -431,6 +440,16 @@ fn valid_cases() -> Result<Vec<(&'static str, String)>, CoreError> {
                     ("bio", "Vecina de Chapinero".into()),
                     ("avatar", CID.into()),
                 ]),
+            )?,
+        ),
+        (
+            "avatar con dos atestaciones solapadas: cuenta la más reciente, de nivel 2",
+            ev(
+                ROOT_UP,
+                ROOT_UP,
+                T0,
+                "account.profile",
+                obj(vec![("avatar", CID.into())]),
             )?,
         ),
         (
@@ -917,6 +936,28 @@ fn invalid_cases() -> Result<Vec<(&'static str, String, ErrorCode)>, CoreError> 
             )?,
             E::LevelInsufficient,
         ),
+        (
+            "avatar con dos atestaciones solapadas: cuenta la más reciente, de nivel 1",
+            ev(
+                ROOT_DOWN,
+                ROOT_DOWN,
+                T0,
+                "account.profile",
+                obj(vec![("avatar", CID.into())]),
+            )?,
+            E::LevelInsufficient,
+        ),
+        (
+            "avatar antes de la atestación más reciente: cuenta la única vigente, de nivel 1",
+            ev(
+                ROOT_UP,
+                ROOT_UP,
+                T0 - 6 * DAY,
+                "account.profile",
+                obj(vec![("avatar", CID.into())]),
+            )?,
+            E::LevelInsufficient,
+        ),
         // Precisiones de la revisión de F0-T07 (ADR-021).
         (
             "account.rotate firmado por un dispositivo",
@@ -1202,5 +1243,44 @@ pub(crate) fn run(suite: &BTreeMap<String, Json>, report: &mut SuiteReport) {
                 "[inválido] {name}: se esperaba {expected} y se obtuvo {e}"
             )),
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    fn ctx(list: &[(i64, u8)]) -> MemoryContext {
+        let mut c = MemoryContext::default();
+        c.attestations.insert(
+            [1; 32],
+            list.iter()
+                .map(|&(valid_from, level)| Attestation {
+                    valid_from,
+                    expires_at: 1_000,
+                    level,
+                })
+                .collect(),
+        );
+        c
+    }
+
+    /// D-25 (ADR-027): con varias vigentes cuenta la de `valid_from` mayor, sin importar
+    /// el orden de la lista; si empatan, la de nivel más bajo; las no vigentes no cuentan.
+    #[test]
+    fn overlapping_attestations_pick_the_most_recent() {
+        for list in [[(10, 1), (20, 2)], [(20, 2), (10, 1)]] {
+            assert_eq!(ctx(&list).attestation(&[1; 32], 30).unwrap().level, 2);
+            assert_eq!(ctx(&list).attestation(&[1; 32], 15).unwrap().level, 1);
+        }
+        for list in [[(10, 2), (20, 1)], [(20, 1), (10, 2)]] {
+            assert_eq!(ctx(&list).attestation(&[1; 32], 30).unwrap().level, 1);
+        }
+        for list in [[(10, 3), (10, 1)], [(10, 1), (10, 3)]] {
+            assert_eq!(ctx(&list).attestation(&[1; 32], 30).unwrap().level, 1);
+        }
+        assert!(ctx(&[(10, 3)]).attestation(&[1; 32], 5).is_none());
+        assert!(ctx(&[(10, 3)]).attestation(&[1; 32], 1_000).is_none());
     }
 }

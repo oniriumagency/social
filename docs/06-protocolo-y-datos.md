@@ -62,7 +62,7 @@ La identidad pública de una cuenta es la llave pública raíz. Para mostrarla s
 3. `id` distinto del calculado.
 4. `sig` inválida para `signer`.
 5. `signer` distinto de `account` y sin `device.grant` vigente y no revocado que cubra `kind` en `created_at`.
-6. `account` sin atestación vigente en `created_at` (excepto los propios eventos de atestación), o con un nivel insuficiente para ese `kind` o ese contenido.
+6. `account` sin atestación vigente en `created_at` (excepto los propios eventos de atestación), o con un nivel insuficiente para ese `kind` o ese contenido. Si hay varias vigentes en `created_at`, cuenta la de `valid_from` mayor (la emitida más tarde), aunque su nivel sea menor; si empatan, la de nivel más bajo (D-25, ADR-027).
 7. Solo en la ingesta: `created_at` a más de 10 minutos del reloj del servidor.
 8. Límites del tipo (§4) o de frecuencia (§8).
 
@@ -93,7 +93,7 @@ Reglas:
 - **Límites del tipo** (longitudes, número de imágenes, 90 días de delegación, 72 horas de rotación) se comprueban junto con el esquema y fallan con `E_LIMIT_EXCEEDED`.
 - **Orden con varios fallos.** Dentro del esquema del tipo se comprueban los campos en el orden de la tabla (cada uno: presencia, tipo, formato y límite), después los campos desconocidos y al final las reglas entre campos (plazos, `reply_to` con `root`, texto o imágenes). El primer fallo da el código; los vectores incluyen casos de fallo doble.
 - **Quién firma (paso 5).** «Raíz» exige `signer == account`; «Dispositivo» exige un dispositivo delegado distinto de la raíz; «Raíz o dispositivo» acepta los dos; «Raíz antigua, o registro» acepta solo la raíz o una llave del registro, nunca un dispositivo; «Registro» y «Operador» exigen `signer == account` y una llave publicada del registro o de un operador, y no necesitan atestación de cuenta. `account.rotate` firmado por el registro es la rotación de recuperación. Un tipo desconocido lo puede firmar la raíz o un dispositivo cuya delegación lo cubra. Solo los papeles «Dispositivo» y «Raíz o dispositivo» consultan delegaciones. La delegación que cuenta es la vigente en `created_at`: la del `device.grant` más reciente anterior o igual a ese instante, de modo que renovar una delegación no invalida los eventos firmados con la anterior. Errores: `E_SIGNER_ROLE`, `E_DELEGATION_MISSING`, `E_DELEGATION_REVOKED` (evento con `created_at` igual o posterior a la revocación), `E_DELEGATION_EXPIRED`, `E_DELEGATION_SCOPE`.
-- **Atestación y nivel (paso 6).** `E_ATTESTATION_MISSING` si no hay atestación vigente en `created_at`; `E_LEVEL_INSUFFICIENT` si el nivel no alcanza para el contenido (nivel 1: sin imágenes ni avatar, `05` §4).
+- **Atestación y nivel (paso 6).** `E_ATTESTATION_MISSING` si no hay atestación vigente en `created_at`; con varias vigentes cuenta la de `valid_from` mayor (paso 6); `E_LEVEL_INSUFFICIENT` si el nivel no alcanza para el contenido (nivel 1: sin imágenes ni avatar, `05` §4).
 - Los vectores dorados de `spec/vectors/validation.json` incluyen un caso por cada regla de rechazo.
 - Los esquemas JSON de `spec/schemas/` se generan desde la misma tabla que usa la validación (`pnpm spec:gen`); lo que JSON Schema no puede expresar (grafemas, NFC, reglas entre campos) va en las claves `x-max-graphemes`, `x-nfc` y `x-rules`.
 - No hay edición en la versión 1. Corregir es borrar y volver a publicar.
@@ -166,7 +166,7 @@ Por IP se limita solo en memoria, con un hash con sal que rota cada hora. Nunca 
 
 Esquema orientativo. Las migraciones reales viven en `services/gateway/migrations` (F1-T02) y añaden comprobaciones de longitud de identificadores (32 bytes) y de rango. La tabla `challenges` y la columna `accounts.trust_score` llegan con F2-T24, en una migración nueva (I-14).
 
-El esquema de abajo ya incluye los cambios de F1-T03 (ADR-026): `events.raw` es `bytea` con los bytes exactos recibidos, porque `jsonb` reordena claves y espacios y rechaza `\u0000`, que el protocolo admite; `device_grants` guarda el historial, con `granted_at` en la clave, porque cuenta la delegación vigente en `created_at` (§4); y `attestations` guarda el historial de atestaciones, solo con el nivel (I-5). Qué atestación cuenta si dos se solapan está abierto (D-25).
+El esquema de abajo ya incluye los cambios de F1-T03 (ADR-026): `events.raw` es `bytea` con los bytes exactos recibidos, porque `jsonb` reordena claves y espacios y rechaza `\u0000`, que el protocolo admite; `device_grants` guarda el historial, con `granted_at` en la clave, porque cuenta la delegación vigente en `created_at` (§4); y `attestations` guarda el historial de atestaciones, solo con el nivel (I-5). Si dos atestaciones se solapan, cuenta la de `valid_from` mayor (§3, paso 6; ADR-027).
 
 ```sql
 CREATE TABLE events (

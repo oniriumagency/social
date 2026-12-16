@@ -22,7 +22,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 - **Invariantes y amenazas.** Qué invariante o punto de `04` toca, si toca alguno.
 ```
 
-**Estado.** ADR-001 a ADR-015 salen de la auditoría del 2026-11-23 y el responsable los confirmó en la compuerta G0 el 2026-12-11, con dos notas: ADR-003 queda ligado a D-23 (el proveedor de documento candidato no tiene auditoría pública) y ADR-005 a D-20 (la llave del nodo de libp2p). ADR-016 a ADR-019 son decisiones del responsable del proyecto. ADR-020 y ADR-021 salen de F0-T06 y F0-T07 y los aceptó el responsable el 2026-11-24. ADR-022 y ADR-023 son decisiones del responsable del 2026-12-11 (D-19 y D-21). ADR-024 es una decisión del responsable del 2026-12-11 (D-22). ADR-025 sale de F1-T02 y lo aprobó el responsable el 2026-12-12. ADR-026 sale de F1-T03: el responsable aprobó el plan el 2026-12-12 y acepta al fusionar lo que el PR añadió.
+**Estado.** ADR-001 a ADR-015 salen de la auditoría del 2026-11-23 y el responsable los confirmó en la compuerta G0 el 2026-12-11, con dos notas: ADR-003 queda ligado a D-23 (el proveedor de documento candidato no tiene auditoría pública) y ADR-005 a D-20 (la llave del nodo de libp2p). ADR-016 a ADR-019 son decisiones del responsable del proyecto. ADR-020 y ADR-021 salen de F0-T06 y F0-T07 y los aceptó el responsable el 2026-11-24. ADR-022 y ADR-023 son decisiones del responsable del 2026-12-11 (D-19 y D-21). ADR-024 es una decisión del responsable del 2026-12-11 (D-22). ADR-025 sale de F1-T02 y lo aprobó el responsable el 2026-12-12. ADR-026 sale de F1-T03: el responsable aprobó el plan el 2026-12-12 y acepta al fusionar lo que el PR añadió. ADR-027 es una decisión del responsable del 2026-12-13 (D-25).
 
 | ADR | Decisión |
 | :-- | :-- |
@@ -318,6 +318,23 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
   - Usar códigos del núcleo para el reloj y los tipos efímeros: el núcleo los usaría también en nodos y clientes, donde no aplican.
 - **Consecuencias.**
   - La migración solo es segura con las tablas vacías y falla si `events` o `device_grants` tienen filas.
-  - Qué atestación cuenta cuando dos se solapan no está fijado: queda abierto como D-25 (`15`) y bloquea F1-T04.
+  - Qué atestación cuenta cuando dos se solapan no estaba fijado: quedó abierto como D-25 (`15`) y lo resolvió ADR-027.
   - Las proyecciones (F1-T04, F1-T05) llenan estas tablas.
 - **Invariantes y amenazas.** I-5 (la atestación guarda solo el nivel) e I-9 (validación completa antes de guardar). Toca una migración (I-15).
+
+## ADR-027. Con atestaciones solapadas cuenta la más reciente
+
+- **Fecha y estado.** 2026-12-13. Aceptada: decisión del responsable sobre D-25 («La más reciente tiene sentido»). El desempate por nivel más bajo y los vectores se aprobaron con el plan el 2026-12-16. Tarea relacionada: bloqueo de F1-T04, hallazgo de la revisión de F1-T03.
+- **Contexto.** El paso 6 de la validación universal (`06` §3) pedía «una atestación vigente en `created_at`» sin decir cuál cuenta cuando hay varias, y el resultado cambia: con una de nivel 1 una imagen se rechaza y con una de nivel 2 se acepta. La pasarela elegía la de `valid_from` mayor y el contexto de los vectores (`MemoryContext`) la primera de su lista. Todos los receptores deben elegir igual.
+- **Decisión.**
+  - Entre las atestaciones vigentes en `created_at`, cuenta la de `valid_from` mayor (la emitida más tarde), aunque su nivel sea menor que el de otra vigente.
+  - Si dos tienen el mismo `valid_from`, cuenta la de nivel más bajo, para no dar privilegios de más. En la pasarela no puede pasar, porque `(account, valid_from)` es la llave de `attestations`.
+  - `ValidationContext::attestation` lo documenta, `MemoryContext` lo implementa y `validation.json` lo fija con dos cuentas de prueba: una que sube de nivel 1 a 2 y otra que baja de 2 a 1, con la lista en el orden que haría fallar la regla anterior.
+- **Descartado.**
+  - La de nivel más alto: bajarle el nivel a alguien no tendría efecto hasta que venciera la anterior.
+  - Prohibir el solape: obligaría al registro a cerrar la atestación anterior y dejaría sin regla a los receptores que ven las dos.
+- **Consecuencias.**
+  - Una atestación nueva manda desde su `valid_from`, suba o baje el nivel. Bajar de nivel solo ocurre cuando un método caduca o se retira (`05` §4).
+  - F1-T04 puede proyectar `account.attest` sin decisión pendiente.
+  - Cambia la validación universal: cambian `06`, el núcleo y los vectores dorados (CLAUDE.md §6).
+- **Invariantes y amenazas.** I-9 (todos los receptores validan igual) e I-14 (el nivel lo decide la atestación vigente, no la cantidad). Toca `social-core` y los vectores (I-15).

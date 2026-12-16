@@ -46,7 +46,9 @@ pub trait ValidationContext {
     /// son posteriores a `at`, la primera (el evento queda fuera de vigencia). Renovar
     /// una delegación no cambia la que valía para eventos anteriores.
     fn device_grant(&self, account: &[u8; 32], device: &[u8; 32], at: i64) -> Option<DeviceGrant>;
-    /// Atestación de `account` vigente en el instante `at`, si existe.
+    /// Atestación de `account` vigente en el instante `at`, si existe. Si hay varias
+    /// vigentes a la vez, la de `valid_from` mayor (la emitida más tarde); si empatan, la
+    /// de nivel más bajo (D-25, ADR-027).
     fn attestation(&self, account: &[u8; 32], at: i64) -> Option<Attestation>;
 }
 
