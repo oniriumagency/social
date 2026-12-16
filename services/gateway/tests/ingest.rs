@@ -141,7 +141,7 @@ async fn every_invalid_golden_vector_is_rejected_with_its_exact_code(pool: PgPoo
             checked += 1;
         }
     }
-    assert_eq!(checked, 28 + 38, "all invalid vectors were checked");
+    assert_eq!(checked, 28 + 40, "all invalid vectors were checked");
     let count: i64 = sqlx::query_scalar("SELECT count(*) FROM events")
         .fetch_one(&pool)
         .await
@@ -185,12 +185,12 @@ async fn every_valid_golden_vector_is_stored_once_with_its_exact_bytes(pool: PgP
         assert_eq!(body2["id"], body["id"]);
         stored += 1;
     }
-    assert_eq!(stored, 24);
+    assert_eq!(stored, 25);
     let count: i64 = sqlx::query_scalar("SELECT count(*) FROM events")
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(count, 24, "each event is stored once");
+    assert_eq!(count, 25, "each event is stored once");
 }
 
 /// La pasarela valida contra la base: sin delegación ni atestación, el mismo evento falla.
@@ -597,11 +597,11 @@ async fn a_truncated_body_is_not_reported_as_too_large(pool: PgPool) {
     assert_eq!(json["error"]["code"], "E_JSON_INVALID");
 }
 
-/// Atestaciones solapadas: dos vigentes a la vez para la misma cuenta. La pasarela usa la
-/// de `valid_from` más reciente. Regla PROVISIONAL: la regla universal está abierta en
-/// `docs/15` (D-25) y esta prueba se ajustará a lo que se decida.
+/// Atestaciones solapadas: dos vigentes a la vez para la misma cuenta. Cuenta la de
+/// `valid_from` mayor (D-25, ADR-027). Los vectores dorados cubren también el caso en que
+/// la más reciente baja el nivel.
 #[sqlx::test]
-async fn overlapping_attestations_use_the_most_recent_for_now(pool: PgPool) {
+async fn overlapping_attestations_use_the_most_recent(pool: PgPool) {
     let account_key = test_key(1);
     let account = account_key.verifying_key().to_bytes();
     let t0 = social_core::vectors::T0;

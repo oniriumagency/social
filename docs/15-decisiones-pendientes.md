@@ -28,7 +28,7 @@ Decisiones que corresponden al responsable humano. Cada una tiene un **valor por
 | D-22 | Verificación opcional al registrarse y cuenta de pago («Contribuyente») | Recordatorios sin premio; contribuyente como rol aparte del nivel, con pago no enlazado | F2 | **Decidida el 2026-12-11** (dirección; privilegios y cobro con ADR antes de implementarlos) |
 | D-23 | Proveedor de prueba de documento sin auditoría pública (ZKPassport) frente a ADR-003 | Conseguir o encargar una auditoría pública | F2 | Pendiente; hallazgo del spike S1 |
 | D-24 | Cifrado de la conexión con PostgreSQL frente a I-8 (`sqlx` sin TLS) | Ninguna: hoy la pasarela conecta sin cifrar | F1-T27 | Pendiente; hallazgo de la revisión de F1-T02 (ADR-025) |
-| D-25 | Qué atestación cuenta cuando dos están vigentes a la vez (solapadas) | Ninguna fijada: la pasarela usa hoy la de `valid_from` más reciente | F1-T04 | Pendiente; hallazgo de la revisión de F1-T03 |
+| D-25 | Qué atestación cuenta cuando dos están vigentes a la vez (solapadas) | La de `valid_from` más reciente | F1-T04 | **Decidida el 2026-12-13** (la más reciente; ADR-027) |
 
 ---
 
@@ -236,7 +236,9 @@ La pasarela habla con PostgreSQL sin TLS (ADR-025). Las funciones de TLS de `sql
 
 **Opciones:** (A) permitir `rustls` con un proveedor concreto como otra excepción acotada, con ADR; (B) `rustls` con un proveedor de criptografía que pase por `social-crypto`, si existe uno auditado (relacionado con D-20); (C) una topología en la que el tráfico no salga de una red privada o de un túnel cifrado gestionado por la plataforma, sin TLS en el proceso; (D) PostgreSQL en la misma máquina, por socket local. Lo decide el responsable antes de F1-T27.
 
-## D-25. Atestaciones solapadas
+## D-25. Atestaciones solapadas — DECIDIDA
+
+**Decisión del responsable (2026-12-13):** cuenta la más reciente, es decir, la de `valid_from` mayor, aunque baje el nivel. Si dos empiezan en el mismo instante, cuenta la de nivel más bajo. Queda en `06` §3 (paso 6), en el núcleo y en los vectores dorados (ADR-027). Lo que sigue es el contexto con el que se decidió.
 
 Una cuenta puede tener dos atestaciones vigentes al mismo tiempo: por ejemplo, una de nivel 1 que aún no vence y otra de nivel 2 emitida después. La validación universal (`docs/06` §3, paso 6) pide «una atestación vigente en `created_at`», pero no dice cuál cuenta si hay varias, y eso cambia el resultado: con la de nivel 1 una imagen se rechaza (`E_LEVEL_INSUFFICIENT`) y con la de nivel 2 se acepta. Todos los receptores (pasarela, nodos, clientes) deben elegir igual, así que es una regla del protocolo: exige ADR, `docs/06`, el núcleo y un vector dorado.
 
@@ -263,3 +265,4 @@ Hoy la pasarela usa la de `valid_from` más reciente (F1-T03), y la prueba `over
 | 2026-12-11 | D-21 | Añadir recuperación social con guardianes (por ejemplo 2 de 3). Diseño con ADR en F2. | `05` §11, `12`, `15`, ADR-023 |
 | 2026-12-11 | G0 | El responsable confirma ADR-001 a ADR-015; acepta como parciales los spikes S1 y S2; la cédula se prueba después de G0; macOS del gobernador se mide en F3. | `05` §5.1, `07` §2.1, `08` §2.1 y §3, ADR, `PROGRESO.md` |
 | 2026-12-11 | D-22 | Verificación opcional al registrarse, con recordatorios sin premio; «Contribuyente» como rol de pago aparte del nivel, con pago no enlazado a la cuenta. | `05` §4.1, `15`, ADR-024 |
+| 2026-12-13 | D-25 | Con dos atestaciones vigentes a la vez cuenta la de `valid_from` mayor; si empatan, la de nivel más bajo. | `06` §3 y §9, `15`, ADR-027, `spec/vectors/validation.json` |
