@@ -43,7 +43,7 @@
 | **Pasarela** (`services/gateway`) | Monolito modular: ingesta de eventos, feeds por zona, hilos, media, moderación, flujo en tiempo real. | F1 |
 | **Web** (`apps/web`) | Cliente ligero en navegador. | F1 |
 | **Escritorio** (`apps/desktop`) | Cliente y, desde F3, nodo. | F1, F3 |
-| **Registro de humanidad** (`services/registry`) | Verifica los métodos de verificación, calcula el nivel de confianza, mantiene los grupos de humanos, controla nullifiers y emite atestaciones de cuenta. Servicio y base de datos aislados. | F2 |
+| **Registro de humanidad** (`services/registry`) | Mantiene en cada nodo la lista pública de inscripciones y altas, comprueba cada prueba, aplica la regla de desempate y deriva los grupos de humanos y el nivel de cada cuenta. No firma nada: ningún nodo puede crear cuentas (ADR-028). Servicio y base de datos aislados. | F1 |
 | **Coordinador** (`services/coordinator`) | Registra nodos, asigna fragmentos, lanza auditorías, calcula créditos de almacenamiento. | F3 |
 | **Servicio de claves de contenido** | Guarda las claves de cifrado de media. Borrar una clave inutiliza todas las réplicas. | F3 |
 | **Ledger** (`services/ledger`) | Doble entrada, emisión, canje, comercios. Servicio y base de datos aislados. | F4 |
@@ -67,7 +67,7 @@
 | Eventos (publicaciones) | Pasarela del proyecto. Los eventos ya son firmados y exportables. | Igual, más archivo replicado en nodos. | Varias pasarelas e indexadores de terceros con el mismo protocolo. |
 | Feeds e índices | Indexador del proyecto. | Igual. | Indexadores independientes; el cliente elige. |
 | Media | Almacenamiento de objetos (copia ancla). | Copia ancla más réplicas en nodos comunitarios. | Sin ancla cuando la disponibilidad medida lo permita; codificación de borrado. |
-| Registro de humanidad | Operador único, con registro de transparencia público. | Igual. | Varios operadores con firma umbral. |
+| Registro de humanidad | Lista pública replicada en los nodos, sin firmante (ADR-028); en la alfa, los nodos del proyecto. | Igual, con más nodos. | Igual, con nodos independientes. |
 | Claves de contenido | No aplica. | Servicio del proyecto. | Custodia umbral entre operadores. |
 | Ledger | No existe. | PostgreSQL del proyecto con cadena de hashes y raíz diaria publicada. | Evaluación de puente o cadena, con dictamen legal. |
 

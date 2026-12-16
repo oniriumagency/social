@@ -49,7 +49,7 @@ Plan completo de cero a fin. Cada tarea está pensada para que un agente la comp
 
 ## 3. F1 — Core social (alfa cerrada por invitación)
 
-**Objetivo:** un producto usable por un grupo cerrado: publicar, responder y leer feeds por zona, en web y escritorio. Sin puntos, sin nodo, sin prueba de documento. El acceso es por invitación, usando la misma ruta de atestación que usará F2.
+**Objetivo:** un producto usable por un grupo cerrado: publicar, responder y leer feeds por zona, en web y escritorio. Sin puntos ni nodo de almacenamiento. La verificación ya funciona sin firmante central (ADR-028): lista pública replicada, grupos de Semaphore y alta anónima. El acceso es por invitación anónima (ADR-029), y el método `chip` y el `aval` llegan dentro de los 60 días de prueba de los invitados.
 
 ### Servicios
 
@@ -58,7 +58,7 @@ Plan completo de cero a fin. Cada tarea está pensada para que un agente la comp
 | F1-T01 | Esqueleto de la pasarela | `services/gateway` con axum: configuración por entorno, errores tipados con los códigos del núcleo, trazas, `GET /v1/info`, cierre ordenado. La capa de registros redacta por tipo: una prueba demuestra que un secreto o una IP no llegan a la salida. | G0 |
 | F1-T02 | Base de datos | Migraciones de `06` §9 con `sqlx`; particiones mensuales de `post_zones` creadas por una tarea programada; `pnpm db:migrate`. Las consultas se verifican en compilación. | T01 |
 | F1-T03 | Ingesta | `POST /v1/events` con validación completa (pasos 1 a 7; el paso 8, límites de frecuencia, llega con F1-T14), inserción idempotente y almacenes reales de delegaciones y atestaciones. Los vectores dorados inválidos se rechazan con su código exacto. | T02 |
-| F1-T04 | Atestación de alfa | `InviteProvider` detrás de `HumanityProvider`; herramienta de administración para emitir invitaciones de un solo uso; emisión de `account.attest` con `tier: alpha`. Una invitación no sirve dos veces, ni bajo carrera. | T03 |
+| F1-T04 | Protocolo de verificación descentralizada | ADR de protocolo para ADR-028 y ADR-029: entradas de la lista (inscripción de método, alta y renovación de cuenta, invitación), regla de desempate de 24 horas, cómo un evento demuestra el nivel de su cuenta, distribución de la lista de emisores. Actualiza `05` §7 y §8, `06`, `spec/` y los vectores dorados; amenazas nuevas en `04`. Spike previo: Semaphore v4 y verificador de `chip` auditados y utilizables desde Rust y WASM, y si F2-T13 se adelanta. | T03 |
 | F1-T05 | Delegación de dispositivos | Proyección de `device.grant` y `device.revoke`. Un evento firmado por un dispositivo revocado o caducado se rechaza. | T03 |
 | F1-T06 | Catálogo de zonas v0 | `tools/zone-pipeline` produce el catálogo y los paquetes de la ciudad piloto más la escalera país, continente y global para todo el mundo; carga en la tabla `zones`; paquetes firmados. | G0, S3 |
 | F1-T07 | `social-zones` | Resolución en el dispositivo según `07` §4, adherencia de bordes, subida por k-anonimato. El tipo de coordenadas no es serializable (prueba de compilación). Pruebas de `07` §8. | T06 |
@@ -78,7 +78,7 @@ Plan completo de cero a fin. Cada tarea está pensada para que un agente la comp
 | F1-T16 | Sistema de diseño | `packages/ui`: componentes base, temas claro y oscuro, accesibilidad AA. `packages/i18n` con español e inglés; ningún texto fijo en componentes (regla de lint). | G0 |
 | F1-T17 | Cliente de API y estado | `packages/app`: cliente tipado desde OpenAPI, verificación de firma de todo evento recibido, caché de consultas. | T03, F0-T08 |
 | F1-T18 | Gestión de llaves en el cliente | Generación de llave raíz y de dispositivo, delegación, almacenamiento según el resultado de S5, frase de recuperación con confirmación. La llave privada nunca sale del módulo de llaves ni aparece en el estado de la interfaz. | T17, S5 |
-| F1-T19 | Web: bienvenida | Crear cuenta con invitación, copia de seguridad de la frase, elección de zona (manual o con sugerencia), explicación clara de la privacidad de ubicación. | T04, T07, T18 |
+| F1-T19 | Web: bienvenida | Crear cuenta con invitación, copia de seguridad de la frase, elección de zona (manual o con sugerencia), explicación clara de la privacidad de ubicación. | T30, T07, T18 |
 | F1-T20 | Web: feed y composición | Selector de escala (barrio a global) y de zona concreta, composición con zona y modo, adjuntar imágenes con limpieza de metadatos en el cliente. | T08, T12, T19 |
 | F1-T21 | Web: hilo, perfil y social | Hilo, perfil, seguir, reaccionar, republicar, borrar, silenciar, bloquear, reportar. | T09, T10, T20 |
 | F1-T22 | Web: endurecimiento | CSP y cabeceras de `10` §2; cero recursos de terceros (prueba automática); páginas públicas de lectura con renderizado en servidor. | T20 |
@@ -91,9 +91,14 @@ Plan completo de cero a fin. Cada tarea está pensada para que un agente la comp
 | F1-T24 | Observabilidad | Métricas y trazas con las reglas de `10` §5; tableros; prueba automática de registros limpios. | T03 |
 | F1-T25 | Pruebas de extremo a extremo | Playwright: alta, publicar, feed por cada escala, hilo, borrar, reportar. Incluye la prueba de tráfico sin coordenadas. | T21 |
 | F1-T26 | Pruebas de carga | Generador de datos sintéticos; escenarios k6 de lectura y escritura; informe con cuellos de botella. | T11 |
+| F1-T28 | Lista pública replicada | `services/registry` en cada nodo, con base de datos propia (I-5): acepta solo entradas válidas (I-9), aplica la regla de desempate y replica entre nodos. Dos nodos que reciben la misma entrada en orden distinto acaban con la misma lista. La pasarela consulta el nivel de una cuenta sin guardar compromisos ni códigos de método. | T04 |
+| F1-T29 | Grupos y alta anónima | Antes F2-T03, F2-T04 y F2-T05: un grupo de Semaphore v4 por nivel derivado de la lista, secreto de identidad y prueba en WASM en el cliente, alta y renovación con código por cuenta. Dos altas con la misma identidad: solo una queda, también bajo carrera. | T28, T18 |
+| F1-T30 | Invitaciones anónimas de la alfa | ADR-029: invitación como método de la alfa (nivel 1 permanente, nivel 2 de prueba 60 días), cupo de 10 cada 30 días con prueba anónima, vencimiento a 7 días, llave de arranque, inactividad a 90 días, pregunta de seguir a quien invitó. Un código no sirve dos veces, ni bajo carrera. | T29 |
+| F1-T31 | Método `chip` | Antes F2-T07: prueba de documento verificable por cualquier nodo, ligada al compromiso, con lista de emisores común. Se completa dentro de los 60 días de prueba tras G1. | T29, `15` D-23 |
+| F1-T32 | Método `aval` | Antes F2-T08: aval con prueba de pertenencia al grupo de nivel 3 y cupo. Se completa dentro de los 60 días de prueba tras G1. | T31, `15` D-26 |
 | F1-T27 | Preproducción | Despliegue reproducible, copias de seguridad con restauración probada, manuales de operación e interruptores de emergencia (H). | T24 |
 | F1-T28 | Revisión de seguridad de F1 | Revisión contra `04` y `10`; informe con hallazgos y correcciones. | T25 |
-| **G1** | **Compuerta** (H) | Alfa abierta a invitados reales. Sin hallazgos críticos abiertos. Decisión D-09 (política de contenido) resuelta. Política de tratamiento de datos, autorización y canal de consultas y reclamos publicados y revisados por un abogado en Colombia (`10` §4). Métricas de `01` §6 en seguimiento. | Todo F1 |
+| **G1** | **Compuerta** (H) | Alfa abierta a invitados reales. Sin hallazgos críticos abiertos. Decisión D-09 (política de contenido) resuelta. Política de tratamiento de datos, autorización y canal de consultas y reclamos publicados y revisados por un abogado en Colombia (`10` §4). Métricas de `01` §6 en seguimiento. | Todo F1 salvo F1-T31 y F1-T32, que se completan en los 60 días siguientes |
 
 ---
 
@@ -104,14 +109,14 @@ Plan completo de cero a fin. Cada tarea está pensada para que un agente la comp
 | ID | Tarea | Entregable y criterio de aceptación | Dep. |
 | :-- | :-- | :-- | :-- |
 | F2-T00 | Refinamiento de fase (H) | Este apartado se reescribe con el resultado de S1 y lo aprendido en F1. Lista cerrada de métodos de F2 con su fuerza. | G1 |
-| F2-T01 | Servicio de registro | `services/registry` con base de datos y credenciales aisladas, claves de firma en KMS, reto de un solo uso. | T00 |
+| F2-T01 | Servicio de registro | **Cambia con ADR-028:** ya no hay claves de firma del registro; queda el refuerzo del servicio de F1-T28 (credenciales aisladas, reto de un solo uso). | T00 |
 | F2-T02 | Motor de métodos y niveles | Registro de métodos por compromiso con nullifier por método; cálculo de nivel por combinación más fuerte según `05` §4, como tabla de configuración versionada. Pruebas de propiedades: ninguna combinación de métodos bajos supera el nivel 1; añadir un método nunca baja el nivel. | T01 |
-| F2-T03 | Grupos de humanos | Un árbol de Semaphore v4 por nivel, inserción por lotes cada 10 minutos, historial de raíces, descarga del camino por bloques. | T02 |
-| F2-T04 | Identidad en el cliente | Derivación del secreto de identidad (según S5), generación de la prueba Semaphore en WASM, copia cifrada de la llave raíz. | T03 |
-| F2-T05 | Alta de cuenta y subida de nivel | Verificación de la prueba, nullifier por ámbito y época, atestación con `level`. Dos altas con la misma identidad en la misma época: la segunda se rechaza, también bajo carrera. Subir de nivel conserva la cuenta. | T03, T04 |
+| F2-T03 | Grupos de humanos | **Adelantada a F1-T29 (ADR-028).** Un árbol de Semaphore v4 por nivel, inserción por lotes cada 10 minutos, historial de raíces, descarga del camino por bloques. | T02 |
+| F2-T04 | Identidad en el cliente | **Adelantada a F1-T29 (ADR-028).** Derivación del secreto de identidad (según S5), generación de la prueba Semaphore en WASM, copia cifrada de la llave raíz. | T03 |
+| F2-T05 | Alta de cuenta y subida de nivel | **Adelantada a F1-T29 (ADR-028).** Verificación de la prueba, nullifier por ámbito y época, atestación con `level`. Dos altas con la misma identidad en la misma época: la segunda se rechaza, también bajo carrera. Subir de nivel conserva la cuenta. | T03, T04 |
 | F2-T06 | Método `dispositivo` | Atestación de dispositivo y passkey. Nivel 1. | T02 |
-| F2-T07 | Método `chip` | Integración del proveedor de prueba ZK de documento: verificación en servidor, ligadura a compromiso y reto, edad, lista de emisores. Flujo con teléfono propio y con teléfono ajeno por QR. Una prueba repetida o ligada a otro compromiso se rechaza. | T02 |
-| F2-T08 | Método `aval` | Aval con prueba de pertenencia a G3 y nullifier por cupo. Un humano no puede superar su cupo, tampoco bajo carrera. | T05 |
+| F2-T07 | Método `chip` | **Adelantada a F1-T31 (ADR-028).** Integración del proveedor de prueba ZK de documento: verificación en servidor, ligadura a compromiso y reto, edad, lista de emisores. Flujo con teléfono propio y con teléfono ajeno por QR. Una prueba repetida o ligada a otro compromiso se rechaza. | T02 |
+| F2-T08 | Método `aval` | **Adelantada a F1-T32 (ADR-028).** Aval con prueba de pertenencia a G3 y nullifier por cupo. Un humano no puede superar su cupo, tampoco bajo carrera. | T05 |
 | F2-T09 | Métodos de fuerza media validados en S1 | `doc-app` y `cuenta`, cada uno en su propio PR y solo si S1 lo aprobó. Cada uno con su suite de ataque. | T02 |
 | F2-T10 | Privilegios por nivel | Pasarela: validación del nivel por tipo de evento, límites por nivel, peso en feeds, conteo de k-anonimato. Clientes: insignia y filtro por nivel mínimo. | T05 |
 | F2-T23 | Catálogo de métodos por país | Formato y esquema de `spec/methods/`, firma, distribución completa por CDN, validación en CI (todo país referencia métodos existentes; toda entrada cita fuente). Función pura en el núcleo: `opciones(catálogo, país, capacidades)`. Pruebas de propiedades: nunca devuelve un método que el país o el dispositivo no admiten. | T02 |
@@ -121,8 +126,8 @@ Plan completo de cero a fin. Cada tarea está pensada para que un agente la comp
 | F2-T13 | Ruta que oculta la IP | HTTP Oblivious o Tor para inscripción, alta y renovación, con un relevo operado por un tercero (H). | T05 |
 | F2-T14 | Experiencia de registro adaptativo | Detección local de capacidades, elección del país emisor, opciones según el catálogo (`05` §5), paso por QR al teléfono, explicación honesta de qué prueba cada método y qué nivel da, invitación a subir de nivel, accesibilidad. Prueba de extremo a extremo por cada situación de la tabla de `05` §5. La lista de capacidades no sale del dispositivo. | T06, T07, T08, T23 |
 | F2-T15 | Vales ciegos y cuentas secundarias | Firmas RSA ciegas (RFC 9474), integración de pagos (H), cuentas secundarias con tope, solo nivel 3. | T05 |
-| F2-T16 | Registro de transparencia | Registro público, solo de inserción, de raíces de los grupos y atestaciones emitidas; verificador independiente. | T03 |
-| F2-T17 | Migración de la alfa | Las cuentas `alpha` pasan a `base` con el nivel que obtengan; las que no se verifiquen caducan. | T05 |
+| F2-T16 | Registro de transparencia | **Absorbida por la lista pública de F1-T28 (ADR-028).** Registro público, solo de inserción, de raíces de los grupos y atestaciones emitidas; verificador independiente. | T03 |
+| F2-T17 | Migración de la alfa | Las cuentas de la alfa no caducan: pasan a `base` y quedan en el nivel de su mejor método, al menos el nivel 1 de la invitación (ADR-029). | T05 |
 | F2-T18 | Cliente móvil | Cliente ligero en móvil; revisión de políticas de tiendas (H). | T14 |
 | F2-T19 | Apelaciones y transparencia de moderación | Canal de apelación e informe periódico. | T00 |
 | F2-T20 | Evaluación de impacto de privacidad y revisión legal en Colombia (H) | Dictamen sobre las filas de `10` §6 que vencen en G2, incluidos el tratamiento en el dispositivo y el vínculo entre nivel 3 y puntos. Documento firmado; ajustes aplicados. | T14 |
