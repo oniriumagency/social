@@ -91,13 +91,13 @@ Plan completo de cero a fin. Cada tarea está pensada para que un agente la comp
 | F1-T24 | Observabilidad | Métricas y trazas con las reglas de `10` §5; tableros; prueba automática de registros limpios. | T03 |
 | F1-T25 | Pruebas de extremo a extremo | Playwright: alta, publicar, feed por cada escala, hilo, borrar, reportar. Incluye la prueba de tráfico sin coordenadas. | T21 |
 | F1-T26 | Pruebas de carga | Generador de datos sintéticos; escenarios k6 de lectura y escritura; informe con cuellos de botella. | T11 |
-| F1-T28 | Lista pública replicada | `services/registry` en cada nodo, con base de datos propia (I-5): acepta solo entradas válidas (I-9), aplica la regla de desempate y replica entre nodos. Dos nodos que reciben la misma entrada en orden distinto acaban con la misma lista. La pasarela consulta el nivel de una cuenta sin guardar compromisos ni códigos de método. | T04 |
+| F1-T28 | Lista pública replicada | `services/registry` en cada nodo, con base de datos propia (I-5): acepta solo entradas válidas (I-9), aplica la regla de desempate y replica entre nodos con el transporte que fije F1-T04. Dos nodos que reciben la misma entrada en orden distinto acaban con la misma lista. La pasarela consulta el nivel de una cuenta sin guardar compromisos ni códigos de método. | T04; `15` D-20 si se replica con libp2p |
 | F1-T29 | Grupos y alta anónima | Antes F2-T03, F2-T04 y F2-T05: un grupo de Semaphore v4 por nivel derivado de la lista, secreto de identidad y prueba en WASM en el cliente, alta y renovación con código por cuenta. Dos altas con la misma identidad: solo una queda, también bajo carrera. | T28, T18 |
 | F1-T30 | Invitaciones anónimas de la alfa | ADR-029: invitación como método de la alfa (nivel 1 permanente, nivel 2 de prueba 60 días), cupo de 10 cada 30 días con prueba anónima, vencimiento a 7 días, llave de arranque, inactividad a 90 días, pregunta de seguir a quien invitó. Un código no sirve dos veces, ni bajo carrera. | T29 |
 | F1-T31 | Método `chip` | Antes F2-T07: prueba de documento verificable por cualquier nodo, ligada al compromiso, con lista de emisores común. Se completa dentro de los 60 días de prueba tras G1. | T29, `15` D-23 |
 | F1-T32 | Método `aval` | Antes F2-T08: aval con prueba de pertenencia al grupo de nivel 3 y cupo. Se completa dentro de los 60 días de prueba tras G1. | T31, `15` D-26 |
 | F1-T27 | Preproducción | Despliegue reproducible, copias de seguridad con restauración probada, manuales de operación e interruptores de emergencia (H). | T24 |
-| F1-T28 | Revisión de seguridad de F1 | Revisión contra `04` y `10`; informe con hallazgos y correcciones. | T25 |
+| F1-T33 | Revisión de seguridad de F1 | Revisión contra `04` y `10`; informe con hallazgos y correcciones. | T25 |
 | **G1** | **Compuerta** (H) | Alfa abierta a invitados reales. Sin hallazgos críticos abiertos. Decisión D-09 (política de contenido) resuelta. Política de tratamiento de datos, autorización y canal de consultas y reclamos publicados y revisados por un abogado en Colombia (`10` §4). Métricas de `01` §6 en seguimiento. | Todo F1 salvo F1-T31 y F1-T32, que se completan en los 60 días siguientes |
 
 ---
