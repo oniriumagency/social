@@ -23,12 +23,13 @@ Decisiones que corresponden al responsable humano. Cada una tiene un **valor por
 | D-17 | Exigir que los eventos viajen en su forma canónica exacta | Forma canónica obligatoria | — | **Decidida el 2026-11-24** |
 | D-18 | Efecto de una revocación sobre eventos fechados antes de ella | La revocación vale desde su `created_at` (`06` §4) | F3 | Pendiente; propuesta del responsable el 2026-11-24 |
 | D-19 | Llaves no extraíbles en web frente a I-8 (sin criptografía en TypeScript), incluida la llave raíz creada en web | La llave de dispositivo web es no extraíble y queda atada al navegador | F1-T18 | **Decidida el 2026-12-11** (dirección; la vía técnica, B o A, queda abierta hasta probar B en navegadores) |
-| D-20 | Cómo encaja libp2p (criptografía propia, `ring`, `aws-lc-rs`) con I-8 y `deny.toml` | La sonda de S2 queda fuera del repositorio | F3 | Pendiente; hallazgo del spike S2 |
+| D-20 | Cómo encaja libp2p (criptografía propia, `ring`, `aws-lc-rs`) con I-8 y `deny.toml` | La sonda de S2 queda fuera del repositorio | F1-T28 si la alfa replica la lista con libp2p (ADR-028); si no, F3 | Pendiente; hallazgo del spike S2 |
 | D-21 | Recuperación social con guardianes cuando se pierde todo | Guardianes de confianza (por ejemplo 2 de 3) | F2 | **Decidida el 2026-12-11** (añadir guardianes; el diseño y el papel del registro se fijan con ADR en F2) |
 | D-22 | Verificación opcional al registrarse y cuenta de pago («Contribuyente») | Recordatorios sin premio; contribuyente como rol aparte del nivel, con pago no enlazado | F2 | **Decidida el 2026-12-11** (dirección; privilegios y cobro con ADR antes de implementarlos) |
-| D-23 | Proveedor de prueba de documento sin auditoría pública (ZKPassport) frente a ADR-003 | Conseguir o encargar una auditoría pública | F2 | Pendiente; hallazgo del spike S1 |
+| D-23 | Proveedor de prueba de documento sin auditoría pública (ZKPassport) frente a ADR-003 | Conseguir o encargar una auditoría pública | F1-T31 | Pendiente; hallazgo del spike S1 |
 | D-24 | Cifrado de la conexión con PostgreSQL frente a I-8 (`sqlx` sin TLS) | Ninguna: hoy la pasarela conecta sin cifrar | F1-T27 | Pendiente; hallazgo de la revisión de F1-T02 (ADR-025) |
 | D-25 | Qué atestación cuenta cuando dos están vigentes a la vez (solapadas) | La de `valid_from` más reciente | F1-T04 | **Decidida el 2026-12-13** (la más reciente; ADR-027) |
+| D-26 | Si el aval puede dar nivel 3, y si el número de avalistas depende del nivel de quien pide | El aval da nivel 2 con 2 avalistas de nivel 3, como en `05` §3 | F1-T32 | Pendiente; propuesta del responsable del 2026-12-16 |
 
 ---
 
@@ -248,6 +249,15 @@ Hoy la pasarela usa la de `valid_from` más reciente (F1-T03), y la prueba `over
 
 ---
 
+## D-26. Fuerza del aval
+
+El responsable propuso el 2026-12-16 que el aval pueda llevar al nivel 3 (cédula más aval, o 5 a 10 avalistas para quien no tiene otro método), porque hay personas sin pasaporte ni cédula, y que el número de avalistas dependa del nivel de quien pide (10 para quien no tiene ningún método, 5 para nivel 1, 2 para nivel 2).
+
+- **Choque con el diseño.** El nivel 3 significa humano único y da acceso a puntos (`CLAUDE.md` §1). Un aval no garantiza unicidad: tres avales distintos pueden respaldar a la misma persona con tres identidades. Y el nivel lo decide la fuerza del mejor método, nunca la cantidad (I-14): más avalistas no hacen el método más fuerte.
+- **Opciones.** A: el aval da nivel 2, con 2 avalistas de nivel 3 (diseño actual). B: el aval da nivel 3 bajo condiciones fuertes; exige cambiar el significado del nivel 3 y la invariante I-14 con ADR. C: un camino aparte para quien no tiene documento, con privilegios propios y sin puntos.
+- **Recomendación.** A para la alfa; estudiar C con el diseño del aval.
+- **Bloquea:** F1-T32.
+
 ## Registro de decisiones tomadas
 
 | Fecha | ID | Decisión | Documentos actualizados |
@@ -266,3 +276,5 @@ Hoy la pasarela usa la de `valid_from` más reciente (F1-T03), y la prueba `over
 | 2026-12-11 | G0 | El responsable confirma ADR-001 a ADR-015; acepta como parciales los spikes S1 y S2; la cédula se prueba después de G0; macOS del gobernador se mide en F3. | `05` §5.1, `07` §2.1, `08` §2.1 y §3, ADR, `PROGRESO.md` |
 | 2026-12-11 | D-22 | Verificación opcional al registrarse, con recordatorios sin premio; «Contribuyente» como rol de pago aparte del nivel, con pago no enlazado a la cuenta. | `05` §4.1, `15`, ADR-024 |
 | 2026-12-13 | D-25 | Con dos atestaciones vigentes a la vez cuenta la de `valid_from` mayor; si empatan, la de nivel más bajo. | `06` §3 y §9, `15`, ADR-027, `spec/vectors/validation.json` |
+| 2026-12-16 | Verificación | Verificación con pruebas públicas y lista replicada en los nodos, sin firmante; regla fija de desempate con 24 horas; completa desde la alfa; los métodos que no se comprueban en público, después. | `02`, `12`, `15`, ADR-028 |
+| 2026-12-16 | Invitaciones | Invitación anónima como método de la alfa: nivel 1 permanente, nivel 2 de prueba 60 días, 10 códigos cada 30 días, código vence a 7 días, seguir a quien invitó como pregunta, inactividad a 90 días sin abrir la app; sin herencia de nivel; las cuentas de la alfa no caducan. | `12`, ADR-029 |

@@ -22,7 +22,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 - **Invariantes y amenazas.** Qué invariante o punto de `04` toca, si toca alguno.
 ```
 
-**Estado.** ADR-001 a ADR-015 salen de la auditoría del 2026-11-23 y el responsable los confirmó en la compuerta G0 el 2026-12-11, con dos notas: ADR-003 queda ligado a D-23 (el proveedor de documento candidato no tiene auditoría pública) y ADR-005 a D-20 (la llave del nodo de libp2p). ADR-016 a ADR-019 son decisiones del responsable del proyecto. ADR-020 y ADR-021 salen de F0-T06 y F0-T07 y los aceptó el responsable el 2026-11-24. ADR-022 y ADR-023 son decisiones del responsable del 2026-12-11 (D-19 y D-21). ADR-024 es una decisión del responsable del 2026-12-11 (D-22). ADR-025 sale de F1-T02 y lo aprobó el responsable el 2026-12-12. ADR-026 sale de F1-T03: el responsable aprobó el plan el 2026-12-12 y acepta al fusionar lo que el PR añadió. ADR-027 es una decisión del responsable del 2026-12-13 (D-25).
+**Estado.** ADR-001 a ADR-015 salen de la auditoría del 2026-11-23 y el responsable los confirmó en la compuerta G0 el 2026-12-11, con dos notas: ADR-003 queda ligado a D-23 (el proveedor de documento candidato no tiene auditoría pública) y ADR-005 a D-20 (la llave del nodo de libp2p). ADR-016 a ADR-019 son decisiones del responsable del proyecto. ADR-020 y ADR-021 salen de F0-T06 y F0-T07 y los aceptó el responsable el 2026-11-24. ADR-022 y ADR-023 son decisiones del responsable del 2026-12-11 (D-19 y D-21). ADR-024 es una decisión del responsable del 2026-12-11 (D-22). ADR-025 sale de F1-T02 y lo aprobó el responsable el 2026-12-12. ADR-026 sale de F1-T03: el responsable aprobó el plan el 2026-12-12 y acepta al fusionar lo que el PR añadió. ADR-027 es una decisión del responsable del 2026-12-13 (D-25). ADR-028 y ADR-029 son decisiones del responsable del 2026-12-16; ADR-028 sustituye en parte a ADR-012 y amplía ADR-001.
 
 | ADR | Decisión |
 | :-- | :-- |
@@ -334,7 +334,61 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
   - La de nivel más alto: bajarle el nivel a alguien no tendría efecto hasta que venciera la anterior.
   - Prohibir el solape: obligaría al registro a cerrar la atestación anterior y dejaría sin regla a los receptores que ven las dos.
 - **Consecuencias.**
-  - Una atestación nueva manda desde su `valid_from`, suba o baje el nivel. Bajar de nivel solo ocurre cuando un método caduca o se retira (`05` §4).
+  - Una atestación nueva manda desde su `valid_from`, suba o baje el nivel. Bajar de nivel solo ocurre cuando un método caduca o se retira (`05` §6).
   - F1-T04 puede proyectar `account.attest` sin decisión pendiente.
   - Cambia la validación universal: cambian `06`, el núcleo y los vectores dorados (CLAUDE.md §6).
 - **Invariantes y amenazas.** I-9 (todos los receptores validan igual) e I-14 (el nivel lo decide la atestación vigente, no la cantidad). Toca `social-core` y los vectores (I-15).
+
+## ADR-028. Verificación con pruebas públicas y una lista replicada en los nodos, sin firmante central
+
+- **Fecha y estado.** 2026-12-16. Aceptada por el responsable (sus cuatro respuestas al análisis cubren los puntos 1 a 5; el 6 aplica I-5) (análisis «Verificación de cuentas sin servicio central»). Los formatos, los tipos de evento y los detalles de la regla de desempate se fijan en F1-T04 con su propio ADR de protocolo. Sustituye la parte de ADR-012 que hacía del registro un servicio con firmante único, y adelanta a F1 la salida que `02` §3 dejaba para F5.
+- **Contexto.** El diseño tenía un registro que firmaba las atestaciones de cuenta (`account.attest`). Quien firma puede fabricar personas, y repartir la firma entre nodos independientes no basta si cada uno puede firmar solo. El responsable pidió que la verificación sea descentralizada desde la alfa, que ningún nodo pueda crear cuentas por su cuenta y que nadie pueda enlazar la cuenta con el documento.
+- **Decisión.**
+  1. **No hay firmante.** La verificación se hace en el dispositivo y deja una **prueba que cualquier nodo comprueba por sí solo**. La credencial de una cuenta es esa prueba, no una firma del registro.
+  2. **Lista pública de solo inserción, replicada en los nodos.** Guarda dos clases de entradas que nunca aparecen juntas (`05` §7 y §8): la inscripción de un método (prueba del método, código del método, compromiso de identidad, nivel) y el alta o renovación de cuenta (prueba de pertenencia con Semaphore v4 contra el grupo de su nivel, código de cuenta, llave de la cuenta). Cada nodo valida cada entrada antes de aceptarla o reenviarla (I-9).
+  3. **Orden de la lista: regla fija de desempate (opción D).** Un alta es provisional durante 24 horas. Si en ese plazo aparece otra entrada con el mismo código, todos los nodos se quedan con la misma por una regla determinista. Pasadas 24 horas es definitiva y cualquier entrada posterior con ese código se rechaza. No hay nodo que ordene.
+  4. **Desde la alfa y completo.** Antes de abrir la alfa existen la lista replicada, los grupos y el alta anónima con Semaphore y las invitaciones anónimas (ADR-029). El método `chip` llega dentro de los 60 días de prueba de los invitados, tras resolver D-23. El aval (`05` §3) llega después del `chip`, porque exige avalistas de nivel 3.
+  5. **Solo métodos comprobables en público por ahora:** `chip`, `cred` cuando exista, `aval`, invitaciones de la alfa y, si S1 lo valida, `cuenta`. `doc-app` (cédula por cámara), `presencial` y la parte de Android de `dispositivo` dependen de terceros de confianza y se deciden más adelante.
+  6. **Separación (I-5).** En cada nodo la lista vive en un servicio y una base de datos propios (`services/registry`), separados de la pasarela. La pasarela consulta el nivel de una cuenta a ese servicio y nunca guarda compromisos ni códigos de método.
+- **Descartado.**
+  - Registro con firmante único hasta F5 (plan anterior): un punto de confianza que puede fabricar cuentas.
+  - Registros federados, cada nodo con su llave: cada operador podría fabricar cuentas.
+  - Firma umbral entre operadores: reduce el riesgo pero sigue habiendo firmantes; con pruebas públicas no hacen falta.
+  - Un nodo que ordena la lista o consenso entre nodos: el primero da poder de censura a un nodo; el segundo exige al menos 3 o 4 nodos independientes.
+  - Anclar la lista en una cadena de bloques pública: comisiones, dependencia externa y riesgo legal.
+- **Consecuencias.**
+  - Ningún nodo puede crear una cuenta ni subir un nivel sin una prueba válida; un nodo tramposo solo puede dejar de reenviar, y la entrada se envía a otro.
+  - Un alta tarda 24 horas en ser definitiva; mientras tanto la cuenta funciona, y se anula si el mismo código gana en otra entrada.
+  - Cambia el protocolo: `account.attest` firmado por el registro se sustituye por entradas de la lista. Exige actualizar `05`, `06`, `spec/` y los vectores en F1-T04, con ADR de protocolo.
+  - Se adelantan a F1 F2-T03, F2-T04, F2-T05 y F2-T07 (`12`). El registro de transparencia (F2-T16) queda absorbido por la lista.
+  - **Límite de privacidad aceptado:** quien tenga los datos del chip, como el Estado emisor, puede calcular el código del método y saber que esa persona está inscrita, pero no cuál es su cuenta.
+  - **Riesgo abierto:** un nodo que recibe la inscripción y el alta desde la misma IP y casi a la vez podría relacionarlas. Hasta tener la ruta que oculta la IP (F2-T13) el cliente separa en el tiempo y envía a nodos distintos; F1-T04 decide si F2-T13 también se adelanta.
+  - **Riesgo abierto:** la lista de llaves de emisores de pasaporte aceptadas tiene que ser la misma en todos los nodos; F1-T04 fija cómo se distribuye y se firma.
+  - **Fuera de alcance, siguen abiertas:** el protocolo actual acepta `account.rotate` firmado por el registro (rotación de recuperación) y `account.presence` firmado por el registro (`06` §3 y §4). Este ADR no las quita ni las sustituye: si se mantienen, se limitan o se reemplazan se decide con el diseño de guardianes (D-21, ADR-023) y con F2-T24. Mientras tanto, la llave que las firma no participa en altas ni niveles.
+  - **Lectura de I-5 (la confirma el responsable):** las entradas de inscripción de la lista muestran qué método respalda cada compromiso de identidad. Como el compromiso no se puede relacionar con ninguna cuenta, el dato público de una cuenta sigue llevando solo su nivel.
+  - **Transporte entre nodos:** la red entre nodos con libp2p choca con I-8 (D-20). F1-T04 fija el transporte de la replicación en la alfa; si es libp2p, D-20 se decide antes de F1-T28; si no, se usa HTTPS entre los nodos sin criptografía nueva fuera de `social-crypto`.
+  - **Por verificar en F1-T04:** que exista una implementación auditada de Semaphore v4 y del verificador del proveedor de `chip` utilizable desde Rust y WASM (I-8 prohíbe la criptografía en TypeScript).
+- **Invariantes y amenazas.** I-1 y I-3 (documento y secreto de identidad no salen del dispositivo), I-4 (riesgo de la IP), I-5 (servicio aparte en cada nodo), I-8 (bibliotecas auditadas a través de `social-crypto`) e I-9. Actualiza `02` §2 y §3 y `12`; `04` recibe las amenazas de la lista en F1-T04.
+
+## ADR-029. Reglas de invitación de la alfa
+
+- **Fecha y estado.** 2026-12-16. Decisiones del responsable (documento «Invitaciones y caducidades de la alfa»). Se implementan sobre la arquitectura de ADR-028.
+- **Contexto.** La alfa entra por invitación y el plan solo preveía una herramienta de administración. El responsable quiere que la gente también invite, que las reglas de caducidad se prueben desde la alfa y que las cuentas de la alfa no caduquen al terminarla.
+- **Decisión.**
+  1. **La invitación es un método de fuerza baja solo de la alfa.** Da nivel 1 y lo conserva la cuenta que entró así mientras siga activa (punto 7), también al terminar la alfa.
+  2. **Nivel 2 de prueba durante 60 días** desde el canje: durante ese plazo la invitación cuenta como método de fuerza media. Pasado el plazo cuenta el mejor método real; sin él, la cuenta queda en nivel 1 con su historial y sus seguidores.
+  3. **Cupo:** cada cuenta puede tener 10 códigos activos cada 30 días. Las primeras invitaciones salen de una llave de arranque del proyecto, sin cupo, y se ven en la lista pública como tales.
+  4. **Un código sin usar vence a los 7 días** y su plaza vuelve al cupo. Cada código sirve una sola vez, también bajo carrera (ADR-028, regla de desempate).
+  5. **Las invitaciones son anónimas:** quien invita demuestra que es miembro y que le queda cupo sin revelar quién es, y nadie puede reconstruir quién invitó a quién.
+  6. **Seguir a quien te invitó** es una pregunta en la app, sin marcar por defecto; nunca automático, porque seguir es público.
+  7. **Inactividad:** una cuenta que no abre la app en 90 días pierde su atestación de cuenta: no tiene nivel y no puede publicar (paso 6 de `06` §3), aunque conserva su historial y sus seguidores y sigue pudiendo leer como un visitante. La app renueva sola la entrada de la cuenta al abrirse; tras perderla, la cuenta vuelve con una invitación nueva o un método. No es un «nivel 0»: los niveles siguen siendo de 1 a 3.
+- **Descartado.**
+  - Heredar el nivel de quien invita: cambia lo que vale un método según quién lo da y choca con el diseño del aval. Retirado por el responsable.
+  - Cupo de 3 códigos: demasiado bajo para una alfa de 200 personas. Sin cupo: una persona podría fabricar cientos de cuentas con nivel 2 de prueba.
+  - Inactividad por no publicar: castigaría a quien solo lee (`05` §6.2, «ausentarse no es fallar»).
+  - Seguimiento automático: haría pública la cadena de invitaciones.
+- **Consecuencias.**
+  - **Encaje con I-14:** no es una excepción. I-14 permite cambiar la fuerza de un método con ADR aprobado, y esto es lo que hace este ADR: la invitación tiene fuerza media durante los 60 días siguientes al canje y fuerza baja después. El nivel sigue saliendo del mejor método; el cupo de 10 acota el riesgo.
+  - F2-T17 cambia: las cuentas de la alfa no caducan; quedan en el nivel de su mejor método.
+  - Verificarse no se premia: la prueba se da al entrar, no por verificarse.
+- **Invariantes y amenazas.** I-14 (fuerza de un método y privilegios de un nivel con ADR) e I-5 (invitaciones anónimas). `04` recibe la amenaza de granjas por cadenas de invitaciones en F1-T04.
