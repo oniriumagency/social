@@ -23,7 +23,7 @@ Decisiones que corresponden al responsable humano. Cada una tiene un **valor por
 | D-17 | Exigir que los eventos viajen en su forma canónica exacta | Forma canónica obligatoria | — | **Decidida el 2026-11-24** |
 | D-18 | Efecto de una revocación sobre eventos fechados antes de ella | La revocación vale desde su `created_at` (`06` §4) | F3 | Pendiente; propuesta del responsable el 2026-11-24 |
 | D-19 | Llaves no extraíbles en web frente a I-8 (sin criptografía en TypeScript), incluida la llave raíz creada en web | La llave de dispositivo web es no extraíble y queda atada al navegador | F1-T18 | **Decidida el 2026-12-11** (dirección; la vía técnica, B o A, queda abierta hasta probar B en navegadores) |
-| D-20 | Cómo encaja libp2p (criptografía propia, `ring`, `aws-lc-rs`) con I-8 y `deny.toml` | La sonda de S2 queda fuera del repositorio | F1-T28 si la alfa replica la lista con libp2p (ADR-028); si no, F3 | Pendiente; hallazgo del spike S2 |
+| D-20 | Cómo encaja libp2p (criptografía propia, `ring`, `aws-lc-rs`) con I-8 y `deny.toml` | La sonda de S2 queda fuera del repositorio | F1-T28 | **Decidida el 2026-12-22** (libp2p en un programa aislado, opción D; ADR-031) |
 | D-21 | Recuperación social con guardianes cuando se pierde todo | Guardianes de confianza (por ejemplo 2 de 3) | F2 | **Decidida el 2026-12-11** (añadir guardianes; el diseño y el papel del registro se fijan con ADR en F2) |
 | D-22 | Verificación opcional al registrarse y cuenta de pago («Contribuyente») | Recordatorios sin premio; contribuyente como rol aparte del nivel, con pago no enlazado | F2 | **Decidida el 2026-12-11** (dirección; privilegios y cobro con ADR antes de implementarlos) |
 | D-23 | Proveedor de prueba de documento sin auditoría pública (ZKPassport) frente a ADR-003 | Conseguir o encargar una auditoría pública | F1-T31 | Pendiente; hallazgo del spike S1 |
@@ -161,7 +161,7 @@ En A y B, como la llave raíz deja de guardarse en el navegador, también cambia
 **Recomendación:** B si se confirma en navegadores; si no, A. Las dos dan lo que el modelo de amenazas ya da por hecho (`04`, fila «XSS y robo de llaves»). B además deja la criptografía en `social-crypto`, que es el espíritu de I-8. Cualquiera de las dos cambia una invariante o una zona sensible, así que lo decide el responsable con ADR.
 
 
-## D-20. libp2p frente a I-8
+## D-20. libp2p frente a I-8 — DECIDIDA
 
 `docs/08` §3 elige rust-libp2p para la red entre nodos. libp2p trae su propia criptografía de transporte: Noise (vía `snow`, que usa `ring`), y con QUIC `rustls` y `aws-lc-rs`, y en su grafo aparecen `ed25519-dalek`, `x25519-dalek`, `sha2` y `hkdf`. La lista de I-8 reserva esos crates a `social-crypto` (`spikes/S2-red.md` §5.1).
 
@@ -194,7 +194,7 @@ Choca, por tanto, con `bans`, con la decisión del 2026-11-26 de frenar todo cra
 
 Siguen abiertas A, C (con quinn: las reglas intactas, más trabajo en F3) y D. El responsable pidió no elegir todavía (2026-12-11).
 
-**Recomendación:** ninguna firme. Cualquier opción cambia `deny.toml`, `social-crypto` o la estructura del repositorio (zona sensible), así que lo decide el responsable con ADR antes de F3.
+**Decisión (2026-12-22):** la opción D para la alfa. El programa de red va aparte y el usuario ve una sola app. Ver ADR-031.
 
 ## D-21. Recuperación social con guardianes — DECIDIDA
 
@@ -278,3 +278,4 @@ El responsable propuso el 2026-12-16 que el aval pueda llevar al nivel 3 (cédul
 | 2026-12-13 | D-25 | Con dos atestaciones vigentes a la vez cuenta la de `valid_from` mayor; si empatan, la de nivel más bajo. | `06` §3 y §9, `15`, ADR-027, `spec/vectors/validation.json` |
 | 2026-12-16 | Verificación | Verificación con pruebas públicas y lista replicada en los nodos, sin firmante; regla fija de desempate con 24 horas; completa desde la alfa; los métodos que no se comprueban en público, después. | `02`, `12`, `15`, ADR-028 |
 | 2026-12-16 | Invitaciones | Invitación anónima como método de la alfa: nivel 1 permanente, nivel 2 de prueba 60 días, 10 códigos cada 30 días, código vence a 7 días, seguir a quien invitó como pregunta, inactividad a 90 días sin abrir la app; sin herencia de nivel; las cuentas de la alfa no caducan. | `12`, ADR-029 |
+| 2026-12-22 | D-20 | libp2p en un programa aislado del núcleo, con una sola app para el usuario. | `15`, `12`, ADR-031 |

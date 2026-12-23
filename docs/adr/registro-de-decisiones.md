@@ -22,7 +22,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 - **Invariantes y amenazas.** Qué invariante o punto de `04` toca, si toca alguno.
 ```
 
-**Estado.** ADR-001 a ADR-015 salen de la auditoría del 2026-11-23 y el responsable los confirmó en la compuerta G0 el 2026-12-11, con dos notas: ADR-003 queda ligado a D-23 (el proveedor de documento candidato no tiene auditoría pública) y ADR-005 a D-20 (la llave del nodo de libp2p). ADR-016 a ADR-019 son decisiones del responsable del proyecto. ADR-020 y ADR-021 salen de F0-T06 y F0-T07 y los aceptó el responsable el 2026-11-24. ADR-022 y ADR-023 son decisiones del responsable del 2026-12-11 (D-19 y D-21). ADR-024 es una decisión del responsable del 2026-12-11 (D-22). ADR-025 sale de F1-T02 y lo aprobó el responsable el 2026-12-12. ADR-026 sale de F1-T03: el responsable aprobó el plan el 2026-12-12 y acepta al fusionar lo que el PR añadió. ADR-027 es una decisión del responsable del 2026-12-13 (D-25). ADR-028 y ADR-029 son decisiones del responsable del 2026-12-16; ADR-028 sustituye en parte a ADR-012 y amplía ADR-001.
+**Estado.** ADR-001 a ADR-015 salen de la auditoría del 2026-11-23 y el responsable los confirmó en la compuerta G0 el 2026-12-11, con dos notas: ADR-003 queda ligado a D-23 (el proveedor de documento candidato no tiene auditoría pública) y ADR-005 a D-20 (la llave del nodo de libp2p). ADR-016 a ADR-019 son decisiones del responsable del proyecto. ADR-020 y ADR-021 salen de F0-T06 y F0-T07 y los aceptó el responsable el 2026-11-24. ADR-022 y ADR-023 son decisiones del responsable del 2026-12-11 (D-19 y D-21). ADR-024 es una decisión del responsable del 2026-12-11 (D-22). ADR-025 sale de F1-T02 y lo aprobó el responsable el 2026-12-12. ADR-026 sale de F1-T03: el responsable aprobó el plan el 2026-12-12 y acepta al fusionar lo que el PR añadió. ADR-027 es una decisión del responsable del 2026-12-13 (D-25). ADR-028 y ADR-029 son decisiones del responsable del 2026-12-16; ADR-028 sustituye en parte a ADR-012 y amplía ADR-001. ADR-030, ADR-031 y ADR-032 salen de F1-T04: recogen decisiones del responsable del 2026-12-22 y añaden propuestas que cada uno señala; se aceptan al fusionar su PR.
 
 | ADR | Decisión |
 | :-- | :-- |
@@ -50,6 +50,14 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 | 022 | En web, llave de dispositivo no extraíble y atada al navegador |
 | 023 | Recuperación social con guardianes |
 | 024 | Verificación diferida con recordatorios sin premio, y contribuyente como rol aparte del nivel |
+| 025 | Excepción acotada de criptografía para el cliente de PostgreSQL |
+| 026 | Ingesta: bytes exactos, historial de estado y dos códigos de la pasarela |
+| 027 | Con atestaciones solapadas cuenta la más reciente |
+| 028 | Verificación con pruebas públicas y una lista replicada en los nodos, sin firmante central |
+| 029 | Reglas de invitación de la alfa |
+| 030 | Protocolo de la lista de verificación: entradas, testigos y puesta al día |
+| 031 | libp2p en un programa aislado, con una sola app para el usuario |
+| 032 | Inscripción, alta y renovación por Tor, también desde la web |
 
 ---
 
@@ -346,7 +354,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 - **Decisión.**
   1. **No hay firmante.** La verificación se hace en el dispositivo y deja una **prueba que cualquier nodo comprueba por sí solo**. La credencial de una cuenta es esa prueba, no una firma del registro.
   2. **Lista pública de solo inserción, replicada en los nodos.** Guarda dos clases de entradas que nunca aparecen juntas (`05` §7 y §8): la inscripción de un método (prueba del método, código del método, compromiso de identidad, nivel) y el alta o renovación de cuenta (prueba de pertenencia con Semaphore v4 contra el grupo de su nivel, código de cuenta, llave de la cuenta). Cada nodo valida cada entrada antes de aceptarla o reenviarla (I-9).
-  3. **Orden de la lista: regla fija de desempate (opción D).** Un alta es provisional durante 24 horas. Si en ese plazo aparece otra entrada con el mismo código, todos los nodos se quedan con la misma por una regla determinista. Pasadas 24 horas es definitiva y cualquier entrada posterior con ese código se rechaza. No hay nodo que ordene.
+  3. *(Sustituido por ADR-030.)* **Orden de la lista: regla fija de desempate (opción D).** Un alta es provisional durante 24 horas. Si en ese plazo aparece otra entrada con el mismo código, todos los nodos se quedan con la misma por una regla determinista. Pasadas 24 horas es definitiva y cualquier entrada posterior con ese código se rechaza. No hay nodo que ordene.
   4. **Desde la alfa y completo.** Antes de abrir la alfa existen la lista replicada, los grupos y el alta anónima con Semaphore y las invitaciones anónimas (ADR-029). El método `chip` llega dentro de los 60 días de prueba de los invitados, tras resolver D-23. El aval (`05` §3) llega después del `chip`, porque exige avalistas de nivel 3.
   5. **Solo métodos comprobables en público por ahora:** `chip`, `cred` cuando exista, `aval`, invitaciones de la alfa y, si S1 lo valida, `cuenta`. `doc-app` (cédula por cámara), `presencial` y la parte de Android de `dispositivo` dependen de terceros de confianza y se deciden más adelante.
   6. **Separación (I-5).** En cada nodo la lista vive en un servicio y una base de datos propios (`services/registry`), separados de la pasarela. La pasarela consulta el nivel de una cuenta a ese servicio y nunca guarda compromisos ni códigos de método.
@@ -392,3 +400,68 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
   - F2-T17 cambia: las cuentas de la alfa no caducan; quedan en el nivel de su mejor método.
   - Verificarse no se premia: la prueba se da al entrar, no por verificarse.
 - **Invariantes y amenazas.** I-14 (fuerza de un método y privilegios de un nivel con ADR) e I-5 (invitaciones anónimas). `04` recibe la amenaza de granjas por cadenas de invitaciones en F1-T04.
+
+## ADR-030. Protocolo de la lista de verificación: entradas, testigos y puesta al día
+
+- **Fecha y estado.** 2026-12-22. Propuesta; se acepta al fusionar este PR. El responsable ya decidió (2026-12-22) la biblioteca para probarla en la alfa, los testigos en lugar de la regla de 24 horas y que un nodo pueda volver tras meses apagado. Los puntos 2, 4 y 6 y la forma concreta del 3 y del 5 son propuestas nuevas. Tarea relacionada: F1-T04. Sustituye el punto 3 de ADR-028 y, solo para la alfa, amplía ADR-003.
+- **Contexto.** ADR-028 pedía Semaphore v4 y una regla de desempate de 24 horas. El spike (`spikes/F1-T04-bibliotecas.md`) encontró que Semaphore v4 depende de la curva BN254, que la Ethereum Foundation pidió tratar como insegura el 2026-12-06. Y la regla de 24 horas falla con un nodo que estuvo apagado: al volver no puede saber qué alta llegó primero y puede quedarse con una lista distinta.
+- **Decisión.**
+  1. **Sistema de pruebas.** `semaphore-rs` de World con ProveKit, siempre a través de `social-crypto` (I-8) y con versión fija. Cada entrada lleva `proof_system`, un número de versión, para poder cambiarlo. Se permite solo en la alfa aunque la unión de Semaphore con ProveKit no tenga auditoría pública: antes de G2 se audita o se cambia. Un cambio conserva la cuenta, sus publicaciones y sus seguidores; solo hay que verificarse otra vez si el sistema anterior permitía inventar personas.
+  2. **Entradas.** JSON canónico con las reglas de `06` §1. El identificador es SHA-256 del contenido **sin la prueba**, porque la misma prueba se puede escribir de varias formas (hallazgo S de su auditoría). Hay tres clases:
+     - `enroll`: método, código del método, compromiso de identidad, vigencia y prueba. En la invitación, el código sale de la casilla usada (punto 5).
+     - `cut`: lista ordenada de los compromisos vigentes de un nivel en un momento dado, y la raíz del árbol. Cualquier nodo la recalcula desde las inscripciones confirmadas.
+     - `account`: llave de la cuenta, nivel, época, vigencia, corte usado, código de cuenta y prueba de pertenencia. La prueba queda ligada a todos esos campos. El ámbito es el de `05` §8.
+  3. **Testigos.** Un testigo comprueba la entrada y firma, una sola vez por código, qué entrada vio primero; en los cortes, una sola vez por nivel y número de corte. En `account` el código queda unido a la llave de la cuenta, así que las renovaciones de esa misma cuenta sí se aceptan. Con firmas de **más de dos tercios** de los testigos la entrada queda confirmada y las lleva consigo. Un testigo no puede crear cuentas: sin prueba válida, su firma no vale. Una entrada sin confirmar no da nivel.
+  4. **Conjunto de testigos.** El primero va en el software: solo magne-server. Cada cambio es una versión numerada, firmada por más de dos tercios del conjunto anterior. Con uno, dos o tres testigos no puede faltar ninguno; con cuatro puede faltar uno.
+  5. **Invitaciones (ADR-029).** Quien invita demuestra que pertenece al grupo y usa una de sus 10 casillas del periodo de 30 días; la prueba queda ligada a una llave de un solo uso y a una fecha de vencimiento a 7 días. El invitado recibe esa llave como código y firma con ella su compromiso. La lista solo ve la invitación al canjearse, así que un código vencido libera su casilla sin más pasos. Mientras espera, la prueba se guarda cifrada en un nodo hasta 7 días, con una clave derivada del código.
+  6. **Vigencias.** Una entrada `account` de nivel 1 vale 100 días y la app la renueva al abrirse si han pasado más de 10; la cuenta queda inactiva entre 90 y 100 días después de la última apertura. Los niveles 2 y 3 valen 10 días y, si no se renuevan, la cuenta cuenta como nivel 1 hasta la siguiente apertura. Ninguna pasa del fin de su época.
+  7. **Nivel de un evento.** El paso 6 de `06` §3 usa la entrada `account` confirmada y vigente en `created_at`, con la regla de ADR-027. Quien no tenga la lista puede pedir la entrada con sus firmas y comprobarla. `account.attest` deja de existir.
+  8. **Volver tras estar apagado.** Un nodo que lleva más de 24 horas sin contacto entra en modo de puesta al día: no recibe altas ni firma como testigo. Pide a varios nodos los cambios de testigos y las entradas que le faltan, comprueba pruebas y firmas, y descarta lo que tenía sin confirmar. Lo confirmado gana. La app reenvía lo que no llegó a confirmarse.
+  9. **Emisores de pasaporte.** La lista de emisores aceptados es una versión numerada que firman más de dos tercios de los testigos. Su contenido se decide con D-23.
+- **Descartado.**
+  - Semaphore v4, con cualquier implementación: depende de BN254.
+  - Pasar Semaphore a otra curva: exige un circuito propio (ADR-003).
+  - Credenciales BBS: necesitan un firmante (ADR-028).
+  - Desempate a las 24 horas: no funciona con nodos apagados.
+  - Consenso completo entre nodos: no hace falta ordenar todas las entradas, solo impedir dos con el mismo código.
+- **Consecuencias.**
+  - Un alta se confirma en cuanto responden los testigos, no en 24 horas.
+  - **Riesgo aceptado en la alfa:** con un solo testigo, si magne-server se apaga no hay altas ni renovaciones, y puede retrasarlas o rechazarlas. No puede inventar cuentas.
+  - Más de dos tercios de testigos tramposos pueden dejar que una persona real repita su código. Quedan dos firmas contradictorias que los delatan.
+  - Quien envíe a la vez dos entradas distintas con el mismo código puede bloquear su propio código. La app siempre reenvía la misma.
+  - **La prueba de 60 días puede durar hasta 10 días más,** porque la entrada de nivel 2 ya emitida sigue valiendo hasta vencer. Acortarlo obligaría a mostrar una fecha que ayudaría a relacionar inscripción y cuenta.
+  - Quien invita puede reconocer en la lista la inscripción de su invitado, pero no su cuenta.
+  - Los periodos de 30 días son iguales para todos: en el cambio de periodo se pueden dar hasta 20 invitaciones seguidas.
+  - Cada prueba ocupa unos 380 KB en JSON. Los nodos pueden borrar las pruebas de entradas `account` vencidas y conservar sus firmas; las de `enroll` se guardan siempre.
+  - **Falta:** cómo se recupera el sistema si se pierde la llave del único testigo, antes de F1-T28.
+- **Invariantes y amenazas.** I-1, I-3, I-5, I-8, I-9 e I-14 se mantienen. `04`, `05` §7 y §8, `06`, `spec/` y los vectores cambian en el PR siguiente de F1-T04, una vez aceptado este ADR.
+
+## ADR-031. libp2p en un programa aislado, con una sola app para el usuario
+
+- **Fecha y estado.** 2026-12-22. Decidida por el responsable para la alfa (D-20, opción D). La forma de guardar la llave y la política de dependencias son propuestas y se aceptan al fusionar este PR. Tarea relacionada: F1-T04.
+- **Contexto.** libp2p trae su propia criptografía y choca con I-8 y `deny.toml` (`15` D-20). El responsable quiere que la comunicación entre nodos sea la definitiva desde la alfa.
+- **Decisión.**
+  1. El nodo tiene dos programas: el **portero** (red, con libp2p) y el **administrador** (comprueba y guarda). El portero vive en un espacio de trabajo propio, con su `Cargo.lock` y su política de dependencias, como `fuzz/`. La regla del espacio principal no cambia.
+  2. El portero solo transporta bytes. No abre bases de datos ni decide si algo es válido: todo lo comprueba el administrador (I-9).
+  3. La llave del nodo la crea y la guarda `social-crypto` en el administrador, y con ella autoriza una llave de transporte del portero que caduca. El portero nunca ve la llave del nodo.
+  4. Los dos se hablan por un canal local, con un formato propio y documentado que no menciona libp2p, para poder cambiar la red sin tocar el administrador.
+  5. Para el usuario es una sola app: un instalador, una versión, un icono y una pantalla de estado que dice cuál falla. Se abren y se cierran juntos.
+  6. Vara para la criptografía de transporte: se acepta sin auditoría formal de `snow` porque lo que protege ya va firmado y se comprueba después. No se envían secretos por ese canal.
+- **Descartado.** Las opciones A, B y C de D-20, con los motivos que recoge `15`. Usar HTTPS en la alfa y cambiar después: el responsable no quiere rehacer la comunicación. Construir ahora una red propia: es mucho trabajo sin necesidad probada.
+- **Consecuencias.** Un fallo del portero deja al nodo aislado, pero no permite inventar cuentas. Hay que mantener un segundo árbol de dependencias y ampliar CI para revisarlo (zona sensible, con su propia aprobación). Falta medir la conexión directa entre casas y el comportamiento con cientos de nodos (`spikes/S2-red.md` §6).
+- **Invariantes y amenazas.** I-8 se mantiene en el espacio principal y se acota en el del portero. I-4: las IP de otros nodos solo viven en memoria. I-9 e I-11 no cambian.
+
+## ADR-032. Inscripción, alta y renovación por Tor, también desde la web
+
+- **Fecha y estado.** 2026-12-22. El responsable aprobó probar Tor en la web y que entrara en la alfa si funcionaba; la prueba salió bien en un computador y un teléfono (`spikes/F1-T04-bibliotecas.md` §3). La excepción a I-8 es una propuesta y se acepta al fusionar este PR. Tarea relacionada: F1-T04. Adelanta F2-T13 a F1-T34.
+- **Contexto.** Quien vea llegar la inscripción y el alta desde la misma casa y casi a la vez puede relacionarlas. Un relevo propio no sirve: quien tenga dos nodos junta las dos mitades. Social debe funcionar como web en cualquier dispositivo.
+- **Decisión.**
+  1. Inscripción, alta y renovación viajan por Tor: con `tor-js` (Arti compilado a WASM) en la web y con Arti en la app de escritorio.
+  2. **Excepción acotada a I-8:** ese módulo usa su propia criptografía solo como transporte. No recibe el secreto de identidad ni las llaves; solo ve el mensaje ya preparado por el núcleo.
+  3. Se compila desde código revisado, con versión fija y con los arreglos de seguridad vigentes de Arti, y se sirve desde Social, sin descargas de terceros (I-6).
+  4. **Relleno, espera y grupos son obligatorios:** cada app envía al abrirse un mensaje de relleno igual por fuera a uno real; el alta espera un tiempo al azar tras la inscripción; los nodos publican por grupos y sin hora exacta.
+  5. Si Tor falla, la app avisa y reintenta. Nunca envía por la vía normal sin decirlo.
+  6. En la alfa, la puerta de entrada a Tor la maneja alguien distinto del dueño del nodo que recibe la inscripción.
+- **Descartado.** Extensión del navegador: Chrome no las admite en el teléfono. Solo la app de escritorio: deja fuera la web. Relevo HTTP Oblivious de una empresa: queda como plan B.
+- **Consecuencias.** La descarga añade unos 2 MB al crear la cuenta. La primera conexión tardó unos 4 segundos en la prueba. Quien vigile a la vez la puerta y el nodo todavía puede comparar horarios, con más acierto cuanta menos gente haya. Falta probar datos móviles, Firefox, Safari, iPhone y el envío de una prueba completa. No se encontró auditoría pública de `tor-js`.
+- **Invariantes y amenazas.** I-4 e I-5 (reduce el riesgo abierto de ADR-028), I-6 e I-8 (excepción acotada).
