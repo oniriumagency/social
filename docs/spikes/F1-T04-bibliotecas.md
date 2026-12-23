@@ -11,7 +11,7 @@ Pruebas hechas el 2026-12-22, fuera del repositorio y con datos sintéticos. Sir
 | Credenciales BBS | Descartadas: necesitan un firmante (ADR-028) |
 | `semaphore-rs` 0.6.2 de World, con ProveKit | **Elegida para probarla en la alfa** |
 
-`semaphore-rs` no es Semaphore v4: la identidad usa dos secretos y el árbol tiene profundidad 30. Sus pruebas se basan en funciones hash, sin ceremonia inicial. Sigue usando la aritmética de `arkworks`.
+`semaphore-rs` no es Semaphore v4: la identidad usa dos secretos y el árbol tiene profundidad 30. Sus pruebas se basan en funciones hash, sin ceremonia inicial. Sigue usando la aritmética de `arkworks` sobre el campo numérico de BN254, pero su solidez no depende de esa curva sino de funciones hash.
 
 | Dónde | Crear una prueba | Comprobarla |
 | :-- | :-- | :-- |

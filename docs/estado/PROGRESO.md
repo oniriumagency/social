@@ -21,6 +21,7 @@
 | F1-T06 (catálogo de zonas): dato oficial de IDECA y DANE, y sus licencias, incluida la ODbL del catálogo | Descarga del dato (bloqueada por la red del entorno) y consulta con el abogado (D-12) (`spikes/S3-zonas.md` §6) |
 | Spike S4: macOS (no bloquea F1); la excepción de `mach` en `deny.toml` sigue hasta cerrarlo | F3 (decisión del responsable en G0) |
 | Proveedor de prueba de documento: ZKPassport sin auditoría pública frente a ADR-003 | Decisión del responsable antes de F1-T31 (`15` D-23) |
+| F1-T28 (lista pública): cómo se recupera el sistema si se pierde la llave del único testigo | Decisión del responsable antes de F1-T28 (ADR-030) |
 | F1-T27 (preproducción): cifrado de la conexión con PostgreSQL, y rol de la pasarela con permiso para crear las particiones de `post_zones` | Decisión del responsable antes de F1-T27 (`15` D-24, ADR-025, `06` §9) |
 | Trabajo sin tarea en `12`: generar OpenAPI desde el código, y límites y plazos de conexión del servidor de la pasarela (hallado en la revisión de F1-T01) | Asignarlo a una tarea antes de F1-T27 |
 

@@ -229,6 +229,8 @@ Siguen abiertas A, C (con quinn: las reglas intactas, más trabajo en F3) y D. E
 
 El spike S1 (`spikes/S1-humanidad.md` §2) concluye que ZKPassport es el proveedor que menos choca con los pilares, pero no tiene auditoría pública. ADR-003 dice que lo que no la tenga no se adopta. Self tiene auditorías, pero publica un identificador global del pasaporte y envía los datos a su TEE.
 
+El spike de F1-T04 (`spikes/F1-T04-bibliotecas.md` §2) añade que el motor de ZKPassport usa la curva BN254. No debe dar nivel 3 mientras no cambie, aunque se audite.
+
 **Opciones:** (A) esperar a que ZKPassport publique una auditoría; (B) encargarla nosotros (presupuesto, D-12); (C) cambiar ADR-003 con un nuevo ADR, con el riesgo que eso supone; (D) otro proveedor que aparezca. Lo decide el responsable antes de F2.
 
 ## D-24. Cifrado de la conexión con PostgreSQL frente a I-8
