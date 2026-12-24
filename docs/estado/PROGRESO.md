@@ -21,7 +21,7 @@
 | F1-T06 (catálogo de zonas): dato oficial de IDECA y DANE, y sus licencias, incluida la ODbL del catálogo | Descarga del dato (bloqueada por la red del entorno) y consulta con el abogado (D-12) (`spikes/S3-zonas.md` §6) |
 | Spike S4: macOS (no bloquea F1); la excepción de `mach` en `deny.toml` sigue hasta cerrarlo | F3 (decisión del responsable en G0) |
 | Proveedor de prueba de documento: ZKPassport sin auditoría pública frente a ADR-003 | Decisión del responsable antes de F1-T31 (`15` D-23) |
-| Red entre nodos: libp2p frente a I-8 | Decisión del responsable con ADR antes de F1-T28 si la lista se replica con libp2p, o antes de F3 (`15` D-20, ADR-028) |
+| F1-T28 (lista pública): cómo se recupera el sistema si se pierde la llave del único testigo | Decisión del responsable antes de F1-T28 (ADR-030) |
 | F1-T27 (preproducción): cifrado de la conexión con PostgreSQL, y rol de la pasarela con permiso para crear las particiones de `post_zones` | Decisión del responsable antes de F1-T27 (`15` D-24, ADR-025, `06` §9) |
 | Trabajo sin tarea en `12`: generar OpenAPI desde el código, y límites y plazos de conexión del servidor de la pasarela (hallado en la revisión de F1-T01) | Asignarlo a una tarea antes de F1-T27 |
 
@@ -56,7 +56,7 @@
 | F1-T01 | Esqueleto de la pasarela | hecha | Claude Code | PR #28 | 2026-12-12 |
 | F1-T02 | Base de datos | hecha | Claude Code | PR #29 | 2026-12-12 |
 | F1-T03 | Ingesta | hecha | Claude Code | PR #30 | 2026-12-14 |
-| F1-T04 | Protocolo de verificación descentralizada | en curso | Claude Code | PR #32 (ADR-028 y ADR-029) | 2026-12-16 |
+| F1-T04 | Protocolo de verificación descentralizada | en curso | Claude Code | PR #32 (ADR-028 y ADR-029); `tarea/F1-T04-protocolo-lista` (ADR-030 a ADR-032) | 2026-12-22 |
 | F1-T05 | Delegación de dispositivos | pendiente | | | |
 | F1-T06 | Catálogo de zonas v0 | pendiente | | | |
 | F1-T07 | `social-zones` | pendiente | | | |
@@ -86,6 +86,7 @@
 | F1-T32 | Método `aval` | pendiente | | | |
 | F1-T27 | Preproducción | pendiente | | | |
 | F1-T33 | Revisión de seguridad de F1 | pendiente | | | |
+| F1-T34 | Inscripción y alta por Tor | pendiente | | | |
 
 ## F2 a F5
 
