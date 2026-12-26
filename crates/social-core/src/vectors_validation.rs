@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use social_crypto::{SecretKey32, SigningKey};
 
 use crate::kinds::{DAY, ROTATE_DELAY};
+use crate::list::{last_mark, next_mark};
 use crate::vectors::SuiteReport;
 use crate::{
     Attestation, CoreError, DeviceGrant, ErrorCode, Json, Tag, UnsignedEvent, ValidationContext,
@@ -366,7 +367,7 @@ fn valid_cases() -> Result<Vec<(&'static str, String)>, CoreError> {
     ]);
     let rotate = obj(vec![
         ("new_account", pkh(STRANGER).into()),
-        ("effective_at", Json::Int(T0 + ROTATE_DELAY)),
+        ("effective_at", Json::Int(next_mark(T0 + ROTATE_DELAY))),
     ]);
     Ok(vec![
         (
@@ -635,7 +636,12 @@ fn invalid_cases() -> Result<Vec<(&'static str, String, ErrorCode)>, CoreError> 
     use ErrorCode as E;
     let rotate_soon = obj(vec![
         ("new_account", pkh(STRANGER).into()),
-        ("effective_at", Json::Int(T0 + ROTATE_DELAY - 1)),
+        ("effective_at", Json::Int(last_mark(T0 + ROTATE_DELAY))),
+    ]);
+    // Pasadas las 72 horas, pero no a una hora fija.
+    let rotate_off_mark = obj(vec![
+        ("new_account", pkh(STRANGER).into()),
+        ("effective_at", Json::Int(T0 + ROTATE_DELAY)),
     ]);
     let grant_91 = obj(vec![
         ("device", pkh(STRANGER).into()),
@@ -804,6 +810,11 @@ fn invalid_cases() -> Result<Vec<(&'static str, String, ErrorCode)>, CoreError> 
             ev(ROOT_A, ROOT_A, T0, "account.rotate", rotate_soon)?,
             E::LimitExceeded,
         ),
+        (
+            "rotación fuera de una hora fija",
+            ev(ROOT_A, ROOT_A, T0, "account.rotate", rotate_off_mark)?,
+            E::Schema,
+        ),
         // Paso 5: quién firma.
         (
             "post.create firmado por la raíz",
@@ -968,7 +979,7 @@ fn invalid_cases() -> Result<Vec<(&'static str, String, ErrorCode)>, CoreError> 
                 "account.rotate",
                 obj(vec![
                     ("new_account", pkh(STRANGER).into()),
-                    ("effective_at", Json::Int(T0 + ROTATE_DELAY)),
+                    ("effective_at", Json::Int(next_mark(T0 + ROTATE_DELAY))),
                 ]),
             )?,
             E::SignerRole,
@@ -1054,7 +1065,7 @@ fn invalid_cases() -> Result<Vec<(&'static str, String, ErrorCode)>, CoreError> 
                 "account.rotate",
                 obj(vec![
                     ("new_account", pkh(STRANGER).into()),
-                    ("effective_at", Json::Int(T0 + ROTATE_DELAY - 1)),
+                    ("effective_at", Json::Int(last_mark(T0 + ROTATE_DELAY))),
                     ("extra", Json::Bool(true)),
                 ]),
             )?,

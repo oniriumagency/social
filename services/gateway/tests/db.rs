@@ -33,13 +33,13 @@ const TABLES: &[&str] = &[
     "zones",
 ];
 
-async fn partition_bounds(pool: &PgPool) -> Vec<(String, String)> {
+async fn partition_bounds(db: impl sqlx::PgExecutor<'_>) -> Vec<(String, String)> {
     sqlx::query(
         "SELECT c.relname::text AS name, pg_get_expr(c.relpartbound, c.oid) AS bound
          FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid
          WHERE i.inhparent = 'post_zones'::regclass ORDER BY 1",
     )
-    .fetch_all(pool)
+    .fetch_all(db)
     .await
     .unwrap()
     .into_iter()
@@ -371,11 +371,14 @@ async fn start_ensures_partitions_and_the_scheduled_task_restores_them(pool: PgP
         last.starts_with("post_zones_")
             && last[11..].chars().all(|c| c.is_ascii_digit() || c == '_')
     );
+    // En una transacción: si no, la tarea puede reponerla antes de que se cuenten.
+    let mut tx = pool.begin().await.unwrap();
     sqlx::query(sqlx::AssertSqlSafe(format!("DROP TABLE {last}")))
-        .execute(&pool)
+        .execute(&mut *tx)
         .await
         .unwrap();
-    assert_eq!(partition_bounds(&pool).await.len(), 3);
+    assert_eq!(partition_bounds(&mut *tx).await.len(), 3);
+    tx.commit().await.unwrap();
 
     let mut restored = false;
     for _ in 0..50 {

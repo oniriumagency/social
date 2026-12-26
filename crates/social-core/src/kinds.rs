@@ -22,6 +22,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use unicode_normalization::is_nfc;
 use unicode_segmentation::UnicodeSegmentation;
 
+use crate::list::MARK;
 use crate::{CoreError, ErrorCode, Json};
 
 /// Segundos en un día.
@@ -78,6 +79,8 @@ pub enum FieldType {
     Int,
     /// Entero no negativo.
     NonNegInt,
+    /// Hora fija: entero no negativo, múltiplo de [`MARK`].
+    Mark,
     /// Nivel de confianza: 1, 2 o 3.
     Level,
     /// Booleano.
@@ -196,7 +199,7 @@ pub const KINDS: &[KindSpec] = &[
     KindSpec {
         kind: "account.rotate",
         signer: SignerRole::RootOrRegistry,
-        fields: &[req("new_account", F::Hex32), req("effective_at", F::Int)],
+        fields: &[req("new_account", F::Hex32), req("effective_at", F::Mark)],
         rules: "effective_at >= created_at + 72 h.",
     },
     KindSpec {
@@ -378,6 +381,12 @@ fn check_field(name: &str, ty: FieldType, value: &Json) -> Result<(), CoreError>
                 < 0
             {
                 return Err(schema(name, "no puede ser negativo"));
+            }
+        }
+        // En `account.rotate`, igual que en la lista (ADR-033, punto 8).
+        F::Mark => {
+            if !value.as_int().is_some_and(|n| n >= 0 && n % MARK == 0) {
+                return Err(schema(name, "debe ser una hora fija"));
             }
         }
         F::Level => {
