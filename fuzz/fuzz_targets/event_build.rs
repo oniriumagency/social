@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 use libfuzzer_sys::arbitrary::{Result, Unstructured};
 use libfuzzer_sys::fuzz_target;
 use social_core::kinds::{FieldType, KINDS, spec};
+use social_core::list::last_mark;
 use social_core::vectors::{CID, T0, TEST_KEYS, ZONE, sign_with_test_key, test_public_key};
 use social_core::{Event, Json, Tag, UnsignedEvent, ValidationContext, validate_parsed};
 
@@ -86,6 +87,15 @@ fn value(u: &mut Unstructured<'_>, ty: FieldType) -> Result<Json> {
         FieldType::Hex32 => Json::String(hex32(u)?),
         FieldType::Int | FieldType::NonNegInt => {
             Json::Int(instant(u)?.clamp(-9_007_199_254_740_991, 9_007_199_254_740_991))
+        }
+        FieldType::Mark => {
+            let at = instant(u)?.clamp(-9_007_199_254_740_991, 9_007_199_254_740_991);
+            // Casi siempre una hora fija, para llegar a las reglas que vienen después.
+            Json::Int(if u.ratio(7, 8)? {
+                last_mark(at.max(0))
+            } else {
+                at
+            })
         }
         FieldType::Level => Json::Int(u.int_in_range(0..=4)?),
         FieldType::Bool => Json::Bool(u.arbitrary()?),
