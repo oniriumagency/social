@@ -295,7 +295,7 @@ Hay **un grupo por nivel**. Una identidad está en el de su nivel y en los infer
 5. La envía **por Tor**. Los testigos comprueban que el código no está unido a otra llave y firman.
 6. Cualquiera comprueba el nivel de la cuenta con la entrada y las firmas de los testigos, sin consultar a nadie.
 
-**Renovar.** La entrada vale 100 días y su nivel 2 o 3, 10 días. La app la renueva al abrirse si han pasado más de 10 días, o más de 5 en los niveles 2 y 3. Una cuenta que pasa entre 90 y 100 días sin abrir la app queda inactiva: conserva historial y seguidores, pero no publica.
+**Renovar.** La entrada vale 100 días y su nivel 2 o 3, 10 días. La app la renueva al abrirse si han pasado más de 10 días, o más de 5 en los niveles 2 y 3. Una cuenta que pasa entre 90 y 100 días sin abrir la app queda inactiva: conserva historial y seguidores, pero no publica. Vuelve sola al abrir la app, sin otra invitación (ADR-033).
 
 **Subir de nivel.** Tras añadir un método, el cliente presenta una prueba contra el grupo superior con el mismo ámbito. El código es el mismo, así que la cuenta también.
 

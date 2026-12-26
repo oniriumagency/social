@@ -390,7 +390,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
   4. **Un código sin usar vence a los 7 días** y su plaza vuelve al cupo. Cada código sirve una sola vez, también bajo carrera (ADR-028, regla de desempate).
   5. **Las invitaciones son anónimas:** quien invita demuestra que es miembro y que le queda cupo sin revelar quién es, y nadie puede reconstruir quién invitó a quién.
   6. **Seguir a quien te invitó** es una pregunta en la app, sin marcar por defecto; nunca automático, porque seguir es público.
-  7. **Inactividad:** una cuenta que no abre la app en 90 días pierde su atestación de cuenta: no tiene nivel y no puede publicar (paso 6 de `06` §3), aunque conserva su historial y sus seguidores y sigue pudiendo leer como un visitante. La app renueva sola la entrada de la cuenta al abrirse; tras perderla, la cuenta vuelve con una invitación nueva o un método. No es un «nivel 0»: los niveles siguen siendo de 1 a 3.
+  7. **Inactividad:** una cuenta que no abre la app en 90 días pierde su atestación de cuenta: no tiene nivel y no puede publicar (paso 6 de `06` §3), aunque conserva su historial y sus seguidores y sigue pudiendo leer como un visitante. La app renueva sola la entrada de la cuenta al abrirse; tras perderla, la cuenta vuelve sola al abrir la app, sin otra invitación (cambiado por ADR-033, punto 6). No es un «nivel 0»: los niveles siguen siendo de 1 a 3.
 - **Descartado.**
   - Heredar el nivel de quien invita: cambia lo que vale un método según quién lo da y choca con el diseño del aval. Retirado por el responsable.
   - Cupo de 3 códigos: demasiado bajo para una alfa de 200 personas. Sin cupo: una persona podría fabricar cientos de cuentas con nivel 2 de prueba.
@@ -482,7 +482,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 
 ## ADR-033. Formato de las entradas de la lista
 
-- **Fecha y estado.** 2026-12-26. El responsable aprobó el plan el 2026-12-25; este ADR se acepta al fusionar su PR. Tarea relacionada: F1-T04. Precisa ADR-030, sin cambiar sus decisiones, salvo el punto 6, que cambia ADR-029 y necesita su confirmación expresa.
+- **Fecha y estado.** 2026-12-26. El responsable aprobó el plan el 2026-12-25; este ADR se acepta al fusionar su PR. Tarea relacionada: F1-T04. Precisa ADR-030, sin cambiar sus decisiones, salvo el punto 6, que cambia el punto 7 de ADR-029 y que el responsable confirmó el 2026-12-25.
 - **Contexto.** ADR-030 fija qué contiene cada entrada, pero no sus bytes. Al escribir el formato aparecieron huecos que dos nodos podrían resolver de forma distinta.
 - **Decisión.** El formato es el de `06` §11. Lo que añade a ADR-030:
   1. **La llave de la cuenta firma su entrada, y cada llave tiene un solo código por época.** Sin esto, cualquier miembro podría publicar una entrada de nivel 1 para la cuenta de otro y, por ser la más reciente, bajarle el nivel.
