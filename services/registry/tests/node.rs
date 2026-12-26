@@ -5,11 +5,11 @@
 
 mod common;
 
-use std::net::{SocketAddr, TcpListener, UdpSocket};
-use std::path::{Path, PathBuf};
+use std::net::SocketAddr;
+use std::path::PathBuf;
 use std::process::{Command as Process, Stdio};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
-use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use common::*;
@@ -21,37 +21,6 @@ use social_registry::node::{Clock, KnownNode, Node, NodeConfig, Status};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 
 const WAIT: Duration = Duration::from_secs(40);
-
-/// Compila el portero, que vive en otro workspace, y devuelve el programa.
-fn door() -> PathBuf {
-    static DOOR: OnceLock<PathBuf> = OnceLock::new();
-    DOOR.get_or_init(|| {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let target = root.join("target/net");
-        let built = Process::new(env!("CARGO"))
-            .args(["build", "--locked", "--manifest-path"])
-            .arg(root.join("crates/social-net/Cargo.toml"))
-            .arg("--target-dir")
-            .arg(&target)
-            .status()
-            .unwrap();
-        assert!(built.success(), "el portero no compila");
-        let name = format!("social-net{}", std::env::consts::EXE_SUFFIX);
-        target.join("debug").join(name)
-    })
-    .clone()
-}
-
-/// Dirección local con el mismo puerto libre en TCP y en UDP.
-fn free_addr() -> SocketAddr {
-    loop {
-        let tcp = TcpListener::bind("127.0.0.1:0").unwrap();
-        let addr = tcp.local_addr().unwrap();
-        if UdpSocket::bind(addr).is_ok() {
-            return addr;
-        }
-    }
-}
 
 struct Net {
     options: PgConnectOptions,

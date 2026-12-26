@@ -25,10 +25,10 @@ async fn a_lost_witness_is_replaced(pool: PgPool) {
 
     let request = list.emergency_request(&[pk(NEW_WITNESS)], 2).await.unwrap();
     // Sin firmar no vale.
-    let ids = list.ids().await.unwrap();
-    assert!(list.apply_witness_set(&request, &ids, T0).await.is_err());
+    assert!(list.apply_emergency(&request, T0).await.is_err());
     let signed = sign_offline(&request);
-    assert!(list.apply_witness_set(&signed, &ids, T0).await.unwrap());
+    assert!(list.apply_emergency(&signed, T0).await.unwrap());
+    assert!(!list.apply_emergency(&signed, T0).await.unwrap());
     assert_eq!(list.witnesses().await.unwrap(), (2, vec![pk(NEW_WITNESS)]));
     assert_eq!(list.ids().await.unwrap(), vec![id_of(&kept)]);
     // Y se puede seguir.
@@ -49,7 +49,7 @@ async fn a_change_by_a_thief_is_replaced(pool: PgPool) {
     let request = list.emergency_request(&[pk(NEW_WITNESS)], 2).await.unwrap();
     let signed = sign_offline(&request);
     let ids = vec![id_of(&kept)];
-    assert!(list.apply_witness_set(&signed, &ids, T0).await.unwrap());
+    assert!(list.apply_emergency(&signed, T0).await.unwrap());
     assert_eq!(list.witnesses().await.unwrap(), (2, vec![pk(NEW_WITNESS)]));
     assert_eq!(list.ids().await.unwrap(), ids);
 }

@@ -4,9 +4,9 @@ Sirve para una sola cosa: nombrar otros testigos cuando se daña o roban el equi
 
 ## Crearla
 
-1. Copia el programa `emergency-key` a un equipo de confianza y **desconéctalo de internet**.
+1. Copia el programa `emergency-key` a un equipo de confianza y **desconéctalo de internet**. Mejor uno sin memoria de intercambio (_swap_) en disco, donde podría quedar un rastro de la llave.
 2. Conecta una USB y ejecuta `emergency-key crear <ruta en la USB>/llave.txt`. El programa no muestra la llave en pantalla.
-3. Haz una segunda copia: otra USB, o el archivo impreso. No uses una impresora de oficina ni un servicio en la nube.
+3. Haz una segunda copia: otra USB, o el archivo impreso. No uses un servicio en la nube, ni una impresora con memoria o conectada a la red: si no hay otra, copia a mano los renglones `K1` a `K4`.
 4. Comprueba cada copia con `emergency-key comprobar <archivo>`. Las dos deben dar la misma llave pública. Una copia en papel se comprueba escribiéndola en un archivo de texto: basta con los renglones `K1` a `K4`, y si hay un error, dice en cuál.
 5. Guarda las copias en dos lugares seguros distintos. No dejes el archivo en el equipo.
 6. Entrega solo la **llave pública**, que va en el software.
@@ -15,12 +15,16 @@ La llave no lleva contraseña. Quien encuentre una copia puede usarla.
 
 ## Usarla
 
-1. En el nodo más al día, pide el cambio con la llave pública del testigo nuevo. Sale un archivo con la petición. _El programa del nodo que lo hace todavía no existe; la función es `Registry::emergency_request`._
+1. En el equipo del testigo nuevo, `social-node key` muestra su llave pública. En el nodo más al día, ejecuta `social-node emergency-request <salida> <esa llave>`. Sale un archivo con la petición.
 2. Lleva la petición en una USB a un equipo sin internet.
-3. Ejecuta `emergency-key firmar <petición> <archivo de la llave> <salida>`. Comprueba que los testigos que muestra son los que quieres y escribe `FIRMAR`.
-4. Lleva la salida al nodo. Desde ahí llega a los demás.
+3. Ejecuta `emergency-key firmar <petición> <archivo de la llave> <salida>`. Antes de escribir `FIRMAR`, comprueba dos cosas:
+   - que la llave de emergencia que muestra es la que lleva el software;
+   - que el testigo es el que quieres. Su llave tiene que haberte llegado por otro medio, por ejemplo leída por teléfono, y no en la misma USB: quien cambie la petición cambiaría también esa nota.
+4. Lleva la salida al mismo nodo y ejecuta `social-node apply-witnesses <archivo firmado>`. Los demás la reciben al comparar su lista con la de él. Si responde `E_DIGEST_MISMATCH`, la lista cambió desde la petición: repite desde el paso 1.
 
-Si robaron el equipo y el ladrón ya nombró a otros testigos, la petición lleva el número del cambio del ladrón, no el siguiente. Lo que se confirmó después de ese cambio deja de valer, y las apps lo reenvían.
+_Hasta F1-T29 el nodo no tiene sistema de pruebas, y el paso 4 responde `E_PROOF_UNAVAILABLE`._
+
+Si robaron el equipo y el ladrón ya nombró a otros testigos, la petición lleva el número del cambio del ladrón, no el siguiente: se añade al final de `emergency-request`. Lo que se confirmó después de ese cambio deja de valer, y las apps lo reenvían.
 
 ## Si la pierdes o te la roban
 

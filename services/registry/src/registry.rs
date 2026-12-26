@@ -306,6 +306,25 @@ impl Registry {
         Ok(applied)
     }
 
+    /// Aplica un cambio de emergencia ya firmado, pedido con [`Self::emergency_request`].
+    /// Devuelve `false` si ya estaba.
+    ///
+    /// # Errors
+    /// `E_DIGEST_MISMATCH` si lo confirmado cambió desde la petición: hay que hacer otra.
+    pub async fn apply_emergency(&self, raw: &[u8], now: i64) -> Result<bool, RegistryError> {
+        self.require_proofs()?;
+        let mut tx = store::begin(&self.pool).await?;
+        let sets = store::load_sets(&mut tx, &self.genesis).await?;
+        let entry = check_entry(raw, &sets)?;
+        let Body::EmergencyWitnessSet(set) = entry.body() else {
+            return Err(RuleCode::ClassNotAccepted.into());
+        };
+        let ids = store::ids_page(&mut tx, set.number, &[0; 32], i64::MAX).await?;
+        let applied = self.apply_set(&mut tx, &sets, raw, &ids, now).await?;
+        tx.commit().await?;
+        Ok(applied)
+    }
+
     async fn apply_set(
         &self,
         tx: &mut PgConnection,
