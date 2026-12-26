@@ -32,6 +32,7 @@
     "check:rules": "node scripts/check-agent-rules.mjs",
     "check:rust": "node scripts/run.mjs check:rust",
     "check:ts": "node scripts/run.mjs check:ts",
+    "check:net": "node scripts/run.mjs check:net",
     "check:supply": "node scripts/run.mjs check:supply",
     "check:fuzz": "node scripts/run.mjs check:fuzz",
     "check:secrets": "node scripts/check-secrets.mjs",

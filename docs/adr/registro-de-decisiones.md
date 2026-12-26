@@ -22,7 +22,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 - **Invariantes y amenazas.** Qué invariante o punto de `04` toca, si toca alguno.
 ```
 
-**Estado.** ADR-001 a ADR-015 salen de la auditoría del 2026-11-23 y el responsable los confirmó en la compuerta G0 el 2026-12-11, con dos notas: ADR-003 queda ligado a D-23 (el proveedor de documento candidato no tiene auditoría pública) y ADR-005 a D-20 (la llave del nodo de libp2p). ADR-016 a ADR-019 son decisiones del responsable del proyecto. ADR-020 y ADR-021 salen de F0-T06 y F0-T07 y los aceptó el responsable el 2026-11-24. ADR-022 y ADR-023 son decisiones del responsable del 2026-12-11 (D-19 y D-21). ADR-024 es una decisión del responsable del 2026-12-11 (D-22). ADR-025 sale de F1-T02 y lo aprobó el responsable el 2026-12-12. ADR-026 sale de F1-T03: el responsable aprobó el plan el 2026-12-12 y acepta al fusionar lo que el PR añadió. ADR-027 es una decisión del responsable del 2026-12-13 (D-25). ADR-028 y ADR-029 son decisiones del responsable del 2026-12-16; ADR-028 sustituye en parte a ADR-012 y amplía ADR-001. ADR-030, ADR-031 y ADR-032 salen de F1-T04: recogen decisiones del responsable del 2026-12-22 y añaden propuestas que cada uno señala; se aceptaron al fusionar su PR el 2026-12-23. ADR-033 sale de F1-T04 y se aceptó al fusionar su PR el 2026-12-26. ADR-034 sale de F1-T28: recoge una decisión del responsable del 2026-12-25 y se acepta al fusionar su PR.
+**Estado.** ADR-001 a ADR-015 salen de la auditoría del 2026-11-23 y el responsable los confirmó en la compuerta G0 el 2026-12-11, con dos notas: ADR-003 queda ligado a D-23 (el proveedor de documento candidato no tiene auditoría pública) y ADR-005 a D-20 (la llave del nodo de libp2p). ADR-016 a ADR-019 son decisiones del responsable del proyecto. ADR-020 y ADR-021 salen de F0-T06 y F0-T07 y los aceptó el responsable el 2026-11-24. ADR-022 y ADR-023 son decisiones del responsable del 2026-12-11 (D-19 y D-21). ADR-024 es una decisión del responsable del 2026-12-11 (D-22). ADR-025 sale de F1-T02 y lo aprobó el responsable el 2026-12-12. ADR-026 sale de F1-T03: el responsable aprobó el plan el 2026-12-12 y acepta al fusionar lo que el PR añadió. ADR-027 es una decisión del responsable del 2026-12-13 (D-25). ADR-028 y ADR-029 son decisiones del responsable del 2026-12-16; ADR-028 sustituye en parte a ADR-012 y amplía ADR-001. ADR-030, ADR-031 y ADR-032 salen de F1-T04: recogen decisiones del responsable del 2026-12-22 y añaden propuestas que cada uno señala; se aceptaron al fusionar su PR el 2026-12-23. ADR-033 sale de F1-T04 y se aceptó al fusionar su PR el 2026-12-26. ADR-034 sale de F1-T28: recoge una decisión del responsable del 2026-12-25 y se aceptó al fusionar su PR el 2026-12-26. ADR-035 sale de F1-T28 y se acepta al fusionar su PR.
 
 | ADR | Decisión |
 | :-- | :-- |
@@ -516,3 +516,21 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
   - Cambiar la llave de emergencia pide una versión nueva del software.
   - Falta la herramienta para crearla y usarla sin conexión. Va con el servicio de F1-T28.
 - **Invariantes y amenazas.** I-3: la llave nunca toca un nodo ni el repositorio. I-8 e I-9 no cambian. `04` recoge el robo de cada llave.
+
+## ADR-035. Cómo se hablan el portero y el administrador
+
+- **Fecha y estado.** 2026-12-26. El responsable aprobó el 2026-12-25 el punto 5: las dependencias, sus excepciones y los trabajos de CI. El 2026-12-26 aceptó expresamente la excepción a I-11, con el alcance que se indica abajo. El resto son propuestas y se aceptan al fusionar este PR. Tarea relacionada: F1-T28. Concreta ADR-031.
+- **Contexto.** ADR-031 separa la red (portero) de lo que comprueba y guarda (administrador), pero deja abierto el canal, la llave de transporte y la política de dependencias.
+- **Decisión.**
+  1. **Canal por la entrada y la salida estándar.** El administrador arranca el portero como proceso hijo. No hay puerto local que otro programa pueda usar, ni contraseña que guardar, y al cerrarse uno se cierra el otro. Funciona igual en Linux y en Windows.
+  2. **Formato binario propio y mínimo** en `social-link`, sin dependencias. Lo usan los dos programas. Se prueba con fuzzing.
+  3. **Llave de transporte nueva en cada arranque,** solo en memoria. No es la llave del nodo ni la identifica. El administrador la autorizará con la llave del nodo por un plazo (ADR-031, punto 3).
+  4. **El portero no decide nada.** No reintenta, no elige con quién hablar ni guarda direcciones. Solo aplica topes (`08` §3.1), entre ellos uno por dirección de origen, que solo él puede contar porque el administrador no la ve.
+  5. **Dependencias.** `libp2p` 0.57.1 con QUIC, TCP, Noise, Yamux, petición-respuesta y ping. En `crates/social-net/deny.toml` se admiten `ring`, `aws-lc-rs` y `paste` (sin mantenimiento, solo al compilar en Linux). El `deny.toml` de la raíz no cambia.
+- **I-11 y el gobernador.** I-11 pide permiso del gobernador de recursos para usar la red, y el gobernador llega en F3. **Excepción decidida por el responsable:** hasta F3 el portero solo corre donde un operador lo enciende a propósito (testigos y servidores de la alfa), nunca dentro de la app de los usuarios, y con el máximo de conexiones que fija `Start`. El gobernador se conectará en esa orden, sin cambiar el portero.
+- **Descartado.** Un puerto local: obliga a autenticar a quien se conecta. Un socket de Unix o una tubería con nombre: dos códigos distintos según el sistema. JSON en el canal: los contenidos son bytes y habría que convertirlos.
+- **Consecuencias.**
+  - El portero hereda los permisos del usuario. Quitarle el acceso al disco y al resto del sistema depende de cada sistema operativo y queda pendiente; ADR-031 pide permisos mínimos.
+  - Un cambio incompatible entre porteros pide otro nombre de protocolo.
+  - Hay que actualizar dos `Cargo.lock`, y las 200 piezas de libp2p no se han leído una por una.
+- **Invariantes y amenazas.** I-4 e I-9 se mantienen: el portero no escribe registros ni dice quién llama, y todo lo que transporta lo comprueba el administrador. I-8 queda acotada en el portero (ADR-031).

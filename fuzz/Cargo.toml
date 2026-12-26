@@ -13,6 +13,7 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4.13"
 social-core = { path = "../crates/social-core" }
+social-link = { path = "../crates/social-link" }
 
 [workspace]
 members = ["."]
@@ -48,6 +49,13 @@ bench = false
 [[bin]]
 name = "list_entry"
 path = "fuzz_targets/list_entry.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "link_frame"
+path = "fuzz_targets/link_frame.rs"
 test = false
 doc = false
 bench = false

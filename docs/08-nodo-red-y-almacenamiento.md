@@ -1,6 +1,6 @@
 # 08 - Nodo, Red y Almacenamiento
 
-Corresponde a la Fase 3. Nada de este documento se implementa antes de la compuerta G2, salvo los spikes S2 y S4.
+Corresponde a la Fase 3. Nada de este documento se implementa antes de la compuerta G2, salvo los spikes S2 y S4 y la red de la lista pública (§3.1, F1-T28).
 
 ## 1. Qué es un nodo
 
@@ -90,10 +90,26 @@ Un proceso que corre dentro de la app de escritorio (Tauri) o como servicio en u
   - La conexión directa **no se midió de forma válida**, por un error de montaje. QUIC no se probó.
   - La tasa de éxito, el consumo del relevo y las alternativas de transferencia se miden antes de cerrar el diseño de F3 (`spikes/S2-red.md` §6).
   - **UPnP no es fiable:** la regla caducó sin renovarse. El nodo debe comprobar su alcance desde fuera con AutoNAT.
-- **libp2p y la invariante I-8:** libp2p trae su propia criptografía (`ring` y, con QUIC, `aws-lc-rs`) y su propia llave de nodo. Hay que decidirlo con ADR antes de F3 (`15` D-20).
+- **libp2p y la invariante I-8:** libp2p trae su propia criptografía (`ring` y, con QUIC, `aws-lc-rs`) y su propia llave de nodo. Por eso vive en un programa aparte, el portero (§3.1, ADR-031).
 - **El relevo no da anonimato.** La IP de un nodo es visible para sus pares. Quien no quiera exponerla no debe operar un nodo.
 - Todo mensaje entrante tiene tamaño máximo, plazo y límite por par. Un par que envía datos inválidos se penaliza y, si reincide, se bloquea.
 - Los navegadores no hablan con los nodos; obtienen la media de la pasarela. Los clientes de escritorio intentan primero con los nodos y recurren a la pasarela.
+
+### 3.1 Portero y administrador (F1)
+
+El nodo son dos programas (ADR-031, ADR-035). El **administrador** comprueba, firma y guarda. El **portero** (`crates/social-net`) conecta con otros nodos y transporta bytes que no interpreta.
+
+- **Canal.** El administrador arranca el portero y le habla por su entrada y salida estándar. Si el canal se cierra, el portero termina. El formato está en `crates/social-link`: 4 bytes de longitud, 1 de tipo y los campos, con 1 MiB de contenido como máximo.
+- **Órdenes:** `Start`, `Dial`, `Request`, `Respond`, `Refuse`, `Disconnect`. **Avisos:** `Ready`, `Listening`, `ListenFailed`, `DialFailed`, `Connected`, `Disconnected`, `Incoming`, `Response`, `Failed`.
+- **La red está cerrada hasta `Start`.** Esa orden fija las direcciones y el máximo de conexiones.
+- **Entre porteros:** protocolo `/social/node/1`. Un flujo por petición; cada sentido lleva 4 bytes de longitud (sin signo, el byte alto primero) y el contenido. Cada dirección se atiende por QUIC y por TCP (Noise y Yamux) con el mismo puerto; quien llama prueba QUIC y después TCP. `ListenFailed` significa que falló al menos uno de los dos.
+- **Topes de entrada:** 4 conexiones por dirección de origen (en IPv6, por red /64), 16 a medio abrir, y las que fije `Start` en total. La llave de transporte es gratis, así que contar solo por llave no frenaría a nadie. La dirección solo vive en memoria mientras dura la conexión (I-4).
+- **Las llamadas propias van aparte:** 32 plazas que nadie de fuera puede ocupar, para que el nodo siempre llegue a los testigos.
+- **Peticiones:** 4 a la vez por nodo, 30 s cada una, y 64 sin contestar entre todas las que llegan por conexiones ajenas. Cada conexión puede ocupar unos 4 MiB; cuenta para elegir el máximo de `Start`. Una conexión sin uso se cierra a los 10 minutos.
+- **La llave de transporte** nace en memoria en cada arranque. No dice quién es el nodo: eso lo comprueba el administrador.
+- **IP (I-4).** El portero no escribe registros. Al administrador solo le dice sus propias direcciones y las que él mismo mandó llamar, nunca la de quien se conecta.
+
+**Falta:** bloquear a quien reincide (§3), que también tiene que vivir en el portero porque el administrador no ve la dirección; y relevo y conexión directa entre dos casas. Un nodo sin puerto abierto puede llamar a uno que sí lo tenga, y por esa conexión se piden cosas los dos.
 
 ## 4. Durabilidad y réplicas
 

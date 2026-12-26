@@ -11,6 +11,7 @@
 /infra/deploy/              @oniriumagency
 /.github/                   @oniriumagency
 /deny.toml                  @oniriumagency
+/crates/social-net/deny.toml @oniriumagency
 /spec/                      @oniriumagency
 
 # Reglas de agentes y licencias

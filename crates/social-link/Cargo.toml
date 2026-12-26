@@ -1,0 +1,16 @@
+[package]
+name = "social-link"
+description = "Canal local entre los dos programas del nodo: el administrador y el portero"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+
+[dev-dependencies]
+proptest = "1.12.0"
