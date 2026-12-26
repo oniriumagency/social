@@ -22,7 +22,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 - **Invariantes y amenazas.** Qué invariante o punto de `04` toca, si toca alguno.
 ```
 
-**Estado.** ADR-001 a ADR-015 salen de la auditoría del 2026-11-23 y el responsable los confirmó en la compuerta G0 el 2026-12-11, con dos notas: ADR-003 queda ligado a D-23 (el proveedor de documento candidato no tiene auditoría pública) y ADR-005 a D-20 (la llave del nodo de libp2p). ADR-016 a ADR-019 son decisiones del responsable del proyecto. ADR-020 y ADR-021 salen de F0-T06 y F0-T07 y los aceptó el responsable el 2026-11-24. ADR-022 y ADR-023 son decisiones del responsable del 2026-12-11 (D-19 y D-21). ADR-024 es una decisión del responsable del 2026-12-11 (D-22). ADR-025 sale de F1-T02 y lo aprobó el responsable el 2026-12-12. ADR-026 sale de F1-T03: el responsable aprobó el plan el 2026-12-12 y acepta al fusionar lo que el PR añadió. ADR-027 es una decisión del responsable del 2026-12-13 (D-25). ADR-028 y ADR-029 son decisiones del responsable del 2026-12-16; ADR-028 sustituye en parte a ADR-012 y amplía ADR-001. ADR-030, ADR-031 y ADR-032 salen de F1-T04: recogen decisiones del responsable del 2026-12-22 y añaden propuestas que cada uno señala; se aceptaron al fusionar su PR el 2026-12-23. ADR-033 sale de F1-T04 y se aceptó al fusionar su PR el 2026-12-26. ADR-034 sale de F1-T28: recoge una decisión del responsable del 2026-12-25 y se aceptó al fusionar su PR el 2026-12-26. ADR-035 sale de F1-T28 y se aceptó al fusionar su PR el 2026-12-26. ADR-036 a ADR-039 salen de F1-T28 y se aceptan al fusionar sus PR.
+**Estado.** ADR-001 a ADR-015 salen de la auditoría del 2026-11-23 y el responsable los confirmó en la compuerta G0 el 2026-12-11, con dos notas: ADR-003 queda ligado a D-23 (el proveedor de documento candidato no tiene auditoría pública) y ADR-005 a D-20 (la llave del nodo de libp2p). ADR-016 a ADR-019 son decisiones del responsable del proyecto. ADR-020 y ADR-021 salen de F0-T06 y F0-T07 y los aceptó el responsable el 2026-11-24. ADR-022 y ADR-023 son decisiones del responsable del 2026-12-11 (D-19 y D-21). ADR-024 es una decisión del responsable del 2026-12-11 (D-22). ADR-025 sale de F1-T02 y lo aprobó el responsable el 2026-12-12. ADR-026 sale de F1-T03: el responsable aprobó el plan el 2026-12-12 y acepta al fusionar lo que el PR añadió. ADR-027 es una decisión del responsable del 2026-12-13 (D-25). ADR-028 y ADR-029 son decisiones del responsable del 2026-12-16; ADR-028 sustituye en parte a ADR-012 y amplía ADR-001. ADR-030, ADR-031 y ADR-032 salen de F1-T04: recogen decisiones del responsable del 2026-12-22 y añaden propuestas que cada uno señala; se aceptaron al fusionar su PR el 2026-12-23. ADR-033 sale de F1-T04 y se aceptó al fusionar su PR el 2026-12-26. ADR-034 sale de F1-T28: recoge una decisión del responsable del 2026-12-25 y se aceptó al fusionar su PR el 2026-12-26. ADR-035 sale de F1-T28 y se aceptó al fusionar su PR el 2026-12-26. ADR-036 a ADR-039 salen de F1-T28 y se aceptaron al fusionar sus PR el 2026-12-26. ADR-040 sale de F1-T18: recoge una decisión del responsable del 2026-12-26 y se acepta al fusionar su PR.
 
 | ADR | Decisión |
 | :-- | :-- |
@@ -65,6 +65,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 | 037 | Ponerse al día comparando listas, con lo descargado en espera |
 | 038 | La pasarela pregunta el nivel por un canal local |
 | 039 | El nodo es un solo programa que dice qué mitad falla |
+| 040 | La llave raíz en la web: 24 palabras y una copia cifrada que se abre con passkey |
 
 ---
 
@@ -262,7 +263,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 
 ## ADR-022. En web, llave de dispositivo no extraíble y atada al navegador
 
-- **Fecha y estado.** 2026-12-11. Aceptada en su dirección (decisión D-19). La vía técnica queda abierta. Tareas: F1-T18 y F1-T19.
+- **Fecha y estado.** 2026-12-11. Aceptada en su dirección (decisión D-19). La vía técnica la cierra ADR-040, que también matiza el punto 2. Tareas: F1-T18 y F1-T19.
 - **Contexto.** `10` §2 y `05` §11 piden llaves no extraíbles en web, y en el navegador eso solo existe como `CryptoKey` de WebCrypto; I-8 prohíbe la criptografía en TypeScript. El spike S5 midió en Windows que Chrome, Edge y Firefox crean, conservan y usan una llave Ed25519 no exportable (`spikes/S5-llaves.md` §3.2). Opciones completas en `15` D-19.
 - **Decisión del responsable.**
   1. En web, la llave de dispositivo es no extraíble y queda atada a ese navegador. Cambiar de navegador es un dispositivo nuevo: se crea otra llave y se autoriza con `device.grant` desde otro dispositivo propio (QR), con la passkey sincronizada o con la frase.
@@ -612,3 +613,31 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
   - Mientras no estén las llaves de la alfa, hay que dar un archivo con las de la red. Quien use otro archivo está en otra red, no engaña a esta.
   - No hay instalador ni arranque automático con el sistema: van con el despliegue (F1-T27).
 - **Invariantes y amenazas.** I-3: la llave del nodo no sale de su carpeta. I-4 e I-10: ni la pantalla ni el estado llevan direcciones, y los errores no repiten la configuración. I-11: solo se enciende a propósito (ADR-035).
+
+## ADR-040. La llave raíz en la web: 24 palabras y una copia cifrada que se abre con passkey
+
+- **Fecha y estado.** 2026-12-26. El responsable aprobó el plan ese día y eligió cómo se abre la llave raíz (punto 3). Los detalles son propuestas y se aceptan al fusionar este PR. Tarea relacionada: F1-T18. Cierra la vía técnica de ADR-022 y los puntos abiertos 1, 2, 3 y 6 del spike S5 (§6.1).
+- **Contexto.** ADR-022 dice que la llave raíz no se guarda en el navegador. ADR-030 y ADR-033 dicen que la app renueva la cuenta sola al abrirse, y esa renovación la firma la raíz. Las dos cosas a la vez no se pueden cumplir. Además faltaba decidir qué codifica la frase y quién llama a WebCrypto.
+- **Decisión.**
+  1. **Un secreto por cuenta, de 32 bytes al azar.** Las 24 palabras (BIP-39, listas en español e inglés) son ese secreto, no una contraseña. No se usa la derivación de semilla de BIP-39.
+  2. **La raíz se deriva de él:** `HKDF-SHA256(secreto, sin sal, "social/v1/account-root/0")` es su semilla Ed25519. El secreto de identidad saldrá del mismo secreto con otra etiqueta en F1-T29, así que la frase basta para todo. Si la raíz se rotara sin perder la frase, el número final permite otra.
+  3. **Decisión del responsable: el navegador guarda el secreto cifrado y se abre con huella, rostro o PIN.** La clave sale de la extensión PRF de una passkey, `HKDF-SHA256(salida PRF, sin sal, "social/v1/account-seal")`, y cifra con XChaCha20-Poly1305 atada a la cuenta. Matiza el punto 2 de ADR-022: en el navegador queda una copia que no se abre sin la persona, y la raíz solo está en memoria mientras firma. Publicar no pide nada; renovar pide un toque, como mucho cada 5 o 10 días.
+  4. **Sin PRF, la frase.** Quien no tenga passkey compatible escribe las 24 palabras para renovar. Que una passkey sirve se comprueba abriéndola una vez al crearla, no por lo que anuncia.
+  5. **La llave de dispositivo es de WebCrypto, no exportable, y se usa desde `social-crypto` compilado a WASM** (vía B de D-19). El núcleo comprueba cada firma del navegador antes de darla por buena. No cambia I-8.
+  6. **Un navegador sin Ed25519 en WebCrypto solo lee** (`E_CRYPTO_WEB_KEY_UNSUPPORTED`). No se crea una llave copiable en su lugar.
+  7. **La cuenta no se guarda hasta que la persona demuestra que copió su frase.**
+- **Descartado.**
+  - Renovar sin pedir nada, con la raíz abierta en el navegador: un XSS se llevaría la cuenta entera en cualquier momento. El responsable lo descartó.
+  - Que la renovación la firme el dispositivo: cambia el protocolo, y quien robe una sesión mantendría viva la cuenta.
+  - Derivar el secreto de la passkey, como proponía S5: quien no tenga passkey, o use dos gestores, seguiría otro camino, y una passkey nueva daría otra cuenta.
+  - Una sola etiqueta para todo, o guardar la frase cifrada: derivar por propósito permite añadir usos sin tocar lo guardado.
+- **Dependencias nuevas en `social-crypto`,** aprobadas con el plan: `bip39` 3.0.0 (que trae `bitcoin_hashes` y `hex-conservative`) y, solo al compilar para la web, `web-sys`, `js-sys`, `wasm-bindgen` y `wasm-bindgen-futures`. De `bip39` se leyó lo que se usa. Ni ella ni `bitcoin_hashes` abren archivos o conexiones. `deny.toml` impide que otro crate las use.
+- **Consecuencias.**
+  - **Quien consiga las 24 palabras tiene la cuenta.** No hay forma de anularlas hasta que exista la recuperación con guardianes (D-21).
+  - **Entrar en otro navegador pide las 24 palabras,** también con una passkey sincronizada: la copia cifrada no sale del navegador donde se creó. Que la passkey baste en otro equipo, como prevé ADR-022, necesita guardar esa copia en algún sitio sin enlazarla con la cuenta. Queda pendiente, igual que autorizar con QR desde otro dispositivo. Se aparta del punto 1 de ADR-022; el responsable lo confirmó expresamente el 2026-12-26: por ahora, solo las palabras. Las otras dos formas van en F2-T12.
+  - Borrar los datos del navegador borra la copia y la llave. Se vuelve con la frase.
+  - La passkey queda atada al dominio de la web. Cambiar de dominio obliga a usar la frase una vez.
+  - En la web firma el navegador, no el crate auditado: la auditoría de G2 debe cubrir esa frontera.
+  - **Un XSS puede quedarse con la cuenta entera si la persona acepta un toque.** No tiene que esperar a una renovación: puede pedir él mismo la huella o el PIN, con la misma ventana del navegador, y si la persona acepta obtiene el secreto. Sin ese toque solo puede firmar como el dispositivo mientras la página esté abierta: no puede llevarse la llave de dispositivo ni abrir la copia. Lo que lo evita es la CSP estricta y que no haya código de terceros (`10` §2).
+  - Medido solo en Chromium con un autenticador simulado, y en Windows por S5. Faltan Chrome, Edge y Firefox reales con este código, Android y Apple.
+- **Invariantes y amenazas.** I-3: el secreto sale del núcleo una sola vez, como frase para su dueño. I-8 sin cambios. `04`, fila «XSS y robo de llaves».

@@ -55,6 +55,21 @@ fn every_rejection_rule_has_a_vector() {
     }
 }
 
+const ACCOUNT: &str = include_str!("../../../spec/vectors/account.json");
+
+/// Regenerarlos con otro resultado dejaría a la gente sin su cuenta (ADR-040).
+#[test]
+fn account_vectors_pass_and_have_not_drifted() {
+    let report = run_suite(ACCOUNT);
+    assert!(report.ok(), "fallos: {:#?}", report.failures);
+    assert_eq!(report.passed, 8);
+    let generated = social_core::vectors_account::generate_account_suite();
+    assert!(
+        generated.as_deref() == Ok(ACCOUNT.replace("\r\n", "\n").as_str()),
+        "spec/vectors/account.json no coincide con el generador"
+    );
+}
+
 const LIST: &str = include_str!("../../../spec/vectors/list.json");
 
 #[test]

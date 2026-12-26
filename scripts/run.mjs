@@ -36,6 +36,19 @@ const STEPS = {
   ],
   "lint:rust": [
     ["cargo", "clippy", "--workspace", "--all-targets", "--locked", "--", "-D", "warnings"],
+    // Lo que solo existe al compilar para el navegador.
+    [
+      "cargo",
+      "clippy",
+      "--locked",
+      "-p",
+      "social-core-wasm",
+      "--target",
+      "wasm32-unknown-unknown",
+      "--",
+      "-D",
+      "warnings",
+    ],
   ],
   "lint:ts": [
     ["pnpm", "exec", "eslint", "--max-warnings", "0", "."],
@@ -49,6 +62,8 @@ const STEPS = {
   "test:vectors": [
     ["cargo", "test", "--locked", "-p", "social-core", "--test", "golden_vectors"],
     ["pnpm", "exec", "turbo", "run", "test:vectors", "--filter", "@social/core"],
+    // Las llaves en Chromium. Va aquí porque es donde CI tiene el navegador (trabajo wasm).
+    ["pnpm", "exec", "turbo", "run", "test:browser", "--filter", "@social/app"],
   ],
   // Cadena de suministro (docs/11 §5): licencias, orígenes, crates prohibidos y avisos de seguridad.
   // El portero tiene su propio Cargo.lock y su propia política (ADR-031).

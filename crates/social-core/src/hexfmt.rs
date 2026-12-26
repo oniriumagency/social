@@ -19,3 +19,18 @@ pub(crate) fn decode_fixed<const N: usize>(s: &str, field: &str) -> Result<[u8; 
         .map_err(|_| CoreError::new(ErrorCode::Schema, format!("{field}: hexadecimal inválido")))?;
     Ok(out)
 }
+
+/// Lee una llave pública de 64 caracteres hexadecimales en minúsculas. No comprueba que sea
+/// un punto de la curva: eso lo hace la validación del evento.
+///
+/// # Errors
+/// `E_SCHEMA` si no tiene esa forma.
+pub fn decode_key(s: &str) -> Result<[u8; 32], CoreError> {
+    decode_fixed(s, "key")
+}
+
+/// Escribe una llave pública en hexadecimal en minúsculas.
+#[must_use]
+pub fn encode_key(key: &[u8; 32]) -> String {
+    hex::encode(key)
+}

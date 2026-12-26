@@ -295,7 +295,7 @@ Hay **un grupo por nivel**. Una identidad está en el de su nivel y en los infer
 5. La envía **por Tor**. Los testigos comprueban que el código no está unido a otra llave y firman.
 6. Cualquiera comprueba el nivel de la cuenta con la entrada y las firmas de los testigos, sin consultar a nadie.
 
-**Renovar.** La entrada vale 100 días y su nivel 2 o 3, 10 días. La app la renueva al abrirse si han pasado más de 10 días, o más de 5 en los niveles 2 y 3. Una cuenta que pasa entre 90 y 100 días sin abrir la app queda inactiva: conserva historial y seguidores, pero no publica. Vuelve sola al abrir la app, sin otra invitación (ADR-033).
+**Renovar.** La entrada vale 100 días y su nivel 2 o 3, 10 días. La app la renueva al abrirse si han pasado más de 10 días, o más de 5 en los niveles 2 y 3. En web pide un toque de huella, rostro o PIN, o la frase si no hay passkey compatible (ADR-040). Una cuenta que pasa entre 90 y 100 días sin abrir la app queda inactiva: conserva historial y seguidores, pero no publica. Vuelve sola al abrir la app, sin otra invitación (ADR-033).
 
 **Subir de nivel.** Tras añadir un método, el cliente presenta una prueba contra el grupo superior con el mismo ámbito. El código es el mismo, así que la cuenta también.
 
@@ -320,17 +320,20 @@ En F4, cada identidad de nivel 3 crea una billetera con el ámbito `social/v1/wa
 
 | Secreto | Dónde vive | Cómo se recupera |
 | :-- | :-- | :-- |
-| Secreto de identidad | Derivado con HKDF de la salida PRF de una passkey sincronizada, o aleatorio en el almacén seguro si no hay PRF | Passkey sincronizada; frase de recuperación de 24 palabras |
-| Llave raíz de cuenta | Almacén seguro del sistema operativo. En web se crea, se respalda y no se guarda en el navegador (ADR-022) | Copia cifrada con una clave derivada del secreto de identidad; frase de recuperación; guardianes (paso 3) |
+| Secreto de cuenta | 32 bytes al azar. En web, cifrado en el navegador; lo abre una passkey con huella, rostro o PIN (ADR-040). En escritorio, almacén seguro del sistema operativo | Frase de recuperación de 24 palabras, que es el propio secreto; guardianes (paso 3) |
+| Llave raíz de cuenta | No se guarda: se deriva del secreto de cuenta cada vez que firma | Igual que el secreto de cuenta |
+| Secreto de identidad | No se guarda: se derivará del secreto de cuenta con otra etiqueta (F1-T29) | Igual que el secreto de cuenta |
 | Llave de dispositivo | En cada dispositivo, nunca se copia. En web, no extraíble y atada al navegador: otro navegador es otro dispositivo (ADR-022) | No se recupera: se emite una nueva |
-| Llave de billetera | Igual que la llave raíz | Igual que la llave raíz |
+| Llave de billetera | Aparte del secreto de cuenta, para no enlazarlas (I-5). Se diseña en F4 | Se diseña en F4 |
 
 **Delegación.** La llave raíz firma `device.grant` para cada dispositivo, con permisos y caducidad. `device.revoke` lo anula.
+
+**Cuándo se abre el secreto de cuenta.** Solo para crear la cuenta, renovarla (§8) y autorizar o retirar dispositivos. Publicar usa la llave de dispositivo y no pide nada.
 
 **Escalera de recuperación**
 
 1. **Otro dispositivo propio activo:** autoriza al nuevo con un QR.
-2. **Passkey sincronizada o frase:** se regenera el secreto de identidad y se descifra la copia de la llave raíz.
+2. **Frase:** las 24 palabras devuelven el secreto de cuenta, y con él todo lo demás. En el mismo navegador basta la passkey. Que una passkey sincronizada baste en otro está pendiente (ADR-040).
 3. **Guardianes:** personas de confianza que el usuario eligió (por ejemplo 2 de 3) le ayudan a recuperar la cuenta. El mecanismo, sus salvaguardas y qué se conserva (seguidores, historial, secreto de identidad) se fijan con ADR en F2 (ADR-023, `15` D-21).
 4. **Se perdió todo, también los guardianes:** se repite un método ya usado. El registro reconoce su nullifier, retira el compromiso anterior de los árboles y añade el nuevo con el nivel que ese método otorga. **Cerrado en la alfa** hasta D-21 (ADR-030). Límite: una vez por época y método. La cuenta anterior caduca al final de su época; la identidad nueva crea una cuenta nueva. Seguidores e historial no se trasladan, porque nada relaciona ambas cuentas.
 

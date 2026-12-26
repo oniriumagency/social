@@ -16,6 +16,20 @@ pub enum CryptoError {
     KdfOutputTooLong,
     /// El sistema operativo no pudo entregar aleatoriedad.
     RandomUnavailable,
+    /// La frase de recuperación no tiene 24 palabras.
+    PhraseLength,
+    /// Una palabra de la frase no está en la lista de su idioma.
+    PhraseWord,
+    /// Las palabras existen, pero alguna está cambiada o fuera de sitio.
+    PhraseChecksum,
+    /// El navegador no sabe crear llaves Ed25519 que no se puedan copiar.
+    WebKeyUnsupported,
+    /// El navegador no pudo usar la llave de dispositivo, o lo guardado no es una.
+    WebKeyFailure,
+    /// El navegador o su gestor no dan un secreto por passkey (extensión PRF).
+    PasskeyUnsupported,
+    /// La persona no autorizó la passkey, tardó demasiado o ya no existe.
+    PasskeyDenied,
 }
 
 impl CryptoError {
@@ -29,6 +43,13 @@ impl CryptoError {
             Self::AeadFailure => "E_CRYPTO_AEAD",
             Self::KdfOutputTooLong => "E_CRYPTO_KDF_LENGTH",
             Self::RandomUnavailable => "E_CRYPTO_RANDOM",
+            Self::PhraseLength => "E_CRYPTO_PHRASE_LENGTH",
+            Self::PhraseWord => "E_CRYPTO_PHRASE_WORD",
+            Self::PhraseChecksum => "E_CRYPTO_PHRASE_CHECKSUM",
+            Self::WebKeyUnsupported => "E_CRYPTO_WEB_KEY_UNSUPPORTED",
+            Self::WebKeyFailure => "E_CRYPTO_WEB_KEY",
+            Self::PasskeyUnsupported => "E_CRYPTO_PASSKEY_UNSUPPORTED",
+            Self::PasskeyDenied => "E_CRYPTO_PASSKEY_DENIED",
         }
     }
 }

@@ -24,6 +24,10 @@
     "test": {
       "dependsOn": ["build", "^build"]
     },
+    "test:browser": {
+      "dependsOn": ["build", "^build"],
+      "cache": false
+    },
     "test:vectors": {
       "dependsOn": ["build"],
       "cache": false

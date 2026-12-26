@@ -1,0 +1,86 @@
+import type { DeviceKeyHandle } from "@social/core";
+
+import { KeyringError } from "./errors.ts";
+
+/** Lo que guarda este navegador. Nada de esto, por sí solo, deja firmar en otro equipo. */
+export interface StoredKeys {
+  account: string;
+  device: string;
+  key: DeviceKeyHandle;
+  /** Último `device.grant`, por si no llegó a publicarse. */
+  grant: string;
+  grantExpiresAt: number;
+  /** Copia cifrada del secreto de la cuenta. Falta si la persona no usa passkey. */
+  sealed: { credentialId: Uint8Array; copy: Uint8Array } | undefined;
+}
+
+/** Dónde se guardan las llaves. En la web, IndexedDB; el escritorio traerá el suyo. */
+export interface KeyStore {
+  load(): Promise<StoredKeys | undefined>;
+  /** Guarda una cuenta nueva. Falla con `E_KEYS_EXIST` si ya hay una, y no la toca. */
+  add(keys: StoredKeys): Promise<void>;
+  /** Sustituye lo guardado. */
+  save(keys: StoredKeys): Promise<void>;
+  clear(): Promise<void>;
+}
+
+const DATABASE = "social-keys";
+const STORE = "keys";
+const CURRENT = "current";
+
+/** IndexedDB guarda el asa de la llave sin dejar leerla, y eso `localStorage` no lo sabe. */
+export function browserKeyStore(): KeyStore {
+  return {
+    load: () => run("readonly", (store) => store.get(CURRENT) as IDBRequest<StoredKeys>),
+    add: async (keys) => {
+      await run("readwrite", (store) => store.add(keys, CURRENT));
+    },
+    save: async (keys) => {
+      await run("readwrite", (store) => store.put(keys, CURRENT));
+    },
+    clear: async () => {
+      await run("readwrite", (store) => store.delete(CURRENT));
+    },
+  };
+}
+
+async function run<T>(
+  mode: IDBTransactionMode,
+  use: (store: IDBObjectStore) => IDBRequest<T>,
+): Promise<T> {
+  let database: IDBDatabase | undefined;
+  try {
+    const opening = indexedDB.open(DATABASE, 1);
+    opening.onupgradeneeded = () => {
+      opening.result.createObjectStore(STORE);
+    };
+    database = await settled(opening);
+    const transaction = database.transaction(STORE, mode, { durability: "strict" });
+    const done = new Promise<void>((resolve, reject) => {
+      transaction.oncomplete = () => {
+        resolve();
+      };
+      transaction.onabort = () => {
+        reject(transaction.error ?? new Error("cancelada"));
+      };
+    });
+    const [result] = await Promise.all([settled(use(transaction.objectStore(STORE))), done]);
+    return result;
+  } catch (err) {
+    const taken = err instanceof DOMException && err.name === "ConstraintError";
+    throw new KeyringError(taken ? "E_KEYS_EXIST" : "E_KEYS_STORAGE", err);
+  } finally {
+    database?.close();
+  }
+}
+
+function settled<T>(request: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => {
+      resolve(request.result);
+    };
+    request.onerror = () => {
+      reject(request.error ?? new Error("sin detalle"));
+    };
+  });
+}

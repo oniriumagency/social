@@ -13,6 +13,9 @@ workspace = true
 # Solo este crate puede depender de bibliotecas criptográficas (deny.toml, I-8).
 # Toda dependencia nueva aquí exige aprobación humana (I-15).
 [dependencies]
+# Frase de recuperación de 24 palabras (ADR-040). Solo se usa la lista de palabras y su suma
+# de control, nunca su derivación de semilla.
+bip39 = { version = "3.0.0", default-features = false, features = ["alloc", "spanish", "zeroize"] }
 blake3 = { version = "1.8.7", default-features = false, features = ["std"] }
 chacha20poly1305 = { version = "0.11.0", default-features = false, features = ["alloc", "zeroize"] }
 ed25519-dalek = { version = "3.0.0", default-features = false, features = ["fast", "zeroize"] }
@@ -20,11 +23,17 @@ getrandom = "0.4.3"
 hkdf = "0.13.0"
 sha2 = { version = "0.11.1", default-features = false, features = ["zeroize"] }
 subtle = { version = "2.6.1", default-features = false }
+unicode-normalization = "0.1.26"
 zeroize = { version = "1.9.2", features = ["derive"] }
 
 # En el navegador (wasm32-unknown-unknown) la aleatoriedad viene de `crypto.getRandomValues`.
 [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
 getrandom = { version = "0.4.3", features = ["wasm_js"] }
+# WebCrypto y WebAuthn del navegador, llamados desde aquí y no desde TypeScript (ADR-040).
+js-sys = "0.3.107"
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-futures = "0.4.80"
+web-sys = { version = "0.3.107", features = ["Crypto", "CryptoKey", "CryptoKeyPair", "SubtleCrypto"] }
 
 [dev-dependencies]
 hex = "0.4.3"

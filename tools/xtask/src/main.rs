@@ -6,6 +6,7 @@ use std::process::ExitCode;
 
 use social_core::CoreError;
 use social_core::vectors::{generate_envelope_suite, generate_validation_suite};
+use social_core::vectors_account::generate_account_suite;
 use social_core::vectors_ids::generate_ids_suite;
 use social_core::vectors_list::generate_list_suite;
 
@@ -20,11 +21,12 @@ fn repo_root() -> PathBuf {
 }
 
 fn vectors() -> ExitCode {
-    let suites: [(&str, Generator); 4] = [
+    let suites: [(&str, Generator); 5] = [
         ("envelope.json", generate_envelope_suite),
         ("validation.json", generate_validation_suite),
         ("ids.json", generate_ids_suite),
         ("list.json", generate_list_suite),
+        ("account.json", generate_account_suite),
     ];
     for (file, generate) in suites {
         let suite = match generate() {

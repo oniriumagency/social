@@ -8,7 +8,19 @@
  * Antes de usar cualquier función hay que llamar una vez a `initCore`.
  */
 
+import { call } from "./error.ts";
 import initWasm, * as wasm from "./generated/social_core.js";
+
+export { CoreError } from "./error.ts";
+export {
+  AccountSecret,
+  createDeviceKey,
+  createPasskey,
+  devicePublicKey,
+  signWithDevice,
+  unlockPasskey,
+} from "./keys.ts";
+export type { DeviceKeyHandle, Draft, Lock, PhraseLanguage } from "./keys.ts";
 
 /** Lo que acepta `initCore`: URL, respuesta de `fetch`, bytes o módulo compilado del `.wasm`. */
 export type CoreSource = Parameters<typeof initWasm>[0];
@@ -29,30 +41,6 @@ export function initCore(source?: CoreSource): Promise<void> {
     },
   );
   return ready;
-}
-
-/** Error del núcleo con su código estable (`E_SIG_INVALID`, `E_SCHEMA`...). */
-export class CoreError extends Error {
-  readonly code: string;
-
-  constructor(code: string, detail: string) {
-    super(detail === "" ? code : `${code}: ${detail}`);
-    this.name = "CoreError";
-    this.code = code;
-  }
-}
-
-function call<T>(fn: () => T): T {
-  try {
-    return fn();
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    const match = /^(E_[A-Z0-9_]+)(?::\s*(.*))?$/s.exec(message);
-    if (match?.[1] !== undefined) {
-      throw new CoreError(match[1], match[2] ?? "");
-    }
-    throw err;
-  }
 }
 
 /** Versión de la envoltura que implementa el núcleo. */

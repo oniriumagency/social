@@ -85,6 +85,8 @@ export function createGatewayClient(options: GatewayOptions): GatewayClient {
     },
 
     async event(id, signal) {
+      // La pasarela admite mayúsculas, pero devuelve el `id` en minúsculas.
+      if (!/^[0-9a-f]{64}$/.test(id)) throw new TypeError("el id no es de un evento");
       const path: keyof paths = "/v1/events/{id}";
       const url = path.replace("{id}", encodeURIComponent(id));
       const event = await receiveEvent((await call(url, {}, signal)).bytes);
