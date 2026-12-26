@@ -22,7 +22,7 @@ pub use entry::{
 pub use fields::{CLASSES, ClassSpec, ListField, ListFieldType};
 pub use rules::{
     AccountRecord, RotationRecord, check_account_cut, check_cancel, check_cut_successor,
-    check_reception, level_at,
+    check_reception, check_witness_set_replacement, level_at,
 };
 
 use crate::kinds::DAY;
@@ -49,6 +49,9 @@ pub const INVITE_SLOTS: i64 = 10;
 pub const MIN_CUT_SIZE: usize = 20;
 /// Antigüedad máxima de un corte que ya no es el último: 24 horas.
 pub const CUT_MAX_AGE: i64 = DAY;
+/// Con este número de testigos en un conjunto, la llave de emergencia no puede nombrar
+/// ninguno de los siguientes (ADR-034).
+pub const EMERGENCY_RETIRED_AT: usize = 4;
 /// Sistema de pruebas 1: `semaphore-rs` con ProveKit (ADR-030, punto 1).
 pub const PROOF_SYSTEM_1: i64 = 1;
 

@@ -57,6 +57,8 @@ pub struct ClassSpec {
     pub signers: &'static [&'static str],
     /// La entrada lleva una prueba.
     pub proof: bool,
+    /// La confirman los testigos. Si no, vale con sus propias firmas.
+    pub witnessed: bool,
     /// Reglas entre campos que JSON Schema no expresa.
     pub rules: &'static str,
 }
@@ -81,6 +83,13 @@ use ListFieldType as F;
 
 const SYSTEM: ListField = req("proof_system", F::Range(PROOF_SYSTEM_1, PROOF_SYSTEM_1));
 
+const WITNESS_SET_FIELDS: &[ListField] = &[
+    req("number", F::Range(2, crate::json::MAX_SAFE_INT)),
+    req("witnesses", F::KeyList(super::MAX_WITNESSES)),
+    req("confirmed_count", F::NonNegInt),
+    req("confirmed_digest", F::Hex32),
+];
+
 /// Clases de entrada (`docs/06` §11). Añadir una exige ADR.
 pub const CLASSES: &[ClassSpec] = &[
     ClassSpec {
@@ -97,6 +106,7 @@ pub const CLASSES: &[ClassSpec] = &[
             "llave de arranque sobre el permiso de la invitación",
         ],
         proof: false,
+        witnessed: true,
         rules: "code = SHA-256 del permiso; valid_from <= invite_expires_at + 12 h.",
     },
     ClassSpec {
@@ -114,6 +124,7 @@ pub const CLASSES: &[ClassSpec] = &[
         ],
         signers: &["invite_key sobre id"],
         proof: true,
+        witnessed: true,
         rules: "invite_expires_at entre el inicio del periodo y 7 días después de su fin; valid_from posterior al inicio del periodo y <= invite_expires_at + 12 h.",
     },
     ClassSpec {
@@ -128,6 +139,7 @@ pub const CLASSES: &[ClassSpec] = &[
         ],
         signers: &[],
         proof: false,
+        witnessed: true,
         rules: "prev falta solo si number es 1; root es la raíz del árbol de commitments en su orden.",
     },
     ClassSpec {
@@ -145,6 +157,7 @@ pub const CLASSES: &[ClassSpec] = &[
         ],
         signers: &["account sobre id"],
         proof: true,
+        witnessed: true,
         rules: "valid_from entre 30 días antes del inicio de la época y su fin; valid_until = min(valid_from + 100 días, fin de la época); level_until = min(valid_from + 10 días, valid_until), solo en los niveles 2 y 3.",
     },
     ClassSpec {
@@ -152,6 +165,7 @@ pub const CLASSES: &[ClassSpec] = &[
         fields: &[req("event", F::RotateEvent)],
         signers: &["new_account sobre id"],
         proof: false,
+        witnessed: true,
         rules: "event es un account.rotate válido firmado por la raíz de su cuenta; new_account distinta de account; effective_at es una hora fija.",
     },
     ClassSpec {
@@ -163,19 +177,24 @@ pub const CLASSES: &[ClassSpec] = &[
         ],
         signers: &["account sobre id"],
         proof: false,
+        witnessed: true,
         rules: "rotate es el id de una entrada rotate de la misma cuenta; at es anterior a su effective_at.",
     },
     ClassSpec {
         class: "witness_set",
-        fields: &[
-            req("number", F::Range(2, crate::json::MAX_SAFE_INT)),
-            req("witnesses", F::KeyList(super::MAX_WITNESSES)),
-            req("confirmed_count", F::NonNegInt),
-            req("confirmed_digest", F::Hex32),
-        ],
+        fields: WITNESS_SET_FIELDS,
         signers: &[],
         proof: false,
+        witnessed: true,
         rules: "La confirma el conjunto number - 1.",
+    },
+    ClassSpec {
+        class: "witness_set.emergency",
+        fields: WITNESS_SET_FIELDS,
+        signers: &["llave de emergencia sobre id"],
+        proof: false,
+        witnessed: false,
+        rules: "No lleva confirmation. Ningún conjunto anterior a number tuvo 4 testigos o más.",
     },
 ];
 

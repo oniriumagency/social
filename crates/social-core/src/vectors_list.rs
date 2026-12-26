@@ -16,8 +16,8 @@ use crate::kinds::{DAY, ROTATE_DELAY};
 use crate::list::{
     ACCOUNT_VALIDITY, AccountRecord, Body, Cut, EPOCH, Group, INVITE_PERIOD, LEVEL_VALIDITY,
     ListContext, MARK, MAX_ENTRY_BYTES, RotationRecord, check_account_cut, check_cancel,
-    check_cut_successor, check_entry, check_reception, confirmed_digest, invite_grant_digest,
-    invite_root_code, level_at, witness_message,
+    check_cut_successor, check_entry, check_reception, check_witness_set_replacement,
+    confirmed_digest, invite_grant_digest, invite_root_code, level_at, witness_message,
 };
 use crate::vectors::SuiteReport;
 use crate::{CoreError, ErrorCode, Json, UnsignedEvent};
@@ -34,6 +34,7 @@ const ROOT_INVITER: u8 = 2;
 const ACCOUNT: u8 = 3;
 const NEW_ACCOUNT: u8 = 4;
 const STRANGER: u8 = 5;
+const EMERGENCY: u8 = 6;
 const WITNESSES: [u8; 5] = [10, 11, 12, 13, 14];
 
 /// Contexto en memoria para comprobar entradas.
@@ -41,6 +42,8 @@ const WITNESSES: [u8; 5] = [10, 11, 12, 13, 14];
 pub struct MemoryListContext {
     /// Llave pública de arranque.
     pub invite_root_key: [u8; 32],
+    /// Llave pública de emergencia.
+    pub emergency_key: [u8; 32],
     /// Conjuntos de testigos por número.
     pub witness_sets: BTreeMap<i64, Vec<[u8; 32]>>,
 }
@@ -48,6 +51,9 @@ pub struct MemoryListContext {
 impl ListContext for MemoryListContext {
     fn invite_root_key(&self) -> [u8; 32] {
         self.invite_root_key
+    }
+    fn emergency_key(&self) -> [u8; 32] {
+        self.emergency_key
     }
     fn witness_set(&self, number: i64) -> Option<Vec<[u8; 32]>> {
         self.witness_sets.get(&number).cloned()
@@ -268,6 +274,13 @@ fn witness_set_body() -> Json {
     ])
 }
 
+/// Cambio de testigos de emergencia, firmado por la llave dada.
+fn emergency_entry(number: i64, witness: u8, signer: u8) -> Json {
+    let body = with(&witness_set_body(), "number", Some(Json::Int(number)));
+    let body = with(&body, "witnesses", Some(Json::Array(vec![pkh(witness)])));
+    entry("witness_set.emergency", &body, &[(signer, None)])
+}
+
 /// Contexto de los vectores. Conjunto 1: un testigo. Conjunto 2: cuatro.
 #[must_use]
 pub fn vector_context() -> MemoryListContext {
@@ -278,6 +291,7 @@ pub fn vector_context() -> MemoryListContext {
     };
     MemoryListContext {
         invite_root_key: pk(ROOT_INVITER),
+        emergency_key: pk(EMERGENCY),
         witness_sets: [(1, set(&WITNESSES[..1])), (2, set(&WITNESSES[1..]))]
             .into_iter()
             .collect(),
@@ -300,6 +314,7 @@ fn context_json(ctx: &MemoryListContext) -> Json {
         .collect();
     obj(vec![
         ("invite_root_key", hx(&ctx.invite_root_key)),
+        ("emergency_key", hx(&ctx.emergency_key)),
         ("witness_sets", Json::Array(sets)),
     ])
 }
@@ -309,6 +324,7 @@ fn load_context(value: &Json) -> Option<MemoryListContext> {
     let bytes = |v: &Json| decode_fixed::<32>(v.as_str()?, "context").ok();
     let mut ctx = MemoryListContext {
         invite_root_key: bytes(o.get("invite_root_key")?)?,
+        emergency_key: bytes(o.get("emergency_key")?)?,
         witness_sets: BTreeMap::new(),
     };
     for set in o.get("witness_sets")?.as_array()? {
@@ -400,6 +416,10 @@ fn valid_cases() -> Vec<(&'static str, Json)> {
                 1,
                 &WITNESSES[..1],
             ),
+        ),
+        (
+            "cambio de testigos con la llave de emergencia",
+            emergency_entry(2, NEW_ACCOUNT, EMERGENCY),
         ),
     ]
 }
@@ -704,6 +724,44 @@ fn invalid_cases() -> Vec<(&'static str, String, ErrorCode)> {
             ErrorCode::WitnessSetUnknown,
         ),
         (
+            "cambio de emergencia firmado por el testigo",
+            emergency_entry(2, NEW_ACCOUNT, WITNESSES[0]),
+            ErrorCode::SigInvalid,
+        ),
+        (
+            "cambio de emergencia presentado como normal",
+            with(
+                &emergency_entry(2, NEW_ACCOUNT, EMERGENCY),
+                "class",
+                Some("witness_set".into()),
+            ),
+            ErrorCode::Schema,
+        ),
+        (
+            "cambio de emergencia con confirmación",
+            confirm(
+                &emergency_entry(2, NEW_ACCOUNT, EMERGENCY),
+                1,
+                &WITNESSES[..1],
+            ),
+            ErrorCode::UnknownField,
+        ),
+        (
+            "cambio de emergencia cuando ya hubo cuatro testigos",
+            emergency_entry(3, NEW_ACCOUNT, EMERGENCY),
+            ErrorCode::WitnessSetSuccessor,
+        ),
+        (
+            "cambio de emergencia que se salta un número",
+            emergency_entry(4, NEW_ACCOUNT, EMERGENCY),
+            ErrorCode::WitnessSetUnknown,
+        ),
+        (
+            "la llave de emergencia no confirma entradas",
+            confirm(&good, 1, &[EMERGENCY]),
+            ErrorCode::WitnessQuorum,
+        ),
+        (
             "conjunto de testigos desconocido",
             confirm(&good, 3, &WITNESSES[..1]),
             ErrorCode::WitnessSetUnknown,
@@ -805,6 +863,66 @@ fn cancel_rules() -> Vec<Rule> {
         input: obj(vec![
             ("rotate", rotate.to_canonical_string().into()),
             ("cancel", cancel.to_canonical_string().into()),
+        ]),
+        error,
+        level: None,
+    })
+    .collect()
+}
+
+fn witness_set_rules() -> Vec<Rule> {
+    let normal = confirm(
+        &entry("witness_set", &witness_set_body(), &[]),
+        1,
+        &WITNESSES[..1],
+    );
+    let id = |e: &Json| {
+        e.as_object()
+            .and_then(|o| o.get("id"))
+            .and_then(Json::as_str)
+            .map(str::to_owned)
+    };
+    let mut emergency = [
+        emergency_entry(2, NEW_ACCOUNT, EMERGENCY),
+        emergency_entry(2, STRANGER, EMERGENCY),
+    ];
+    emergency.sort_by_key(id);
+    let [low, high] = &emergency;
+    let kept = Some(ErrorCode::WitnessSetSuccessor);
+    [
+        (
+            "el de emergencia sustituye a uno normal de cuatro testigos",
+            &normal,
+            high,
+            None,
+        ),
+        (
+            "el normal no sustituye al de emergencia",
+            high,
+            &normal,
+            kept,
+        ),
+        ("entre dos de emergencia, gana el id menor", high, low, None),
+        (
+            "entre dos de emergencia, el id mayor no entra",
+            low,
+            high,
+            kept,
+        ),
+        (
+            "un cambio de testigos repetido no sustituye",
+            low,
+            low,
+            kept,
+        ),
+    ]
+    .into_iter()
+    .map(|(name, current, candidate, error)| Rule {
+        name,
+        rule: "witness_set_replacement",
+        input: obj(vec![
+            ("current", current.to_canonical_string().into()),
+            ("candidate", candidate.to_canonical_string().into()),
         ]),
         error,
         level: None,
@@ -1171,6 +1289,7 @@ pub fn generate_list_suite() -> Result<String, CoreError> {
     let rules = reception_rules()
         .into_iter()
         .chain(cancel_rules())
+        .chain(witness_set_rules())
         .chain(cut_rules())
         .chain(level_rules())
         .chain(size_rules())
@@ -1236,6 +1355,10 @@ fn run_rule(v: &Object, ctx: &MemoryListContext) -> Option<Result<i64, CoreError
                 _ => None,
             }
         }
+        "witness_set_replacement" => Some(
+            check_witness_set_replacement(&entry_of("current")?, &entry_of("candidate")?)
+                .map(|()| 0),
+        ),
         "cut_successor" => {
             let (prev_id, prev) = cut_of("prev")?;
             let (_, next) = cut_of("next")?;

@@ -58,6 +58,8 @@ pub enum ErrorCode {
     WitnessSetUnknown,
     /// No hay firmas de más de dos tercios de los testigos del conjunto.
     WitnessQuorum,
+    /// Un cambio de testigos de emergencia ya no se admite, o no sustituye al que hay.
+    WitnessSetSuccessor,
     /// Un corte no continúa el anterior.
     CutContinuity,
     /// El corte es de otro grupo.
@@ -97,6 +99,7 @@ impl ErrorCode {
         Self::EntryWindow,
         Self::WitnessSetUnknown,
         Self::WitnessQuorum,
+        Self::WitnessSetSuccessor,
         Self::CutContinuity,
         Self::CutGroup,
         Self::CutTooSmall,
@@ -133,6 +136,7 @@ impl ErrorCode {
             Self::EntryWindow => "E_ENTRY_WINDOW",
             Self::WitnessSetUnknown => "E_WITNESS_SET_UNKNOWN",
             Self::WitnessQuorum => "E_WITNESS_QUORUM",
+            Self::WitnessSetSuccessor => "E_WITNESS_SET_SUCCESSOR",
             Self::CutContinuity => "E_CUT_CONTINUITY",
             Self::CutGroup => "E_CUT_GROUP",
             Self::CutTooSmall => "E_CUT_TOO_SMALL",

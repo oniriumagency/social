@@ -372,8 +372,10 @@ fn list_schema(spec: &ClassSpec) -> Json {
                 ("maxItems", int(spec.signers.len())),
             ]),
         ),
-        ("confirmation", confirmation),
     ];
+    if spec.witnessed {
+        properties.push(("confirmation", confirmation));
+    }
     if spec.proof {
         properties.push(("proof", string_pattern("^([0-9a-f]{2})+$")));
     }

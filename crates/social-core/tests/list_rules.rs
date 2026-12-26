@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 use proptest::prelude::*;
 use social_core::list::{
     AccountRecord, Entry, Group, MARK, MAX_CUT_BYTES, RotationRecord, check_entry, check_reception,
-    confirmed_digest, level_at, next_mark,
+    check_witness_set_replacement, confirmed_digest, level_at, next_mark,
 };
 use social_core::vectors_list::{MemoryListContext, vector_context};
 use social_core::{ErrorCode, Json};
@@ -126,6 +126,53 @@ fn level_does_not_depend_on_rotation_order() {
     // Un ciclo de datos hostiles termina.
     let cycle = [rotation(1, 2, 10), rotation(2, 1, 10)];
     assert_eq!(level_at(&[1; 32], 30, &entries, &cycle), None);
+}
+
+/// La llave de emergencia no nombra el conjunto que sigue a uno de cuatro testigos, aunque
+/// en medio haya otro más pequeño. Si no hubo cuatro, sirve más de una vez.
+#[test]
+fn emergency_needs_small_previous_sets() {
+    let (_, raw) = entries("invalid")
+        .into_iter()
+        .find(|(n, _)| n == "cambio de emergencia cuando ya hubo cuatro testigos")
+        .unwrap();
+    let base = vector_context();
+    let (one, four) = (&base.witness_sets[&1], &base.witness_sets[&2]);
+    for (first, second, expected) in [
+        (one, one, None),
+        (&four[..3].to_vec(), one, None),
+        (four, one, Some(ErrorCode::WitnessSetSuccessor)),
+        (one, four, Some(ErrorCode::WitnessSetSuccessor)),
+    ] {
+        let mut ctx = base.clone();
+        ctx.witness_sets = [(1, first.clone()), (2, second.clone())].into();
+        let got = check_entry(raw.as_bytes(), &ctx).err().map(|e| e.code);
+        assert_eq!(got, expected);
+    }
+}
+
+/// Quien robe el equipo del único testigo puede nombrar cuatro llaves suyas en el conjunto
+/// 2. La emergencia con ese número se acepta y lo sustituye, también en un nodo que ya
+/// tiene el conjunto del ladrón y otros posteriores (ADR-034, punto 4).
+#[test]
+fn a_thief_cannot_disable_the_emergency_key() {
+    let find = |name: &str| {
+        let (_, raw) = entries("valid")
+            .into_iter()
+            .find(|(n, _)| n == name)
+            .unwrap();
+        raw
+    };
+    let thief = find("cambio de testigos confirmado por el conjunto anterior");
+    let owner = find("cambio de testigos con la llave de emergencia");
+    let mut ctx = vector_context();
+    let four = ctx.witness_sets[&2].clone();
+    assert_eq!(four.len(), 4);
+    ctx.witness_sets.insert(3, four);
+    let thief = check_entry(thief.as_bytes(), &ctx).unwrap();
+    let owner = check_entry(owner.as_bytes(), &ctx).unwrap();
+    assert!(check_witness_set_replacement(&thief, &owner).is_ok());
+    assert!(check_witness_set_replacement(&owner, &thief).is_err());
 }
 
 proptest! {
