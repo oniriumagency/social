@@ -114,7 +114,8 @@ pub fn verify_membership(
         return false;
     };
     // La prueba llega de la red: si la biblioteca entrara en pánico con una mal hecha, no
-    // debe llevarse por delante al nodo.
+    // debe llevarse por delante al nodo. En la web un pánico aborta el módulo y esto no lo
+    // recoge, y en ningún sitio recoge la falta de memoria ni el desbordamiento de pila.
     catch_unwind(AssertUnwindSafe(|| {
         from_bytes(proof).is_some_and(|proof| {
             provekit::verify_proof(

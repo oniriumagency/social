@@ -11,17 +11,17 @@ version = 2
 yanked = "deny"
 unmaintained = "all"
 ignore = [
-  # mach (sin mantenimiento) solo llega por user-idle en macOS. governor-probe, la sonda del
-  # spike S4, depende de user-idle únicamente en Windows, así que mach no se compila en
-  # ningún destino. cargo-deny une las dependencias de todos los destinos y no distingue
-  # ese caso; `[graph] targets` no lo resuelve. Se retira cuando la sonda deje de usar
-  # user-idle o se borre al cerrar el spike S4.
   # Tres dependencias sin mantenimiento del sistema de pruebas (ADR-041), sin fallo conocido.
   # derivative y paste solo generan código al compilar; atomic-polyfill no se compila en
   # ninguno de nuestros destinos. Se retiran cuando semaphore-rs deje de usarlas.
   { id = "RUSTSEC-2024-0388", reason = "derivative llega por arkworks; solo genera código al compilar" },
   { id = "RUSTSEC-2024-0436", reason = "paste llega por arkworks y plonky3; solo genera código al compilar" },
   { id = "RUSTSEC-2023-0089", reason = "atomic-polyfill llega por heapless en destinos sin atómicos, que no usamos" },
+  # mach (sin mantenimiento) solo llega por user-idle en macOS. governor-probe, la sonda del
+  # spike S4, depende de user-idle únicamente en Windows, así que mach no se compila en
+  # ningún destino. cargo-deny une las dependencias de todos los destinos y no distingue
+  # ese caso; `[graph] targets` no lo resuelve. Se retira cuando la sonda deje de usar
+  # user-idle o se borre al cerrar el spike S4.
   { id = "RUSTSEC-2020-0168", reason = "mach solo llega por user-idle en macOS; governor-probe usa user-idle solo en Windows" },
 ]
 

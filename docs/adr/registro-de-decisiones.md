@@ -654,11 +654,18 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
   3. **Otras dos copias, `provekit-spongefish` 0.2.1 y `provekit-whir` 0.2.0,** en las que solo cambia `Cargo.toml`: dejan de pedir la versión en ensamblador de SHA-256 (`sha2-asm`), que no compila con el compilador de Windows. El cálculo es el mismo, en Rust o con las instrucciones del procesador.
   4. **`pnpm check:supply` compara las tres copias con lo publicado:** cargo descarga cada paquete y comprueba su suma, y `scripts/check-third-party.mjs` compara el resto byte a byte.
   5. **La interfaz son cuatro operaciones:** compromiso, código, crear prueba y comprobar prueba, más la raíz de un corte. Los valores exactos están en `06` §11.3.
-  6. **Una prueba que haga fallar a la biblioteca es una prueba falsa.** La comprobación recoge sus pánicos: un mensaje de la red no puede tumbar un nodo.
+  6. **Una prueba que haga fallar a la biblioteca es una prueba falsa.** La comprobación recoge sus pánicos: un mensaje de la red no debe tumbar un nodo. No cubre la falta de memoria ni el desbordamiento de pila, que busca el objetivo de fuzzing, ni la web, donde un pánico aborta el módulo. Hoy la web solo crea pruebas.
 - **Descartado.**
   - Usar ProveKit sin `semaphore-rs`: obligaría a escribir nosotros la preparación de la prueba (I-8).
   - Un crate aparte: rompe la regla de un solo acceso a criptografía.
-  - ProveKit 1.2: cambia cómo se liga la prueba a sus datos públicos, y `semaphore-rs` fija la 1.0.3. No se sube sin otro ADR.
+  - ProveKit 1.2, por ahora: la última `semaphore-rs` publicada (0.6.2) fija la 1.0.3, y subir obliga a adaptar su código y a generar de nuevo los datos del circuito. Ver «ProveKit 1.0.3 frente a 1.2.1».
+- **ProveKit 1.0.3 frente a 1.2.1** (revisado el 2026-12-26 en el código y el historial públicos de [ProveKit](https://github.com/worldfnd/provekit) y [WHIR](https://github.com/worldfnd/whir)). **La 1.2 sí trae arreglos de seguridad.** No encontramos ninguno que alcance a nuestro circuito:
+  - [Aviso #517](https://github.com/worldfnd/provekit/issues/517), arreglado en la 1.2.0: con cero datos públicos, la constante 1 queda sin ligar, y la cantidad de datos se tomaba de la prueba. Nuestro circuito tiene cuatro, `semaphore-rs` pone los de la entrada y no los de la prueba, y la 1.0.3 ya comprueba la cantidad.
+  - La 1.2 exige además que los datos públicos quepan en el primer compromiso. En nuestra llave son 4 de 10.726 posiciones.
+  - WHIR 0.3 liga las afirmaciones al historial de la prueba antes de sortear los retos ([#305](https://github.com/worldfnd/whir/pull/305)); la 0.2 se lo deja a quien la llama. ProveKit 1.0.3 lo hace: envía antes los valores, y las formas salen de retos anteriores y del circuito, cuyo hash inicia el historial.
+  - Un control del compilador se saltaba el primer dato público, que en el nuestro es la raíz. En nuestra llave está en su sitio, y los cuatro datos aparecen en las restricciones.
+  - El resto de lo que miramos toca código que la 0.2 no tiene, entradas que no vienen de la red, rendimiento o pruebas escritas de varias formas, que §11.1 ya admite.
+  - No hay avisos de RustSec sobre estos paquetes. **Es una lectura nuestra, no una auditoría.** Pasar a la 1.2 antes de abrir la alfa es una propuesta que decide el responsable.
 - **Excepciones en `deny.toml`.** Los paquetes de ProveKit y arkworks figuran como envoltorios de las bibliotecas criptográficas que usan. Tres avisos de paquetes sin mantenimiento, sin fallo conocido: `derivative` y `paste` solo generan código al compilar, y `atomic-polyfill` no se compila en nuestros destinos.
 - **Consecuencias.**
   - **No se leyó el código de esos 300 paquetes.** El control automático no encuentra vulnerabilidades conocidas ni licencias incompatibles. Sigue en pie la condición de ADR-030: se audita o se cambia antes de G2.

@@ -104,7 +104,7 @@ fn a_broken_proof_is_only_a_false_proof() {
     for len in [1, 100, p.proof.len() / 2, p.proof.len() - 1] {
         assert!(!check(&p.proof[..len]), "cortada en {len}");
     }
-    // Un carácter hexadecimal cambiado en distintos sitios de la prueba.
+    // Un byte cambiado en distintos sitios de la prueba.
     for part in 1..16 {
         let mut bytes = p.proof.clone();
         let at = bytes.len() * part / 16;
