@@ -78,7 +78,7 @@
 | F1-T24 | Observabilidad | pendiente | | | |
 | F1-T25 | Pruebas de extremo a extremo | pendiente | | | |
 | F1-T26 | Pruebas de carga | pendiente | | | |
-| F1-T28 | Lista pública replicada | en curso, en varios PR: llave de emergencia, servicio y portero (hechos), unión de los dos, puesta al día y nivel en la pasarela (en revisión); faltan el ejecutable y la herramienta de la llave de emergencia | Claude Code | [#35](https://github.com/oniriumagency/social/pull/35) (ADR-034), [#36](https://github.com/oniriumagency/social/pull/36), [#37](https://github.com/oniriumagency/social/pull/37) (ADR-035), [#38](https://github.com/oniriumagency/social/pull/38) (ADR-036), [#39](https://github.com/oniriumagency/social/pull/39) (ADR-037), `tarea/F1-T28-nivel-pasarela` (ADR-038) | 2026-12-26 |
+| F1-T28 | Lista pública replicada | en curso, en varios PR: llave de emergencia, servicio, portero, unión de los dos, puesta al día y nivel en la pasarela (hechos); herramienta de la llave de emergencia (en revisión); faltan el ejecutable y la hora fija de `account.rotate` | Claude Code | [#35](https://github.com/oniriumagency/social/pull/35) (ADR-034), [#36](https://github.com/oniriumagency/social/pull/36), [#37](https://github.com/oniriumagency/social/pull/37) (ADR-035), [#38](https://github.com/oniriumagency/social/pull/38) (ADR-036), [#39](https://github.com/oniriumagency/social/pull/39) (ADR-037), [#40](https://github.com/oniriumagency/social/pull/40) (ADR-038), `tarea/F1-T28-herramienta-emergencia` | 2026-12-26 |
 | F1-T29 | Grupos y alta anónima | pendiente | | | |
 | F1-T30 | Invitaciones anónimas de la alfa | pendiente | | | |
 | F1-T31 | Método `chip` | pendiente | | | |

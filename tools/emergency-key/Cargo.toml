@@ -1,0 +1,16 @@
+[package]
+name = "emergency-key"
+description = "Crea y usa sin conexión la llave de emergencia de la lista pública (ADR-034)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+hex = "0.4.3"
+social-core = { path = "../../crates/social-core" }
+social-crypto = { path = "../../crates/social-crypto" }
