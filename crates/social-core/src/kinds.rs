@@ -22,6 +22,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use unicode_normalization::is_nfc;
 use unicode_segmentation::UnicodeSegmentation;
 
+use crate::list::MARK;
 use crate::{CoreError, ErrorCode, Json};
 
 /// Segundos en un día.
@@ -197,7 +198,7 @@ pub const KINDS: &[KindSpec] = &[
         kind: "account.rotate",
         signer: SignerRole::RootOrRegistry,
         fields: &[req("new_account", F::Hex32), req("effective_at", F::Int)],
-        rules: "effective_at >= created_at + 72 h.",
+        rules: "effective_at >= created_at + 72 h y es una hora fija (múltiplo de 21600).",
     },
     KindSpec {
         kind: "device.grant",
@@ -506,6 +507,10 @@ fn check_rules(
         "account.profile" => facts.has_media = present("avatar"),
         "account.rotate" if int("effective_at") < created_at.saturating_add(ROTATE_DELAY) => {
             return Err(limit("effective_at", "el retraso mínimo es de 72 horas"));
+        }
+        // Igual que en la lista (ADR-033, punto 8): si no, un cambio aceptado aquí no cabría allí.
+        "account.rotate" if int("effective_at") % MARK != 0 => {
+            return Err(schema("effective_at", "debe ser una hora fija"));
         }
         "device.grant" => {
             // Solo se delega lo que un dispositivo puede firmar (ADR-021).

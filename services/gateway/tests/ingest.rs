@@ -141,7 +141,7 @@ async fn every_invalid_golden_vector_is_rejected_with_its_exact_code(pool: PgPoo
             checked += 1;
         }
     }
-    assert_eq!(checked, 28 + 40, "all invalid vectors were checked");
+    assert_eq!(checked, 28 + 41, "all invalid vectors were checked");
     let count: i64 = sqlx::query_scalar("SELECT count(*) FROM events")
         .fetch_one(&pool)
         .await
