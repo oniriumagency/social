@@ -4,15 +4,18 @@
 //! existe en las pruebas: el crate solo ofrece `NoProofs`, que lo rechaza todo.
 
 // Cada archivo de pruebas usa una parte.
-#![allow(dead_code)]
+#![allow(dead_code, clippy::unwrap_used, clippy::panic)]
 
 use std::sync::Arc;
 
-use social_core::Json;
 use social_core::kinds::DAY;
-use social_core::list::{MARK, ProofStatement, invite_grant_digest, invite_root_code, next_mark};
+use social_core::list::{
+    ACCOUNT_VALIDITY, EPOCH, Group, LEVEL_VALIDITY, MARK, ProofStatement, confirmed_digest,
+    invite_grant_digest, invite_root_code, last_mark, next_mark,
+};
+use social_core::{Json, UnsignedEvent};
 use social_crypto::{SecretKey32, SigningKey, sha256};
-use social_registry::{Genesis, ProofSystem, Registry};
+use social_registry::{Genesis, Outcome, ProofSystem, Registry};
 use sqlx::PgPool;
 use sqlx::postgres::PgConnectOptions;
 
@@ -159,4 +162,116 @@ pub async fn peer_with(
     let pool = PgPool::connect_with(options).await.unwrap();
     social_registry::MIGRATOR.run(&pool).await.unwrap();
     node_with(&pool, set, Arc::new(TestProofs), me)
+}
+
+pub struct Acct {
+    pub account: u32,
+    pub level: i64,
+    pub epoch: i64,
+    pub valid_from: i64,
+    pub cut: [u8; 32],
+    pub code: &'static str,
+}
+
+/// Cuenta de nivel 2 que vale desde la próxima hora fija.
+pub fn alice(cut: [u8; 32], now: i64) -> Acct {
+    Acct {
+        account: ALICE,
+        level: 2,
+        epoch: 115,
+        valid_from: next_mark(now),
+        cut,
+        code: "alicia 115",
+    }
+}
+
+pub fn account(a: &Acct) -> Vec<u8> {
+    let valid_until = (a.valid_from + ACCOUNT_VALIDITY).min((a.epoch + 1) * EPOCH);
+    let mut body = vec![
+        ("proof_system", Json::Int(1)),
+        ("account", hx(&pk(a.account))),
+        ("level", Json::Int(a.level)),
+        ("epoch", Json::Int(a.epoch)),
+        ("valid_from", Json::Int(a.valid_from)),
+        ("valid_until", Json::Int(valid_until)),
+        ("cut", hx(&a.cut)),
+        ("code", hx(&element(a.code))),
+    ];
+    if a.level > 1 {
+        let until = (a.valid_from + LEVEL_VALIDITY).min(valid_until);
+        body.push(("level_until", Json::Int(until)));
+    }
+    entry("account", obj(body), &[(a.account, None)], true)
+}
+
+pub fn rotate(from: u32, to: u32, created_at: i64, effective_at: i64) -> Vec<u8> {
+    let event = UnsignedEvent {
+        account: pk(from),
+        signer: pk(from),
+        created_at,
+        kind: "account.rotate".into(),
+        tags: vec![],
+        content: [
+            ("new_account".to_owned(), hx(&pk(to))),
+            ("effective_at".to_owned(), Json::Int(effective_at)),
+        ]
+        .into(),
+    }
+    .sign(&key(from))
+    .unwrap();
+    let body = obj(vec![("event", event.to_json())]);
+    entry("rotate", body, &[(to, None)], false)
+}
+
+pub fn cancel(account: u32, rotate: &[u8; 32], now: i64) -> Vec<u8> {
+    let body = obj(vec![
+        ("account", hx(&pk(account))),
+        ("rotate", hx(rotate)),
+        ("at", Json::Int(last_mark(now))),
+    ]);
+    entry("rotate.cancel", body, &[(account, None)], false)
+}
+
+pub fn set_body(number: i64, witness: u32, ids: &[[u8; 32]]) -> Json {
+    let count = i64::try_from(ids.len()).unwrap();
+    obj(vec![
+        ("number", Json::Int(number)),
+        ("witnesses", Json::Array(vec![hx(&pk(witness))])),
+        ("confirmed_count", Json::Int(count)),
+        ("confirmed_digest", hx(&confirmed_digest(ids))),
+    ])
+}
+
+pub fn emergency(number: i64, witness: u32, ids: &[[u8; 32]]) -> Vec<u8> {
+    let body = set_body(number, witness, ids);
+    entry("witness_set.emergency", body, &[(EMERGENCY, None)], false)
+}
+
+pub fn confirmed(outcome: Outcome) -> Vec<u8> {
+    match outcome {
+        Outcome::Confirmed(raw) => raw,
+        Outcome::Signed { .. } => panic!("faltan testigos"),
+    }
+}
+
+pub async fn accept(node: &Registry, raw: &[u8], now: i64) -> Vec<u8> {
+    confirmed(node.submit(raw, now).await.unwrap())
+}
+
+/// Inscribe a `n` personas y publica los cortes de los niveles 1 y 2. Devuelve lo
+/// confirmado, los dos cortes y una hora posterior.
+pub async fn populate(node: &Registry, n: u32, start: i64) -> (Vec<Vec<u8>>, [[u8; 32]; 2], i64) {
+    let mut raws = Vec::new();
+    for i in 0..n {
+        let raw = invite(100 + i, &format!("persona {i}"), start);
+        raws.push(accept(node, &raw, start).await);
+    }
+    let now = next_mark(start) + 60;
+    let mut cuts = [[0; 32]; 2];
+    for (slot, group) in cuts.iter_mut().zip([Group::Level1, Group::Level2]) {
+        let cut = confirmed(node.propose_cut(group, now).await.unwrap().unwrap());
+        *slot = id_of(&cut);
+        raws.push(cut);
+    }
+    (raws, cuts, now)
 }

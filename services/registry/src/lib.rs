@@ -7,6 +7,7 @@
 //! - [`Registry::submit`]: una entrada nueva llega a un testigo, que la comprueba y la firma.
 //! - [`Registry::import`]: una entrada ya confirmada llega de otro nodo.
 //! - [`Registry::apply_witness_set`]: cambio de testigos, normal o de emergencia.
+//! - [`Registry::summary`], [`Registry::stage`] y [`Registry::settle`]: ponerse al día.
 //! - [`Registry::level`]: nivel de una cuenta en un instante.
 //!
 //! Mientras no haya sistema de pruebas (F1-T29), [`NoProofs`] hace que se rechace todo.
@@ -17,10 +18,12 @@ mod proofs;
 mod registry;
 mod rules;
 mod store;
+mod sync;
 
 pub use error::{RegistryError, RuleCode};
 pub use proofs::{NoProofs, ProofSystem};
 pub use registry::{Genesis, Outcome, Registry};
+pub use sync::{Pending, Summary};
 
 /// Migraciones de `services/registry/migrations`, embebidas al compilar.
 pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!();

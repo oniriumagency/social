@@ -104,11 +104,15 @@ pub async fn check_before_signing(
                 // La llave no tiene cuenta.
                 return Err(RuleCode::RotationRejected.into());
             }
-            if let Some(pending) = store::claim(conn, Slot::Rotating(&r.account)).await?
-                && pending != entry.id()
-                && !store::is_cancelled(conn, &store::id32(&pending)?).await?
-            {
+            if store::has_other_rotation(conn, &r.account, entry.id()).await? {
                 return Err(RuleCode::RotationRejected.into());
+            }
+            for pending in store::claims(conn, Slot::Rotating(&r.account)).await? {
+                if pending != entry.id()
+                    && !store::is_cancelled(conn, &store::id32(&pending)?).await?
+                {
+                    return Err(RuleCode::RotationRejected.into());
+                }
             }
             free_or_same(conn, Slot::KeyUsed(&r.new_account), entry.id())
                 .await

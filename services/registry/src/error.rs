@@ -83,6 +83,18 @@ impl RegistryError {
     }
 }
 
+impl RegistryError {
+    /// Puede faltar algo que llegue después: vale volver a intentarlo con la misma entrada.
+    #[must_use]
+    pub fn may_resolve(&self) -> bool {
+        match self {
+            Self::Rule(code) => *code == RuleCode::ListIncomplete,
+            Self::Core(e) => e.code == ErrorCode::CutContinuity,
+            Self::Db(_) | Self::Corrupt(_) => false,
+        }
+    }
+}
+
 impl fmt::Display for RegistryError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

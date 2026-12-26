@@ -282,7 +282,9 @@ pub enum Slot<'a> {
 }
 
 impl Slot<'_> {
-    fn bytes(self) -> Vec<u8> {
+    /// Lo confirmado y lo que solo está firmado van aparte: así lo confirmado es igual en
+    /// todos los nodos.
+    fn bytes(self, confirmed: bool) -> Vec<u8> {
         let (tag, a, b): (u8, &[u8], i64) = match self {
             Self::EnrollCode(c) => (1, c, 0),
             Self::Commitment(c) => (2, c, 0),
@@ -295,20 +297,30 @@ impl Slot<'_> {
             Self::WitnessSet(n) => (9, &[], n),
             Self::Signed(id) => (10, id, 0),
         };
+        let tag = if confirmed { tag } else { tag | 0x80 };
         [&[tag], a, &b.to_be_bytes()].concat()
     }
 }
 
+/// Lo que ocupa una ranura: primero lo confirmado y después lo que este testigo firmó.
+pub async fn claims(
+    conn: &mut PgConnection,
+    slot: Slot<'_>,
+) -> Result<Vec<Vec<u8>>, RegistryError> {
+    Ok(
+        sqlx::query_scalar("SELECT value FROM claims WHERE slot = ANY($1) ORDER BY slot")
+            .bind([slot.bytes(true), slot.bytes(false)])
+            .fetch_all(conn)
+            .await?,
+    )
+}
+
+/// Quién ocupa una ranura. Lo confirmado manda sobre lo que solo firmó este testigo.
 pub async fn claim(
     conn: &mut PgConnection,
     slot: Slot<'_>,
 ) -> Result<Option<Vec<u8>>, RegistryError> {
-    Ok(
-        sqlx::query_scalar("SELECT value FROM claims WHERE slot = $1")
-            .bind(slot.bytes())
-            .fetch_optional(conn)
-            .await?,
-    )
+    Ok(claims(conn, slot).await?.into_iter().next())
 }
 
 /// `valid_from` de la última entrada firmada o confirmada de una llave.
@@ -316,19 +328,27 @@ pub async fn last_valid_from(
     conn: &mut PgConnection,
     account: &Id,
 ) -> Result<Option<i64>, RegistryError> {
-    claim(conn, Slot::Last(account))
-        .await?
-        .map(|v| {
-            v.as_slice()
-                .try_into()
-                .map(i64::from_be_bytes)
-                .map_err(|_| RegistryError::Corrupt("claims"))
-        })
-        .transpose()
+    let mut last = None;
+    for v in claims(conn, Slot::Last(account)).await? {
+        let v = v
+            .as_slice()
+            .try_into()
+            .map_err(|_| RegistryError::Corrupt("claims"))?;
+        last = last.max(Some(i64::from_be_bytes(v)));
+    }
+    Ok(last)
 }
 
-/// Anota lo que ocupa una entrada firmada o confirmada.
-pub async fn put_claims(conn: &mut PgConnection, entry: &Entry) -> Result<(), RegistryError> {
+/// Anota lo que ocupa una entrada confirmada, o una que este testigo va a firmar.
+///
+/// Dos entradas confirmadas solo se contradicen si más de dos tercios de los testigos
+/// hicieron trampa. Las dos se conservan, porque delatan a quien las firmó, y la ranura es
+/// de la menor: no depende del orden en que lleguen (`docs/06` §11.4).
+pub async fn put_claims(
+    conn: &mut PgConnection,
+    entry: &Entry,
+    confirmed: bool,
+) -> Result<(), RegistryError> {
     let id = entry.id();
     let slots: Vec<(Slot<'_>, Vec<u8>)> = match entry.body() {
         Body::EnrollInviteRoot(e) => vec![
@@ -339,16 +359,12 @@ pub async fn put_claims(conn: &mut PgConnection, entry: &Entry) -> Result<(), Re
             (Slot::EnrollCode(&e.code), id.to_vec()),
             (Slot::Commitment(&e.commitment), id.to_vec()),
         ],
-        Body::Account(a) => {
-            let last = last_valid_from(conn, &a.account).await?;
-            let last = last.map_or(a.valid_from, |l| l.max(a.valid_from));
-            vec![
-                (Slot::AccountCode(&a.code), a.account.to_vec()),
-                (Slot::AccountEpoch(&a.account, a.epoch), a.code.to_vec()),
-                (Slot::Last(&a.account), last.to_be_bytes().to_vec()),
-                (Slot::KeyUsed(&a.account), id.to_vec()),
-            ]
-        }
+        Body::Account(a) => vec![
+            (Slot::AccountCode(&a.code), a.account.to_vec()),
+            (Slot::AccountEpoch(&a.account, a.epoch), a.code.to_vec()),
+            (Slot::Last(&a.account), a.valid_from.to_be_bytes().to_vec()),
+            (Slot::KeyUsed(&a.account), id.to_vec()),
+        ],
         Body::Rotate(r) => vec![
             (Slot::Rotating(&r.account), id.to_vec()),
             (Slot::KeyUsed(&r.new_account), id.to_vec()),
@@ -360,10 +376,15 @@ pub async fn put_claims(conn: &mut PgConnection, entry: &Entry) -> Result<(), Re
     for (slot, value) in slots {
         sqlx::query(
             "INSERT INTO claims (slot, value) VALUES ($1, $2)
-             ON CONFLICT (slot) DO UPDATE SET value = EXCLUDED.value",
+             ON CONFLICT (slot) DO UPDATE SET value = CASE
+               WHEN $3 THEN GREATEST(claims.value, EXCLUDED.value)
+               WHEN $4 THEN LEAST(claims.value, EXCLUDED.value)
+               ELSE EXCLUDED.value END",
         )
-        .bind(slot.bytes())
+        .bind(slot.bytes(confirmed))
         .bind(value)
+        .bind(matches!(slot, Slot::Last(_)))
+        .bind(confirmed)
         .execute(&mut *conn)
         .await?;
     }
@@ -376,36 +397,167 @@ pub async fn is_signed(conn: &mut PgConnection, id: &Id) -> Result<bool, Registr
 
 pub async fn mark_signed(conn: &mut PgConnection, id: &Id) -> Result<(), RegistryError> {
     sqlx::query("INSERT INTO claims (slot, value) VALUES ($1, $2) ON CONFLICT DO NOTHING")
-        .bind(Slot::Signed(id).bytes())
+        .bind(Slot::Signed(id).bytes(false))
         .bind(&id[..])
         .execute(conn)
         .await?;
     Ok(())
 }
 
-/// Prepara la lista para el conjunto `number`: exige tener todo `ids`, confirmado por
-/// conjuntos anteriores, y descarta lo demás y los conjuntos desde `number`.
-pub async fn replace_from(
+/// Hay otro cambio de esta llave confirmado y sin cancelar.
+pub async fn has_other_rotation(
+    conn: &mut PgConnection,
+    account: &Id,
+    id: &Id,
+) -> Result<bool, RegistryError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM rotations r WHERE account = $1 AND entry_id <> $2
+           AND NOT EXISTS (SELECT 1 FROM rotation_cancels c WHERE c.rotate_id = r.entry_id))",
+    )
+    .bind(&account[..])
+    .bind(&id[..])
+    .fetch_one(conn)
+    .await?)
+}
+
+/// Descarta los conjuntos desde `number` con lo que confirmaron, y las entradas que no están
+/// en `ids`.
+pub async fn discard_from(
     conn: &mut PgConnection,
     number: i64,
     ids: &[Id],
 ) -> Result<(), RegistryError> {
-    let ids: Vec<Vec<u8>> = ids.iter().map(|id| id.to_vec()).collect();
-    let have: i64 =
-        sqlx::query_scalar("SELECT count(*) FROM entries WHERE id = ANY($1) AND set_number < $2")
-            .bind(&ids)
-            .bind(number)
-            .fetch_one(&mut *conn)
-            .await?;
-    if usize::try_from(have) != Ok(ids.len()) {
-        return Err(RuleCode::ListIncomplete.into());
-    }
-    sqlx::query("DELETE FROM entries WHERE NOT (id = ANY($1))")
-        .bind(&ids)
+    sqlx::query("DELETE FROM entries WHERE NOT (id = ANY($1)) OR set_number >= $2")
+        .bind(byte_vecs(ids))
+        .bind(number)
         .execute(&mut *conn)
         .await?;
     sqlx::query("DELETE FROM witness_sets WHERE number >= $1")
         .bind(number)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+fn byte_vecs(ids: &[Id]) -> Vec<Vec<u8>> {
+    ids.iter().map(|id| id.to_vec()).collect()
+}
+
+/// Exige tener todo `ids`, confirmado por conjuntos anteriores a `number`.
+pub async fn require_all(
+    conn: &mut PgConnection,
+    number: i64,
+    ids: &[Id],
+) -> Result<(), RegistryError> {
+    let have: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM entries WHERE id = ANY($1) AND set_number < $2")
+            .bind(byte_vecs(ids))
+            .bind(number)
+            .fetch_one(conn)
+            .await?;
+    if usize::try_from(have) != Ok(ids.len()) {
+        return Err(RuleCode::ListIncomplete.into());
+    }
+    Ok(())
+}
+
+/// Identificadores confirmados por conjuntos anteriores a `below`, en orden y después de
+/// `after`.
+pub async fn ids_page(
+    conn: &mut PgConnection,
+    below: i64,
+    after: &Id,
+    limit: i64,
+) -> Result<Vec<Id>, RegistryError> {
+    let ids: Vec<Vec<u8>> = sqlx::query_scalar(
+        "SELECT id FROM entries WHERE set_number < $1 AND id > $2 ORDER BY id LIMIT $3",
+    )
+    .bind(below)
+    .bind(&after[..])
+    .bind(limit)
+    .fetch_all(conn)
+    .await?;
+    ids.iter().map(|id| id32(id)).collect()
+}
+
+/// De `ids`, los que no están ni guardados ni en espera, confirmados por un conjunto
+/// anterior a `below`.
+pub async fn missing(
+    conn: &mut PgConnection,
+    ids: &[Id],
+    below: i64,
+) -> Result<Vec<Id>, RegistryError> {
+    let ids: Vec<Vec<u8>> = sqlx::query_scalar(
+        "SELECT w.id FROM unnest($1::bytea[]) AS w(id)
+         WHERE NOT EXISTS (SELECT 1 FROM entries e WHERE e.id = w.id AND e.set_number < $2)
+           AND NOT EXISTS (SELECT 1 FROM staged s WHERE s.id = w.id AND s.set_number < $2)
+         ORDER BY w.id",
+    )
+    .bind(byte_vecs(ids))
+    .bind(below)
+    .fetch_all(conn)
+    .await?;
+    ids.iter().map(|id| id32(id)).collect()
+}
+
+/// Deja una entrada confirmada en espera.
+pub async fn stage(
+    conn: &mut PgConnection,
+    entry: &Entry,
+    raw: &[u8],
+) -> Result<(), RegistryError> {
+    let set = entry
+        .confirmation()
+        .ok_or(RegistryError::Corrupt("entrada sin confirmar"))?
+        .set;
+    // Toda entrada cita solo cosas de horas anteriores, salvo una cancelación, y un corte
+    // incluye las inscripciones de su misma hora.
+    let (at, step): (i64, i16) = match entry.body() {
+        Body::EnrollInviteRoot(e) => (e.valid_from, 0),
+        Body::EnrollInvite(e) => (e.valid_from, 0),
+        Body::Account(a) => (a.valid_from, 0),
+        Body::Rotate(r) => (r.effective_at, 0),
+        Body::Cut(c) => (c.as_of, 1),
+        Body::RotateCancel(_) => (i64::MAX, 0),
+        _ => return Err(RuleCode::ClassNotAccepted.into()),
+    };
+    sqlx::query(
+        "INSERT INTO staged (id, set_number, at, step, raw) VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (id) DO UPDATE SET set_number = EXCLUDED.set_number, raw = EXCLUDED.raw
+         WHERE staged.set_number > EXCLUDED.set_number",
+    )
+    .bind(&entry.id()[..])
+    .bind(set)
+    .bind(at)
+    .bind(step)
+    .bind(raw)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Lo que está en espera, en el orden en que se puede guardar.
+pub async fn staged_ids(conn: &mut PgConnection) -> Result<Vec<Id>, RegistryError> {
+    let ids: Vec<Vec<u8>> = sqlx::query_scalar("SELECT id FROM staged ORDER BY at, step, id")
+        .fetch_all(conn)
+        .await?;
+    ids.iter().map(|id| id32(id)).collect()
+}
+
+pub async fn raw_staged(
+    conn: &mut PgConnection,
+    id: &Id,
+) -> Result<Option<Vec<u8>>, RegistryError> {
+    Ok(sqlx::query_scalar("SELECT raw FROM staged WHERE id = $1")
+        .bind(&id[..])
+        .fetch_optional(conn)
+        .await?)
+}
+
+/// Quita una entrada de la espera, o todas.
+pub async fn unstage(conn: &mut PgConnection, id: Option<&Id>) -> Result<(), RegistryError> {
+    sqlx::query("DELETE FROM staged WHERE $1::bytea IS NULL OR id = $1")
+        .bind(id.map(|id| id.to_vec()))
         .execute(conn)
         .await?;
     Ok(())
@@ -438,7 +590,7 @@ pub async fn rebuild_claims(conn: &mut PgConnection, sets: &Sets) -> Result<(), 
         let raw = raw_entry(conn, &id)
             .await?
             .ok_or(RegistryError::Corrupt("entrada"))?;
-        put_claims(conn, &check_entry(&raw, sets)?).await?;
+        put_claims(conn, &check_entry(&raw, sets)?, true).await?;
     }
     Ok(())
 }
@@ -516,7 +668,7 @@ pub async fn insert(
         }
         _ => return Err(RuleCode::ClassNotAccepted.into()),
     }
-    put_claims(conn, entry).await
+    put_claims(conn, entry, true).await
 }
 
 async fn insert_enrollment(

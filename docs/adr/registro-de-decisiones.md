@@ -22,7 +22,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 - **Invariantes y amenazas.** Qué invariante o punto de `04` toca, si toca alguno.
 ```
 
-**Estado.** ADR-001 a ADR-015 salen de la auditoría del 2026-11-23 y el responsable los confirmó en la compuerta G0 el 2026-12-11, con dos notas: ADR-003 queda ligado a D-23 (el proveedor de documento candidato no tiene auditoría pública) y ADR-005 a D-20 (la llave del nodo de libp2p). ADR-016 a ADR-019 son decisiones del responsable del proyecto. ADR-020 y ADR-021 salen de F0-T06 y F0-T07 y los aceptó el responsable el 2026-11-24. ADR-022 y ADR-023 son decisiones del responsable del 2026-12-11 (D-19 y D-21). ADR-024 es una decisión del responsable del 2026-12-11 (D-22). ADR-025 sale de F1-T02 y lo aprobó el responsable el 2026-12-12. ADR-026 sale de F1-T03: el responsable aprobó el plan el 2026-12-12 y acepta al fusionar lo que el PR añadió. ADR-027 es una decisión del responsable del 2026-12-13 (D-25). ADR-028 y ADR-029 son decisiones del responsable del 2026-12-16; ADR-028 sustituye en parte a ADR-012 y amplía ADR-001. ADR-030, ADR-031 y ADR-032 salen de F1-T04: recogen decisiones del responsable del 2026-12-22 y añaden propuestas que cada uno señala; se aceptaron al fusionar su PR el 2026-12-23. ADR-033 sale de F1-T04 y se aceptó al fusionar su PR el 2026-12-26. ADR-034 sale de F1-T28: recoge una decisión del responsable del 2026-12-25 y se aceptó al fusionar su PR el 2026-12-26. ADR-035 sale de F1-T28 y se aceptó al fusionar su PR el 2026-12-26. ADR-036 sale de F1-T28 y se acepta al fusionar su PR.
+**Estado.** ADR-001 a ADR-015 salen de la auditoría del 2026-11-23 y el responsable los confirmó en la compuerta G0 el 2026-12-11, con dos notas: ADR-003 queda ligado a D-23 (el proveedor de documento candidato no tiene auditoría pública) y ADR-005 a D-20 (la llave del nodo de libp2p). ADR-016 a ADR-019 son decisiones del responsable del proyecto. ADR-020 y ADR-021 salen de F0-T06 y F0-T07 y los aceptó el responsable el 2026-11-24. ADR-022 y ADR-023 son decisiones del responsable del 2026-12-11 (D-19 y D-21). ADR-024 es una decisión del responsable del 2026-12-11 (D-22). ADR-025 sale de F1-T02 y lo aprobó el responsable el 2026-12-12. ADR-026 sale de F1-T03: el responsable aprobó el plan el 2026-12-12 y acepta al fusionar lo que el PR añadió. ADR-027 es una decisión del responsable del 2026-12-13 (D-25). ADR-028 y ADR-029 son decisiones del responsable del 2026-12-16; ADR-028 sustituye en parte a ADR-012 y amplía ADR-001. ADR-030, ADR-031 y ADR-032 salen de F1-T04: recogen decisiones del responsable del 2026-12-22 y añaden propuestas que cada uno señala; se aceptaron al fusionar su PR el 2026-12-23. ADR-033 sale de F1-T04 y se aceptó al fusionar su PR el 2026-12-26. ADR-034 sale de F1-T28: recoge una decisión del responsable del 2026-12-25 y se aceptó al fusionar su PR el 2026-12-26. ADR-035 sale de F1-T28 y se aceptó al fusionar su PR el 2026-12-26. ADR-036 y ADR-037 salen de F1-T28 y se aceptan al fusionar sus PR.
 
 | ADR | Decisión |
 | :-- | :-- |
@@ -62,6 +62,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 | 034 | Llave de emergencia para nombrar testigos |
 | 035 | Cómo se hablan el portero y el administrador |
 | 036 | Los nodos se identifican en cada conexión, y quien recibe una entrada reúne las firmas |
+| 037 | Ponerse al día comparando listas, con lo descargado en espera |
 
 ---
 
@@ -552,5 +553,22 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
   - El testigo ve qué nodo le envía cada entrada. No dice de quién es la cuenta, y quien la crea llega a ese nodo por Tor (ADR-032).
   - `services/registry` depende directamente de `tokio` en producción. Antes solo lo usaba en las pruebas, y ya lo traía `sqlx`.
   - PostgreSQL conserva el orden en que se escribió cada fila (`xmin`), aunque no haya una columna de hora. Quien lea la base de datos de un nodo podría acercar una inscripción a una cuenta por ese orden. Lo limitan las horas fijas y la espera de `06` §11.4.
-  - Si más de dos tercios de los testigos firman dos entradas contradictorias, hoy cada nodo se queda con la última que le llegue. Se corrige con la puesta al día, antes de cerrar F1-T28.
+  - Si más de dos tercios de los testigos firman dos entradas contradictorias, decide ADR-037.
 - **Invariantes y amenazas.** I-4: no se guarda ninguna dirección. I-8: las firmas pasan por `social-crypto`. I-9 e I-11 siguen como en ADR-035.
+
+## ADR-037. Ponerse al día comparando listas, con lo descargado en espera
+
+- **Fecha y estado.** 2026-12-26. Propuesta; se acepta al fusionar este PR. El responsable pidió el 2026-12-22 que un nodo pueda volver tras meses apagado sin causar conflictos. Tarea relacionada: F1-T28. Concreta el punto 8 de ADR-030.
+- **Contexto.** ADR-030 dice qué debe pasar al volver, pero no cómo. Las entradas se citan entre sí, y la lista no guarda la hora de llegada de nada para no ayudar a emparejar una inscripción con una cuenta.
+- **Decisión.**
+  1. **Comparar huellas y pedir lo que falta** (`06` §11.8). Es el mismo camino para un nodo nuevo, uno que vuelve y uno que perdió un mensaje.
+  2. **El orden sale de la propia entrada.** Todo lo que una entrada cita es de una hora fija anterior a la que ella declara. Quien descarga ordena por esa hora; quien envía no tiene que saber ni revelar ningún orden.
+  3. **Tabla de espera (`staged`).** Lo descargado se guarda aparte hasta que se puede usar. Así una ausencia larga no depende de una sola conexión ni de la memoria, y un cambio de testigos que sustituye a otro se aplica de una vez.
+  4. **Contradicciones.** Lo confirmado y lo que solo firmó este testigo se anotan aparte, y entre dos entradas confirmadas manda el valor menor.
+  5. **Sin comparar en 24 horas, no se reciben altas ni se firma,** salvo el testigo único.
+- **Descartado.** Guardar un número de orden por nodo: revela el orden de llegada, y cada nodo tendría uno distinto. Volver primero al conjunto anterior y descargar después: mientras tanto valdría otra vez la llave de un testigo robado.
+- **Consecuencias.**
+  - Un nodo puede mentir en el resumen u ocultar entradas. Lo que oculte llega de otro nodo; lo que invente no pasa las firmas.
+  - La comparación lee todos los identificadores: 32 bytes por entrada cada 10 minutos y por nodo. Con cientos de miles de entradas habrá que comparar por partes.
+  - Lo que está en espera ocupa disco hasta que llegue lo que falta. Solo entra lo que ya firmaron los testigos.
+- **Invariantes y amenazas.** I-5: `staged` no relaciona inscripciones con cuentas. I-9: nada en espera cuenta para niveles ni para firmar.

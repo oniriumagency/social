@@ -359,7 +359,9 @@ Todo nodo aplica, en este orden: tamaño; JSON canónico; envoltura y clase; cam
 
 **Dos cambios de testigos con el mismo número.** Uno de emergencia sustituye a uno normal; entre dos de emergencia queda el de `id` menor. Al sustituirlo, el nodo descarta ese conjunto, los posteriores y todo lo que confirmaron. Vale aunque el sustituido o alguno posterior tenga 4 testigos o más: si no, quien robe el equipo del testigo podría anular la emergencia nombrando cuatro llaves suyas.
 
-Los puntos 3 a 6, la regla de los conjuntos retirados y la de los cambios con el mismo número necesitan la lista entera y los aplica el servicio de F1-T28; `check_entry` no los comprueba.
+**Dos entradas confirmadas que se contradicen.** Solo ocurre si más de dos tercios de los testigos hacen trampa. El nodo conserva las dos, que delatan a quien las firmó. Para lo que se firme después, el código, el compromiso, la llave o el número de corte es de la que tenga el valor menor (el `id` o, en `account`, la llave de la cuenta), así que no depende del orden de llegada.
+
+Los puntos 3 a 6, las reglas de los conjuntos retirados, de los cambios con el mismo número y de las entradas que se contradicen necesitan la lista entera y los aplica el servicio de F1-T28; `check_entry` no los comprueba.
 
 ### 11.5 A qué grupos pertenece un compromiso
 
@@ -382,3 +384,16 @@ Cada método nuevo añade su clase y su fila con un ADR.
 - Cada nodo guarda su copia en una base de datos propia, distinta de la de la pasarela (`services/registry/migrations`), con inscripciones y cuentas en tablas separadas y sin claves que las relacionen (I-5). No guarda la hora de llegada de nada: serviría para emparejarlas. Una cuenta solo cita el corte, nunca su compromiso.
 - `valid_from` en horas fijas, los plazos exactos y los cortes completos existen para no dar pistas sobre quién es quién.
 - Los vectores dorados son `spec/vectors/list.json` y los esquemas, `spec/schemas/list/`.
+
+### 11.8 Ponerse al día
+
+Un nodo compara su lista con la de otro al conectarse y después cada 10 minutos. Los mensajes están en `08` §3.2.
+
+1. **Resumen.** Conjunto de testigos vigente, `id` de ese cambio y `confirmed_digest` de todo lo confirmado. Si coincide, no hay nada que hacer.
+2. **Cambios de testigos,** de uno en uno desde el 2. Se comprueba el cambio, se piden los identificadores que fija, se compara su `confirmed_digest` y solo entonces se descarga lo que falta.
+3. **Entradas del conjunto vigente** que falten.
+4. **Espera.** Lo descargado se comprueba (forma, `id` y firmas de los testigos) y queda en espera. Después se guarda en el orden de la hora que declara cada entrada, con todas las reglas de §11.4. Lo que aún necesita algo que falta sigue en espera; lo que no es válido se descarta.
+
+- **Un cambio que sustituye a otro ya aplicado** (§11.4) se aplica entero o no se aplica: mientras falte algo, el nodo sigue como estaba.
+- **Si se corta la conexión,** la próxima vez sigue donde quedó.
+- **Un nodo que no ha comparado su lista en 24 horas** no recibe altas ni firma (`E_NODE_BEHIND`). El testigo único siempre puede: sin él la lista no avanza.
