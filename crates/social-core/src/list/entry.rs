@@ -629,10 +629,6 @@ fn parse_rotate(event: &Json) -> Result<Rotate, CoreError> {
         .get("effective_at")
         .and_then(Json::as_int)
         .ok_or_else(|| schema_err("event.effective_at", "falta"))?;
-    // En una hora fija, para que la hora de una cancelación diga sin dudas si llegó antes.
-    if effective_at % MARK != 0 {
-        return Err(window("event.effective_at: debe ser una hora fija"));
-    }
     Ok(Rotate {
         account: *event.account(),
         new_account,

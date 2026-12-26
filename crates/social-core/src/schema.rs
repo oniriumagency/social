@@ -49,11 +49,22 @@ fn integer(min: i64, max: i64) -> Json {
     ])
 }
 
+/// Una hora fija.
+fn mark() -> Json {
+    obj(vec![
+        ("type", "integer".into()),
+        ("minimum", Json::Int(0)),
+        ("maximum", Json::Int(MAX_SAFE_INT)),
+        ("multipleOf", Json::Int(MARK)),
+    ])
+}
+
 fn field_schema(ty: FieldType) -> Json {
     match ty {
         FieldType::Hex32 => string_pattern(HEX32),
         FieldType::Int => integer(-MAX_SAFE_INT, MAX_SAFE_INT),
         FieldType::NonNegInt => integer(0, MAX_SAFE_INT),
+        FieldType::Mark => mark(),
         FieldType::Level => integer(1, 3),
         FieldType::Bool => obj(vec![("type", "boolean".into())]),
         FieldType::Text(max) => obj(vec![
@@ -281,12 +292,7 @@ fn list_field_schema(ty: ListFieldType) -> Json {
         ]),
         ListFieldType::NonNegInt => integer(0, MAX_SAFE_INT),
         ListFieldType::Range(min, max) => integer(min, max),
-        ListFieldType::Mark => obj(vec![
-            ("type", "integer".into()),
-            ("minimum", Json::Int(0)),
-            ("maximum", Json::Int(MAX_SAFE_INT)),
-            ("multipleOf", Json::Int(MARK)),
-        ]),
+        ListFieldType::Mark => mark(),
         ListFieldType::Group => obj(vec![(
             "enum",
             Json::Array(Group::NAMES.iter().map(|n| (*n).into()).collect()),

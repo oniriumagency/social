@@ -658,7 +658,7 @@ fn invalid_cases() -> Vec<(&'static str, String, ErrorCode)> {
                 &rotate_body(M0 + ROTATE_DELAY + 1),
                 &[(NEW_ACCOUNT, None)],
             ),
-            ErrorCode::EntryWindow,
+            ErrorCode::Schema,
         ),
         (
             "cancelación sin hora",

@@ -160,6 +160,8 @@ const LIST_DECLARED_ONLY: Record<string, string> = {
   "corte sin ordenar": "x-sorted",
   "corte número 2 sin el anterior": "x-rules",
   "cambio de llave a la misma llave": "x-rules",
+  "cambio de llave fuera de una hora fija":
+    "x-rules (lo expresa el esquema de account.rotate, el evento que va dentro)",
   "cambio de llave con menos de 72 horas": "x-rules (depende de created_at)",
   "el mismo testigo dos veces": "x-sorted",
   "testigos sin ordenar": "x-sorted",
