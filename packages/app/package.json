@@ -1,0 +1,27 @@
+{
+  "name": "@social/app",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Pantallas, estado y llamadas a la API que comparten la web y el escritorio.",
+  "license": "AGPL-3.0-only",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "openapi-typescript ../../spec/openapi/gateway.json --output src/generated/gateway.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@social/core": "workspace:*",
+    "@tanstack/query-core": "5.108.10"
+  },
+  "devDependencies": {
+    "@social/config": "workspace:*",
+    "@types/node": "22.20.5",
+    "openapi-typescript": "7.13.0",
+    "typescript": "6.0.3",
+    "vitest": "5.1.1"
+  }
+}

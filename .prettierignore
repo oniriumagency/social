@@ -10,6 +10,6 @@ spec/schemas/
 spec/openapi/
 spec/vectors/
 crates/social-core-wasm/pkg/
-packages/core/src/generated/
+packages/*/src/generated/
 # Caché de consultas que genera `pnpm db:prepare` (F1-T02); se compara byte a byte.
 services/gateway/.sqlx/

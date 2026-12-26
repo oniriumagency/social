@@ -5,11 +5,12 @@ use axum::Json;
 use axum::extract::State;
 use serde::Serialize;
 use social_core::{MAX_EVENT_BYTES, MAX_TAGS, PROTOCOL_VERSION};
+use utoipa::ToSchema;
 
 use crate::state::AppState;
 
 /// Respuesta de `GET /v1/info`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct Info {
     /// Versión de esta pasarela.
     pub gateway_version: &'static str,
@@ -21,11 +22,12 @@ pub struct Info {
     pub limits: Limits,
     /// Versión del catálogo de zonas. Ausente hasta F1-T06.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
     pub catalog_version: Option<String>,
 }
 
 /// Límites que comprueba el núcleo.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct Limits {
     /// Tamaño máximo de un evento serializado, en bytes.
     pub max_event_bytes: usize,
@@ -49,7 +51,8 @@ impl Info {
     }
 }
 
-/// Manejador de `GET /v1/info`.
+/// Versión de protocolo, llaves del registro y límites.
+#[utoipa::path(get, path = "/v1/info", responses((status = 200, description = "Datos de la pasarela", body = Info)))]
 pub async fn get_info(State(state): State<AppState>) -> Json<Info> {
     Json(Info::current(&state.keys.registry))
 }

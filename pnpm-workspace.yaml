@@ -1,3 +1,8 @@
 packages:
   - "apps/*"
   - "packages/*"
+# openapi-typescript solo declara TypeScript 5, pero genera lo mismo con el 6 (F1-T17). Solo
+# se usa al compilar; la comprobación de tipos y las pruebas avisan si deja de ser así.
+peerDependencyRules:
+  allowedVersions:
+    "openapi-typescript>typescript": "6"

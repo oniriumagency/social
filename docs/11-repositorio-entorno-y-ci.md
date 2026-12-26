@@ -111,7 +111,7 @@ Definidas en el `package.json` raíz. Son las únicas que usan humanos, agentes 
 | `pnpm test:e2e` | Playwright. |
 | `pnpm db:migrate` | Aplica las migraciones pendientes de `services/gateway/migrations` a la base de `DATABASE_URL` (`social-gateway migrate`). |
 | `pnpm db:prepare` | Regenera `services/gateway/.sqlx`, los datos con los que las macros de `sqlx` verifican las consultas al compilar sin base de datos (`SQLX_OFFLINE` en `.cargo/config.toml`). Aplica antes las migraciones a la base de `DATABASE_URL`. `pnpm db:prepare --check` falla si la caché no coincide con el código, y forma parte de `pnpm check:rust`. |
-| `pnpm spec:gen` | Regenera `spec/schemas/` (esquemas JSON de la envoltura, de cada tipo y de cada clase de la lista, desde las tablas de `social-core`). La OpenAPI se añade con la pasarela en F1. `pnpm spec:check` comprueba que no hay diferencias y forma parte de `pnpm check`. |
+| `pnpm spec:gen` | Regenera `spec/schemas/` (esquemas JSON de la envoltura, de cada tipo y de cada clase de la lista, desde las tablas de `social-core`). También `spec/openapi/gateway.json`, desde las rutas de la pasarela; de ella salen al compilar los tipos de `packages/app`. `pnpm spec:check` comprueba que no hay diferencias y forma parte de `pnpm check`. |
 | `pnpm vectors:gen` | Regenera `spec/vectors/` desde `social-core`. Cambiar un vector existente es un cambio de protocolo y exige ADR. |
 | `pnpm fuzz` | Fuzzing con cargo-fuzz (nightly fijada en `fuzz/rust-toolchain.toml`, solo en `fuzz/`): `json_parse`, `event_parse`, `event_validate` (bytes crudos) y `event_build` (construye y firma eventos con las llaves de prueba para llegar a papeles, delegaciones y atestación), sembrados con todas las listas de los vectores dorados. Por defecto 60 s por objetivo; `pnpm fuzz <objetivo> <segundos>`. Compila para el triple anfitrión que da `rustc -vV` en `fuzz/`, no para el destino por defecto de cargo-fuzz, que en un binario precompilado puede ser musl. CI lo ejecuta cada noche y conserva el corpus. `pnpm check:fuzz` comprueba que los objetivos compilan con su `Cargo.lock`. |
 | `pnpm spike:gobernador` | Sonda del spike S4 (`tools/governor-probe`): lee cada segundo batería, red medida, temperatura, CPU, memoria, disco libre y actividad del usuario, y escribe un informe de texto sin datos que identifiquen el equipo. `pnpm spike:gobernador <segundos> <archivo>`; por defecto 600 s. |
@@ -141,11 +141,10 @@ GitHub Actions. Matriz en `ubuntu-latest` y `windows-latest`; `macos-latest` par
 
 | Trabajo | Contenido |
 | :-- | :-- |
-| `rust` | fmt, clippy, pruebas con `cargo test`, vectores dorados y deriva de `spec/schemas/` (`pnpm check:rust`, que incluye `spec:check`) |
+| `rust` | fmt, clippy, pruebas con `cargo test`, vectores dorados y deriva de `spec/schemas/` y `spec/openapi/` (`pnpm check:rust`, que incluye `spec:check`) |
 | `wasm` | Compilación del núcleo a WASM y vectores en nativo, Node y navegador (`pnpm test:vectors`) |
 | `ts` | ESLint, tsc, Vitest |
 | `e2e` | Playwright contra pasarela y base de datos efímeras |
-| `spec` | Cuando llegue la OpenAPI en F1: regenerarla y fallar si hay diferencias. Hoy la deriva de esquemas la comprueba el trabajo `rust` |
 | `supply-chain` | `cargo-deny` (incluye los avisos de RustSec que revisa `cargo-audit`) y auditoría de pnpm |
 | `secrets` | Escáner de secretos sobre el diff y el historial |
 | `rules` | `pnpm check:rules`; límites de arquitectura |
