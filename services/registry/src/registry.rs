@@ -1,0 +1,446 @@
+//! Operaciones de la lista. Cada escritura es una transacción con el candado puesto.
+
+use std::sync::Arc;
+
+use social_core::list::{
+    Body, Entry, Group, ListContext, RotationRecord, check_entry, check_reception,
+    check_witness_set_replacement, confirmed_digest, last_mark, level_at, witness_message,
+};
+use social_core::{ErrorCode, Json};
+use social_crypto::{SigningKey, sha256};
+use sqlx::postgres::PgConnection;
+use sqlx::{PgPool, Row};
+
+use crate::error::core_error;
+use crate::store::{self, Id, Sets};
+use crate::{ProofSystem, RegistryError, RuleCode, rules};
+
+/// Lo que viene fijado en el software: de aquí parte la lista de todo nodo.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Genesis {
+    /// Llave pública de arranque de las invitaciones (ADR-029).
+    pub invite_root_key: [u8; 32],
+    /// Llave pública de emergencia (ADR-034).
+    pub emergency_key: [u8; 32],
+    /// Conjunto 1 de testigos.
+    pub witnesses: Vec<[u8; 32]>,
+}
+
+/// Resultado de firmar una entrada como testigo.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Outcome {
+    /// Basta con esta firma, o ya estaba: la entrada confirmada, en sus bytes canónicos.
+    Confirmed(Vec<u8>),
+    /// Hacen falta más testigos: la firma de este.
+    Signed {
+        /// Conjunto con el que se firma.
+        set: i64,
+        /// Llave del testigo.
+        witness: [u8; 32],
+        /// Firma de `witness_message(set, id)`.
+        signature: [u8; 64],
+    },
+}
+
+/// La lista de un nodo.
+pub struct Registry {
+    pool: PgPool,
+    genesis: Genesis,
+    proofs: Arc<dyn ProofSystem>,
+    witness: Option<SigningKey>,
+}
+
+impl Registry {
+    /// Lista sobre una base de datos ya migrada. `witness` es la llave de este nodo si es
+    /// testigo; no se guarda ni se registra (I-3).
+    #[must_use]
+    pub fn new(
+        pool: PgPool,
+        genesis: Genesis,
+        proofs: Arc<dyn ProofSystem>,
+        witness: Option<SigningKey>,
+    ) -> Self {
+        Self {
+            pool,
+            genesis,
+            proofs,
+            witness,
+        }
+    }
+
+    /// Comprueba y firma una entrada nueva que pide alguien de fuera. Repetir la misma
+    /// petición devuelve lo mismo.
+    ///
+    /// Los cortes y los cambios de testigos no llevan firma de nadie, así que no se admiten
+    /// por aquí: los propone el propio nodo.
+    ///
+    /// # Errors
+    /// El código de la primera regla que falle.
+    pub async fn submit(&self, raw: &[u8], now: i64) -> Result<Outcome, RegistryError> {
+        self.sign(raw, now, false).await
+    }
+
+    /// Propone y firma el corte de un grupo en la última hora fija. `None` si no cambió
+    /// nada desde el anterior (ADR-030, punto 10).
+    ///
+    /// # Errors
+    /// El código de la primera regla que falle.
+    pub async fn propose_cut(
+        &self,
+        group: Group,
+        now: i64,
+    ) -> Result<Option<Outcome>, RegistryError> {
+        self.require_proofs()?;
+        let as_of = last_mark(now);
+        let body = {
+            let mut conn = self.pool.acquire().await?;
+            let mut tx = store::snapshot(&mut conn).await?;
+            let sets = store::load_sets(&mut tx, &self.genesis).await?;
+            let members = store::members(&mut tx, group, as_of).await?;
+            let prev_id = store::cut_id(&mut tx, group, None).await?;
+            let prev = match &prev_id {
+                Some(id) => store::cut(&mut tx, &sets, id).await?,
+                None => None,
+            };
+            let unchanged = prev.as_ref().map_or(members.is_empty(), |p| {
+                p.commitments == members || p.as_of >= as_of
+            });
+            if unchanged {
+                return Ok(None);
+            }
+            let root = self
+                .proofs
+                .root(&members)
+                .ok_or(RuleCode::ProofUnavailable)?;
+            let mut body = vec![
+                ("group", group.as_str().into()),
+                ("number", Json::Int(prev.map_or(1, |p| p.number + 1))),
+                ("as_of", Json::Int(as_of)),
+                ("root", hex_json(&root)),
+                (
+                    "commitments",
+                    Json::Array(members.iter().map(|c| hex_json(c)).collect()),
+                ),
+            ];
+            if let Some(id) = prev_id {
+                body.push(("prev", hex_json(&id)));
+            }
+            body
+        };
+        let raw = unsigned_entry("cut", body);
+        self.sign(&raw, now, true).await.map(Some)
+    }
+
+    /// Propone y firma un conjunto nuevo de testigos, con todo lo confirmado hasta ahora.
+    /// Desde ese momento este nodo no firma nada más con el conjunto vigente.
+    ///
+    /// # Errors
+    /// El código de la primera regla que falle.
+    pub async fn propose_witness_set(
+        &self,
+        witnesses: &[[u8; 32]],
+        now: i64,
+    ) -> Result<Outcome, RegistryError> {
+        self.require_proofs()?;
+        let mut keys = witnesses.to_vec();
+        keys.sort_unstable();
+        keys.dedup();
+        let mut tx = store::begin(&self.pool).await?;
+        let sets = store::load_sets(&mut tx, &self.genesis).await?;
+        let ids = store::confirmed_ids(&mut tx).await?;
+        let raw = unsigned_entry(
+            "witness_set",
+            vec![
+                ("number", Json::Int(sets.current() + 1)),
+                (
+                    "witnesses",
+                    Json::Array(keys.iter().map(|k| hex_json(k)).collect()),
+                ),
+                (
+                    "confirmed_count",
+                    Json::Int(i64::try_from(ids.len()).unwrap_or(i64::MAX)),
+                ),
+                ("confirmed_digest", hex_json(&confirmed_digest(&ids))),
+            ],
+        );
+        let entry = check_entry(&raw, &sets)?;
+        let outcome = self.sign_checked(&mut tx, &sets, &entry, &raw, now).await?;
+        if let Outcome::Confirmed(raw) = &outcome {
+            self.apply_set(&mut tx, &sets, raw, &ids).await?;
+        }
+        tx.commit().await?;
+        Ok(outcome)
+    }
+
+    async fn sign(&self, raw: &[u8], now: i64, own: bool) -> Result<Outcome, RegistryError> {
+        self.require_proofs()?;
+        let mut tx = store::begin(&self.pool).await?;
+        let sets = store::load_sets(&mut tx, &self.genesis).await?;
+        let entry = check_entry(raw, &sets)?;
+        let accepted = match entry.body() {
+            Body::Cut(_) => own,
+            Body::WitnessSet(_) | Body::EmergencyWitnessSet(_) => false,
+            _ => true,
+        };
+        if !accepted {
+            return Err(RuleCode::ClassNotAccepted.into());
+        }
+        if let Some(raw) = store::raw_entry(&mut tx, entry.id()).await? {
+            return Ok(Outcome::Confirmed(raw));
+        }
+        let outcome = self.sign_checked(&mut tx, &sets, &entry, raw, now).await?;
+        if let Outcome::Confirmed(raw) = &outcome {
+            let confirmed = check_entry(raw, &sets)?;
+            store::insert(&mut tx, &sets, &confirmed, raw).await?;
+        }
+        tx.commit().await?;
+        Ok(outcome)
+    }
+
+    /// Aplica las reglas del testigo, anota lo que ocupa la entrada y la firma. Lo anotado y
+    /// la firma salen juntos: quien llama confirma la transacción antes de entregarla.
+    async fn sign_checked(
+        &self,
+        tx: &mut PgConnection,
+        sets: &Sets,
+        entry: &Entry,
+        raw: &[u8],
+        now: i64,
+    ) -> Result<Outcome, RegistryError> {
+        let set = sets.current();
+        let members = sets.witness_set(set).unwrap_or_default();
+        let key = self.witness.as_ref().ok_or(RuleCode::NotWitness)?;
+        let witness = key.verifying_key().to_bytes();
+        if !members.contains(&witness) {
+            return Err(RuleCode::NotWitness.into());
+        }
+        // Una entrada que este testigo ya firmó se vuelve a firmar sin más: las reglas que
+        // comparan con «lo anterior» la rechazarían por ella misma.
+        if !store::is_signed(tx, entry.id()).await? {
+            let cut = rules::check_proof(tx, sets, &*self.proofs, entry, now, true).await?;
+            check_reception(entry, now)?;
+            rules::check_before_signing(tx, sets, entry, cut, now).await?;
+            store::put_claims(tx, entry).await?;
+            store::mark_signed(tx, entry.id()).await?;
+        }
+        let signature = key.sign(&witness_message(set, entry.id())).to_bytes();
+        // Más de dos tercios (`docs/06` §11.4).
+        if 3 > members.len() * 2 {
+            let raw = with_confirmation(raw, set, &[(witness, signature)])?;
+            return Ok(Outcome::Confirmed(raw));
+        }
+        Ok(Outcome::Signed {
+            set,
+            witness,
+            signature,
+        })
+    }
+
+    /// Guarda una entrada ya confirmada que llega de otro nodo. Devuelve `false` si ya
+    /// estaba. Con `E_LIST_INCOMPLETE` o `E_CUT_CONTINUITY` puede faltar algo que llegue
+    /// después: vale volver a intentarlo.
+    ///
+    /// # Errors
+    /// El código de la primera regla que falle.
+    pub async fn import(&self, raw: &[u8], now: i64) -> Result<bool, RegistryError> {
+        self.require_proofs()?;
+        let mut tx = store::begin(&self.pool).await?;
+        let sets = store::load_sets(&mut tx, &self.genesis).await?;
+        let entry = check_entry(raw, &sets)?;
+        if matches!(
+            entry.body(),
+            Body::WitnessSet(_) | Body::EmergencyWitnessSet(_)
+        ) {
+            // Necesitan la lista de lo confirmado: `apply_witness_set`.
+            return Err(RuleCode::ClassNotAccepted.into());
+        }
+        let Some(confirmation) = entry.confirmation() else {
+            return Err(
+                core_error(ErrorCode::WitnessQuorum, "la entrada no está confirmada").into(),
+            );
+        };
+        if store::raw_entry(&mut tx, entry.id()).await?.is_some() {
+            return Ok(false);
+        }
+        // Lo que confirmó un conjunto retirado solo vale si está en la huella de su sucesor,
+        // y al aplicar el sucesor ya se exigió tenerlo todo.
+        if confirmation.set != sets.current() {
+            return Err(RuleCode::WitnessSetRetired.into());
+        }
+        rules::check_proof(&mut tx, &sets, &*self.proofs, &entry, now, false).await?;
+        store::insert(&mut tx, &sets, &entry, raw).await?;
+        tx.commit().await?;
+        Ok(true)
+    }
+
+    /// Aplica un cambio de testigos confirmado, o uno de emergencia. `ids` son los
+    /// identificadores que fija su huella; todos deben estar ya en este nodo. Descarta lo que
+    /// no esté entre ellos. Devuelve `false` si ya estaba.
+    ///
+    /// # Errors
+    /// El código de la primera regla que falle.
+    pub async fn apply_witness_set(
+        &self,
+        raw: &[u8],
+        ids: &[[u8; 32]],
+    ) -> Result<bool, RegistryError> {
+        self.require_proofs()?;
+        let mut tx = store::begin(&self.pool).await?;
+        let sets = store::load_sets(&mut tx, &self.genesis).await?;
+        let applied = self.apply_set(&mut tx, &sets, raw, ids).await?;
+        tx.commit().await?;
+        Ok(applied)
+    }
+
+    async fn apply_set(
+        &self,
+        tx: &mut PgConnection,
+        sets: &Sets,
+        raw: &[u8],
+        ids: &[[u8; 32]],
+    ) -> Result<bool, RegistryError> {
+        let entry = check_entry(raw, sets)?;
+        let set = match entry.body() {
+            Body::EmergencyWitnessSet(w) => w,
+            Body::WitnessSet(w) if entry.confirmation().is_some() => w,
+            Body::WitnessSet(_) => {
+                return Err(core_error(
+                    ErrorCode::WitnessQuorum,
+                    "el cambio de testigos no está confirmado",
+                )
+                .into());
+            }
+            _ => return Err(RuleCode::ClassNotAccepted.into()),
+        };
+        if let Some(current) = store::raw_witness_set(tx, set.number).await? {
+            let current = check_entry(&current, sets)?;
+            if current.id() == entry.id() {
+                return Ok(false);
+            }
+            check_witness_set_replacement(&current, &entry)?;
+        }
+        let mut ids = ids.to_vec();
+        ids.sort_unstable();
+        ids.dedup();
+        if i64::try_from(ids.len()) != Ok(set.confirmed_count)
+            || confirmed_digest(&ids) != set.confirmed_digest
+        {
+            return Err(RuleCode::DigestMismatch.into());
+        }
+        store::replace_from(tx, set.number, &ids).await?;
+        store::insert_witness_set(tx, entry.id(), set, raw).await?;
+        let sets = store::load_sets(tx, &self.genesis).await?;
+        store::rebuild_claims(tx, &sets).await?;
+        Ok(true)
+    }
+
+    /// Nivel de una cuenta en un instante (`docs/06` §11.6), solo con lo confirmado.
+    ///
+    /// # Errors
+    /// Un fallo de la base de datos.
+    pub async fn level(&self, account: &[u8; 32], at: i64) -> Result<Option<u8>, RegistryError> {
+        let mut conn = self.pool.acquire().await?;
+        let mut tx = store::snapshot(&mut conn).await?;
+        let rotations = store::rotations_of(&mut tx, account).await?;
+        let mut keys: Vec<Id> = rotations
+            .iter()
+            .map(|r: &RotationRecord| r.account)
+            .collect();
+        keys.push(*account);
+        let entries = store::account_records(&mut tx, &keys).await?;
+        Ok(level_at(account, at, &entries, &rotations))
+    }
+
+    /// Identificadores de todo lo confirmado, en orden y sin los cambios de testigos. Dos
+    /// nodos con la misma lista devuelven lo mismo.
+    ///
+    /// # Errors
+    /// Un fallo de la base de datos.
+    pub async fn ids(&self) -> Result<Vec<[u8; 32]>, RegistryError> {
+        let mut conn = self.pool.acquire().await?;
+        store::confirmed_ids(&mut conn).await
+    }
+
+    /// Bytes de una entrada confirmada.
+    ///
+    /// # Errors
+    /// Un fallo de la base de datos.
+    pub async fn entry(&self, id: &[u8; 32]) -> Result<Option<Vec<u8>>, RegistryError> {
+        let mut conn = self.pool.acquire().await?;
+        store::raw_entry(&mut conn, id).await
+    }
+
+    /// Bytes de los cambios de testigos vigentes, en orden.
+    ///
+    /// # Errors
+    /// Un fallo de la base de datos.
+    pub async fn witness_sets(&self) -> Result<Vec<Vec<u8>>, RegistryError> {
+        let mut conn = self.pool.acquire().await?;
+        sqlx::query("SELECT raw FROM witness_sets ORDER BY number")
+            .fetch_all(&mut *conn)
+            .await?
+            .iter()
+            .map(|row| Ok(row.try_get("raw")?))
+            .collect()
+    }
+
+    fn require_proofs(&self) -> Result<(), RegistryError> {
+        if self.proofs.available() {
+            Ok(())
+        } else {
+            Err(RuleCode::ProofUnavailable.into())
+        }
+    }
+}
+
+fn hex_json(bytes: &[u8]) -> Json {
+    hex::encode(bytes).into()
+}
+
+fn object(fields: Vec<(&str, Json)>) -> Json {
+    Json::Object(
+        fields
+            .into_iter()
+            .map(|(name, value)| (name.to_owned(), value))
+            .collect(),
+    )
+}
+
+/// Entrada de una clase sin firmas de partes, en sus bytes canónicos.
+fn unsigned_entry(class: &str, body: Vec<(&str, Json)>) -> Vec<u8> {
+    let body = object(body);
+    let id = sha256(
+        &Json::Array(vec!["social/list/v1".into(), class.into(), body.clone()]).to_canonical_vec(),
+    );
+    object(vec![
+        ("v", Json::Int(social_core::list::LIST_VERSION)),
+        ("id", hex_json(&id)),
+        ("class", class.into()),
+        ("body", body),
+        ("sigs", Json::Array(vec![])),
+    ])
+    .to_canonical_vec()
+}
+
+/// La entrada con la confirmación puesta. Las firmas van en orden de testigo.
+fn with_confirmation(
+    raw: &[u8],
+    set: i64,
+    signatures: &[([u8; 32], [u8; 64])],
+) -> Result<Vec<u8>, RegistryError> {
+    let Json::Object(mut entry) = Json::parse(raw)? else {
+        return Err(core_error(ErrorCode::Schema, "entrada: debe ser un objeto").into());
+    };
+    let signatures = signatures
+        .iter()
+        .map(|(w, s)| Json::Array(vec![hex_json(w), hex_json(s)]))
+        .collect();
+    entry.insert(
+        "confirmation".to_owned(),
+        object(vec![
+            ("set", Json::Int(set)),
+            ("signatures", Json::Array(signatures)),
+        ]),
+    );
+    Ok(Json::Object(entry).to_canonical_vec())
+}

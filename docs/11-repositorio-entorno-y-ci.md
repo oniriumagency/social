@@ -53,7 +53,7 @@ social/
 │   └── social-storage/        (F3) Fragmentos, cifrado, auditorías
 ├── services/
 │   ├── gateway/               (F1) Pasarela
-│   ├── registry/              (F2) Registro de humanidad
+│   ├── registry/              (F1) Lista pública de verificación, una copia por nodo
 │   ├── coordinator/           (F3) Coordinador
 │   └── ledger/                (F4) Ledger
 ├── apps/
