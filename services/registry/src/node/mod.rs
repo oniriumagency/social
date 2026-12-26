@@ -131,7 +131,8 @@ pub struct Status {
     pub listening: bool,
     /// Nodos conectados que ya dijeron quiénes son.
     pub nodes: usize,
-    /// Comparó su lista con la de otro nodo en las últimas 24 horas.
+    /// Comparó su lista en las últimas 24 horas con un nodo conocido o un testigo, o es el
+    /// testigo único.
     pub synced: bool,
 }
 
@@ -157,7 +158,11 @@ struct Inner {
     listening: AtomicBool,
     /// Hora fija de los últimos cortes hechos.
     cuts_at: AtomicI64,
-    /// Última vez que tuvo todo lo que tenía otro nodo.
+    /// Este nodo es el testigo único.
+    alone: AtomicBool,
+    /// Una sola pasada a la vez por lo que está en espera.
+    settling: Semaphore,
+    /// Última vez que tuvo todo lo que tenía un nodo de confianza para esto.
     synced_at: AtomicI64,
     catching_up: Semaphore,
 }
@@ -201,6 +206,8 @@ impl Node {
             alive: AtomicBool::new(true),
             listening: AtomicBool::new(false),
             cuts_at: AtomicI64::new(i64::MIN),
+            alone: AtomicBool::new(false),
+            settling: Semaphore::new(1),
             synced_at: AtomicI64::new(i64::MIN),
             catching_up: Semaphore::new(CATCHING_UP),
         });
@@ -225,7 +232,7 @@ impl Node {
             door: inner.alive.load(Ordering::Relaxed),
             listening: inner.listening.load(Ordering::Relaxed),
             nodes: inner.identified().len(),
-            synced: inner.is_fresh(),
+            synced: inner.is_fresh() || inner.alone.load(Ordering::Relaxed),
         }
     }
 }
@@ -463,7 +470,10 @@ impl Inner {
                 if new {
                     self.spread(raw, Some(from));
                     // Puede ser lo que esperaba otra que llegó antes.
-                    if let Err(e) = self.registry.settle(self.now()).await {
+                    // Si ya hay una pasada en marcha, lo recoge ella o la comparación.
+                    if let Ok(_one) = self.settling.try_acquire()
+                        && let Err(e) = self.registry.settle(self.now()).await
+                    {
                         return Reply::Error(e.code().to_owned());
                     }
                 }
@@ -604,6 +614,7 @@ impl Inner {
     async fn cut(&self, now: i64) {
         let mark = last_mark(now);
         let alone = matches!(self.registry.witnesses().await, Ok((_, w)) if w == [self.me()]);
+        self.alone.store(alone, Ordering::Relaxed);
         if !alone || self.cuts_at.load(Ordering::Relaxed) >= mark {
             return;
         }

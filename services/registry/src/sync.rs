@@ -146,6 +146,18 @@ impl Registry {
     /// # Errors
     /// Un fallo de la base de datos.
     pub async fn settle(&self, now: i64) -> Result<usize, RegistryError> {
+        // Lo que se guarda puede ser lo que esperaba otra de la misma hora.
+        let mut before = usize::MAX;
+        loop {
+            let waiting = self.settle_once(now).await?;
+            if waiting == 0 || waiting >= before {
+                return Ok(waiting);
+            }
+            before = waiting;
+        }
+    }
+
+    async fn settle_once(&self, now: i64) -> Result<usize, RegistryError> {
         let ids: Vec<Id> = store::staged_ids(&mut *self.pool.acquire().await?).await?;
         let mut waiting = 0;
         for id in ids {

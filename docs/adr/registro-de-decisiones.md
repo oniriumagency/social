@@ -565,10 +565,10 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
   2. **El orden sale de la propia entrada.** Todo lo que una entrada cita es de una hora fija anterior a la que ella declara. Quien descarga ordena por esa hora; quien envía no tiene que saber ni revelar ningún orden.
   3. **Tabla de espera (`staged`).** Lo descargado se guarda aparte hasta que se puede usar. Así una ausencia larga no depende de una sola conexión ni de la memoria, y un cambio de testigos que sustituye a otro se aplica de una vez.
   4. **Contradicciones.** Lo confirmado y lo que solo firmó este testigo se anotan aparte, y entre dos entradas confirmadas manda el valor menor.
-  5. **Sin comparar en 24 horas, no se reciben altas ni se firma,** salvo el testigo único.
+  5. **Sin comparar en 24 horas, no se reciben altas ni se firma,** salvo el testigo único. Solo cuentan los nodos configurados y los testigos vigentes.
 - **Descartado.** Guardar un número de orden por nodo: revela el orden de llegada, y cada nodo tendría uno distinto. Volver primero al conjunto anterior y descargar después: mientras tanto valdría otra vez la llave de un testigo robado.
 - **Consecuencias.**
-  - Un nodo puede mentir en el resumen u ocultar entradas. Lo que oculte llega de otro nodo; lo que invente no pasa las firmas.
+  - Un nodo configurado o un testigo puede mentir en el resumen u ocultar entradas. Lo que oculte llega de otro; lo que invente no pasa las firmas.
   - La comparación lee todos los identificadores: 32 bytes por entrada cada 10 minutos y por nodo. Con cientos de miles de entradas habrá que comparar por partes.
   - Lo que está en espera ocupa disco hasta que llegue lo que falta. Solo entra lo que ya firmaron los testigos.
 - **Invariantes y amenazas.** I-5: `staged` no relaciona inscripciones con cuentas. I-9: nada en espera cuenta para niveles ni para firmar.

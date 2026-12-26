@@ -329,6 +329,8 @@ impl Registry {
             }
         }
         store::require_all(tx, set.number, &ids).await?;
+        // También lo que no estaba en `ids`. Lo que aún sirva para el conjunto nuevo se vuelve
+        // a descargar.
         store::unstage(tx, None).await?;
         store::insert_witness_set(tx, entry.id(), set, raw).await?;
         let sets = store::load_sets(tx, &self.genesis).await?;

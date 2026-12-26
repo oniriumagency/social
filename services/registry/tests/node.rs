@@ -134,10 +134,11 @@ async fn an_entry_reaches_the_witness_and_every_node(_: PgPoolOptions, options: 
     // El último solo conoce al del medio, y el del medio arranca antes que el testigo.
     let m = net.start(&middle, 60, at_m, &[(WITNESS, at_w)]).await;
     let _f = net.start(&far, 61, free_addr(), &[(60, at_m)]).await;
-    connected(&m, 1).await;
+    until("conexión", async || m.status().nodes == 1).await;
     let raw = invite(100, "a", T0);
+    // El otro no sirve para saber si le falta algo.
     let early = m.publish(&raw).await.unwrap_err();
-    assert_eq!(early.code(), "E_WITNESSES_UNAVAILABLE");
+    assert_eq!(early.code(), "E_NODE_BEHIND");
 
     let w = net.start(&witness, WITNESS, at_w, &[]).await;
     connected(&m, 2).await;
@@ -175,13 +176,13 @@ async fn one_of_four_witnesses_may_be_missing(_: PgPoolOptions, options: PgConne
     let mut known = Vec::new();
     for (schema, me) in [("a", WITNESS), ("b", 60), ("c", 61)] {
         let (list, addr) = (net.list(schema, me).await, free_addr());
-        witnesses.push((net.start(&list, me, addr, &[]).await, list));
+        witnesses.push((net.start(&list, me, addr, &known).await, list));
         known.push((me, addr));
     }
     let node = net.start(&here, 70, free_addr(), &known).await;
     connected(&node, 3).await;
     for (witness, _) in &witnesses {
-        connected(witness, 1).await;
+        connected(witness, 3).await;
     }
     let raw = invite(100, "a", T0);
     node.publish(&raw).await.unwrap();
@@ -313,7 +314,7 @@ async fn the_status_tells_when_the_door_dies(_: PgPoolOptions, options: PgConnec
         door: false,
         listening: false,
         nodes: 0,
-        synced: false,
+        synced: true,
     };
     until("portero cerrado", async || node.status() == down).await;
     // La lista sigue sirviendo.
@@ -461,4 +462,33 @@ async fn a_node_that_is_behind_takes_no_entries(_: PgPoolOptions, options: PgCon
     let node = net.start(&list, 60, free_addr(), &[]).await;
     let error = node.publish(&invite(100, "a", T0)).await.unwrap_err();
     assert_eq!(error.code(), "E_NODE_BEHIND");
+}
+
+/// Un nodo cualquiera puede contestar el mismo resumen, pero eso no deja a otro al día: le
+/// serviría para que un testigo atrasado firmara con una lista vieja.
+#[sqlx::test]
+async fn a_stranger_cannot_say_that_nothing_is_missing(
+    _: PgPoolOptions,
+    options: PgConnectOptions,
+) {
+    let net = Net::new(options, &[WITNESS, 60]);
+    let (late, stranger) = (net.list("a", WITNESS).await, net.list("b", THIEF).await);
+    let addr = free_addr();
+    let w = net.start(&late, WITNESS, addr, &[]).await;
+    let _s = net
+        .start(&stranger, THIEF, free_addr(), &[(WITNESS, addr)])
+        .await;
+    until("conexión", async || w.status().nodes == 1).await;
+    // Unas cuantas comparaciones: hay una cada 20 revisiones.
+    let limit = Instant::now() + Duration::from_secs(8);
+    while Instant::now() < limit {
+        assert!(!w.status().synced);
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let refused = w.publish(&invite(100, "a", T0)).await.unwrap_err();
+    assert_eq!(refused.code(), "E_NODE_BEHIND");
+    assert_eq!(
+        late.summary().await.unwrap(),
+        stranger.summary().await.unwrap()
+    );
 }

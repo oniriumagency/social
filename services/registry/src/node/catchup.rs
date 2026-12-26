@@ -13,8 +13,21 @@ use crate::{RegistryError, Summary};
 type Id = [u8; 32];
 
 impl Inner {
-    /// Se pone al día con un nodo. Si lo consigue, lo anota.
+    /// Sirve para ponerse al día: es un nodo configurado o un testigo vigente. De los demás no
+    /// se puede fiar nadie para saber si falta algo, y podrían ocupar todos los turnos.
+    async fn is_reference(&self, peer: &TransportKey) -> bool {
+        let Some((_, node)) = self.identified().into_iter().find(|(p, _)| p == peer) else {
+            return false;
+        };
+        self.known.iter().any(|k| k.key == node)
+            || matches!(self.registry.witnesses().await, Ok((_, w)) if w.contains(&node))
+    }
+
+    /// Se pone al día con un nodo de referencia. Si lo consigue, lo anota.
     pub(super) async fn catch_up(&self, peer: TransportKey) {
+        if !self.is_reference(&peer).await {
+            return;
+        }
         // Pocas a la vez: descargar lo mismo de todos los nodos no sirve de nada.
         let Ok(_turn) = self.catching_up.acquire().await else {
             return;
