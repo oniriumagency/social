@@ -79,6 +79,8 @@ pub enum FieldType {
     Int,
     /// Entero no negativo.
     NonNegInt,
+    /// Hora fija: entero no negativo, múltiplo de [`MARK`].
+    Mark,
     /// Nivel de confianza: 1, 2 o 3.
     Level,
     /// Booleano.
@@ -197,8 +199,8 @@ pub const KINDS: &[KindSpec] = &[
     KindSpec {
         kind: "account.rotate",
         signer: SignerRole::RootOrRegistry,
-        fields: &[req("new_account", F::Hex32), req("effective_at", F::Int)],
-        rules: "effective_at >= created_at + 72 h y es una hora fija (múltiplo de 21600).",
+        fields: &[req("new_account", F::Hex32), req("effective_at", F::Mark)],
+        rules: "effective_at >= created_at + 72 h.",
     },
     KindSpec {
         kind: "device.grant",
@@ -381,6 +383,12 @@ fn check_field(name: &str, ty: FieldType, value: &Json) -> Result<(), CoreError>
                 return Err(schema(name, "no puede ser negativo"));
             }
         }
+        // En `account.rotate`, igual que en la lista (ADR-033, punto 8).
+        F::Mark => {
+            if !value.as_int().is_some_and(|n| n >= 0 && n % MARK == 0) {
+                return Err(schema(name, "debe ser una hora fija"));
+            }
+        }
         F::Level => {
             let n = value
                 .as_int()
@@ -507,10 +515,6 @@ fn check_rules(
         "account.profile" => facts.has_media = present("avatar"),
         "account.rotate" if int("effective_at") < created_at.saturating_add(ROTATE_DELAY) => {
             return Err(limit("effective_at", "el retraso mínimo es de 72 horas"));
-        }
-        // Igual que en la lista (ADR-033, punto 8): si no, un cambio aceptado aquí no cabría allí.
-        "account.rotate" if int("effective_at") % MARK != 0 => {
-            return Err(schema("effective_at", "debe ser una hora fija"));
         }
         "device.grant" => {
             // Solo se delega lo que un dispositivo puede firmar (ADR-021).

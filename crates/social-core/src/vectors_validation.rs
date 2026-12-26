@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use social_crypto::{SecretKey32, SigningKey};
 
 use crate::kinds::{DAY, ROTATE_DELAY};
-use crate::list::next_mark;
+use crate::list::{last_mark, next_mark};
 use crate::vectors::SuiteReport;
 use crate::{
     Attestation, CoreError, DeviceGrant, ErrorCode, Json, Tag, UnsignedEvent, ValidationContext,
@@ -636,7 +636,7 @@ fn invalid_cases() -> Result<Vec<(&'static str, String, ErrorCode)>, CoreError> 
     use ErrorCode as E;
     let rotate_soon = obj(vec![
         ("new_account", pkh(STRANGER).into()),
-        ("effective_at", Json::Int(T0 + ROTATE_DELAY - 1)),
+        ("effective_at", Json::Int(last_mark(T0 + ROTATE_DELAY))),
     ]);
     // Pasadas las 72 horas, pero no a una hora fija.
     let rotate_off_mark = obj(vec![
@@ -1065,7 +1065,7 @@ fn invalid_cases() -> Result<Vec<(&'static str, String, ErrorCode)>, CoreError> 
                 "account.rotate",
                 obj(vec![
                     ("new_account", pkh(STRANGER).into()),
-                    ("effective_at", Json::Int(T0 + ROTATE_DELAY - 1)),
+                    ("effective_at", Json::Int(last_mark(T0 + ROTATE_DELAY))),
                     ("extra", Json::Bool(true)),
                 ]),
             )?,
