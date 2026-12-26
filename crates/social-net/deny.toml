@@ -1,0 +1,59 @@
+# Dependencias del portero (ADR-031). Aquí no rige la lista de I-8 del deny.toml de la raíz:
+# libp2p trae su propia criptografía de transporte. Ningún crate de la raíz puede depender de
+# este, y este solo comparte `social-link`, que no tiene dependencias.
+
+[graph]
+all-features = true
+
+[advisories]
+version = 2
+yanked = "deny"
+unmaintained = "all"
+ignore = [
+  { id = "RUSTSEC-2024-0436", reason = "paste solo genera código al compilar en Linux (netlink-packet-core, de libp2p); no hay versión que lo sustituya" },
+]
+
+[licenses]
+version = 2
+allow = [
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "MIT",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "Unicode-3.0",
+  "Zlib",
+  "CC0-1.0",
+]
+confidence-threshold = 0.9
+unused-allowed-license = "allow"
+
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+# Excepciones aprobadas por el responsable el 2026-12-25, solo aquí: `ring` y `aws-lc-rs` para
+# cifrar el transporte (Noise y QUIC). `wrappers` lista quién puede traerlas. El resto de lo
+# prohibido en la raíz por roto o por ser una biblioteca de C sigue prohibido.
+deny = [
+  { crate = "openssl" },
+  { crate = "openssl-sys" },
+  { crate = "sodiumoxide" },
+  { crate = "libsodium-sys" },
+  { crate = "sha1" },
+  { crate = "md-5" },
+  # El portero no toca la criptografía del protocolo ni las bases de datos.
+  { crate = "social-crypto" },
+  { crate = "social-core" },
+  { crate = "sqlx" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

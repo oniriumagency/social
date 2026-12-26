@@ -49,7 +49,8 @@ social/
 │   ├── social-zones/          Catálogo y resolución de zonas
 │   ├── social-core-wasm/      Enlaces WASM
 │   ├── social-governor/       (F3) Gobernador de recursos
-│   ├── social-net/            (F3) Red entre nodos
+│   ├── social-link/           Canal local entre el administrador y el portero
+│   ├── social-net/            Portero: red entre nodos con libp2p. Workspace y deny.toml propios (ADR-031)
 │   └── social-storage/        (F3) Fragmentos, cifrado, auditorías
 ├── services/
 │   ├── gateway/               (F1) Pasarela
@@ -86,6 +87,7 @@ services/* ─▶ social-core, social-zones ─▶ social-crypto
 
 1. Solo `social-crypto` importa crates criptográficos. `deny.toml` y una comprobación en CI lo hacen cumplir.
 2. Ningún paquete de TypeScript importa una biblioteca criptográfica.
+   `social-net` queda fuera del workspace y de esa regla (ADR-031): solo comparte `social-link`, que no tiene dependencias, y ningún paquete depende de él.
 3. Los servicios no se importan entre sí. Se comunican por API.
 4. `registry` y `ledger` no comparten crates de modelo de datos con `gateway`.
 5. `apps/*` no contienen lógica de negocio: solo arranque, enrutado e integración con la plataforma.
@@ -114,7 +116,8 @@ Definidas en el `package.json` raíz. Son las únicas que usan humanos, agentes 
 | `pnpm spike:gobernador` | Sonda del spike S4 (`tools/governor-probe`): lee cada segundo batería, red medida, temperatura, CPU, memoria, disco libre y actividad del usuario, y escribe un informe de texto sin datos que identifiquen el equipo. `pnpm spike:gobernador <segundos> <archivo>`; por defecto 600 s. |
 | `pnpm check:rules` | Verifica que `CLAUDE.md` y `ANTIGRAVITY.md` comparten el mismo bloque de reglas. |
 | `pnpm check:rust` / `pnpm check:ts` | Formato, lint, tipos y pruebas de un solo lenguaje. Son los trabajos `rust` y `ts` de CI. `check:rust` necesita un PostgreSQL real en `DATABASE_URL` con un rol superusuario (`pnpm dev:infra` en local), porque las pruebas crean bases efímeras y comprueban que la contraseña usa SCRAM. Además aplica las migraciones a esa base. CI usa el PostgreSQL que traen las imágenes de Linux y Windows. |
-| `pnpm check:supply` | `cargo-deny` (licencias, orígenes, crates prohibidos, avisos de RustSec) y `pnpm audit`. Falla con cualquier vulnerabilidad o crate sin mantenimiento, directo o transitivo (`unmaintained = "all"`); cada excepción en `ignore` de `deny.toml` lleva su justificación en `reason`. |
+| `pnpm check:net` | Formato, clippy y pruebas del portero, que tiene su propio `Cargo.lock`. Las pruebas arrancan el programa compilado y conectan varios en la misma máquina. Es el trabajo `net` de CI. |
+| `pnpm check:supply` | `cargo-deny` del workspace y del portero, cada uno con su `deny.toml` (licencias, orígenes, crates prohibidos, avisos de RustSec) y `pnpm audit`. Falla con cualquier vulnerabilidad o crate sin mantenimiento, directo o transitivo (`unmaintained = "all"`); cada excepción en `ignore` de `deny.toml` lleva su justificación en `reason`. |
 | `pnpm check:secrets` | gitleaks sobre todo el historial. En local se omite con un aviso si gitleaks no está instalado; en CI es obligatorio. |
 | `pnpm check` | **Todo lo anterior que debe pasar antes de un PR:** fmt, lint, typecheck, test, vectors, spec sin cambios, reglas, dependencias y secretos. |
 
@@ -146,8 +149,9 @@ GitHub Actions. Matriz en `ubuntu-latest` y `windows-latest`; `macos-latest` par
 | `secrets` | Escáner de secretos sobre el diff y el historial |
 | `rules` | `pnpm check:rules`; límites de arquitectura |
 | `privacy` | Prueba de registros limpios y prueba de tráfico sin coordenadas |
+| `net` | `pnpm check:net`, en Linux y Windows |
 | `fuzz-build` | `pnpm check:fuzz`: los objetivos de `fuzz/` compilan y `fuzz/Cargo.lock` está al día |
-| `fuzz` (programado) | Fuzzing nocturno de análisis y validación de eventos (y de mensajes de red cuando existan). Las dependencias de `fuzz/` (`libfuzzer-sys`, con licencia NCSA, y sus dependencias de compilación) quedan fuera de `cargo deny`: son solo de pruebas, no entran en ningún binario distribuido y su grafo no comparte el del workspace |
+| `fuzz` (programado) | Fuzzing nocturno de análisis y validación de eventos, de entradas de la lista y del canal con el portero. Las dependencias de `fuzz/` (`libfuzzer-sys`, con licencia NCSA, y sus dependencias de compilación) quedan fuera de `cargo deny`: son solo de pruebas, no entran en ningún binario distribuido y su grafo no comparte el del workspace |
 | `desktop-build` | Compilación de Tauri en los tres sistemas |
 
 Reglas:

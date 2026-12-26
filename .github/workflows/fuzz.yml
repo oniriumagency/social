@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [json_parse, event_parse, event_validate, event_build]
+        target: [json_parse, event_parse, event_validate, event_build, list_entry, link_frame]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

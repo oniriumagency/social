@@ -1,0 +1,43 @@
+# El portero: red entre nodos con libp2p (ADR-031). Fuera del workspace, con su Cargo.lock y
+# su deny.toml, porque libp2p trae criptografía propia que I-8 prohíbe en el resto.
+[package]
+name = "social-net"
+description = "Portero del nodo de Social: transporta mensajes entre nodos y no decide nada"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+license = "Apache-2.0"
+
+[workspace]
+members = ["."]
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+dbg_macro = "deny"
+todo = "deny"
+print_stdout = "warn"
+
+[dependencies]
+futures = "0.3.34"
+libp2p = { version = "0.57.1", default-features = false, features = [
+  "macros",
+  "noise",
+  "ping",
+  "quic",
+  "request-response",
+  "tcp",
+  "tokio",
+  "yamux",
+] }
+social-link = { path = "../social-link" }
+tokio = { version = "1.55.0", features = ["macros", "rt", "sync"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

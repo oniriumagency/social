@@ -13,6 +13,8 @@ const isWindows = process.platform === "win32";
 // Sin telemetría de herramientas (CLAUDE.md §8).
 const env = { ...process.env, TURBO_TELEMETRY_DISABLED: "1", DO_NOT_TRACK: "1" };
 
+const NET = "crates/social-net/Cargo.toml";
+
 /** Pasos de cada orden. Cada paso es [programa, ...argumentos]. */
 const STEPS = {
   fmt: [
@@ -40,12 +42,30 @@ const STEPS = {
     ["pnpm", "exec", "turbo", "run", "test:vectors", "--filter", "@social/core"],
   ],
   // Cadena de suministro (docs/11 §5): licencias, orígenes, crates prohibidos y avisos de seguridad.
+  // El portero tiene su propio Cargo.lock y su propia política (ADR-031).
   "check:supply": [
     ["cargo", "deny", "--locked", "check"],
+    ["cargo", "deny", "--locked", "--manifest-path", NET, "check"],
     ["pnpm", "audit", "--prod", "--audit-level", "moderate"],
   ],
   // Los objetivos de fuzz/ compilan con su archivo de bloqueo (CI, trabajo fuzz-build).
   "check:fuzz": [["cargo", "check", "--locked", "--manifest-path", "fuzz/Cargo.toml", "--bins"]],
+  // El portero, fuera del workspace (CI, trabajo net).
+  "check:net": [
+    ["cargo", "fmt", "--manifest-path", NET, "--check"],
+    [
+      "cargo",
+      "clippy",
+      "--locked",
+      "--manifest-path",
+      NET,
+      "--all-targets",
+      "--",
+      "-D",
+      "warnings",
+    ],
+    ["cargo", "test", "--locked", "--manifest-path", NET],
+  ],
 };
 
 STEPS.lint = [...STEPS["lint:rust"], ...STEPS["lint:ts"]];
@@ -73,6 +93,7 @@ STEPS["check:ts"] = [
 STEPS.check = [
   ["node", "scripts/check-agent-rules.mjs"],
   ...STEPS["check:rust"],
+  ...STEPS["check:net"],
   ...STEPS["check:ts"],
   ["pnpm", "run", "test:vectors"],
   ...STEPS["check:supply"],

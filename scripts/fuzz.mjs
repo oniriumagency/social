@@ -13,7 +13,14 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const isWindows = process.platform === "win32";
 const fuzzDir = join(root, "fuzz");
-const TARGETS = ["json_parse", "event_parse", "event_validate", "event_build", "list_entry"];
+const TARGETS = [
+  "json_parse",
+  "event_parse",
+  "event_validate",
+  "event_build",
+  "list_entry",
+  "link_frame",
+];
 
 const args = process.argv.slice(2).filter((a) => a !== "--");
 const targets = args[0] ? [args[0]] : TARGETS;

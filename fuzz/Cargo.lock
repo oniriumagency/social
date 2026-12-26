@@ -474,7 +474,12 @@ version = "0.0.0"
 dependencies = [
  "libfuzzer-sys",
  "social-core",
+ "social-link",
 ]
+
+[[package]]
+name = "social-link"
+version = "0.0.0"
 
 [[package]]
 name = "subtle"
