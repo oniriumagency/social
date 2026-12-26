@@ -15,7 +15,9 @@ hex = "0.4.3"
 social-core = { path = "../../crates/social-core" }
 # I-8: la firma del testigo pasa por social-crypto.
 social-crypto = { path = "../../crates/social-crypto" }
+social-link = { path = "../../crates/social-link" }
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "macros", "migrate"] }
+tokio = { version = "1.54.2", features = ["io-util", "macros", "process", "rt", "sync", "time"] }
 
 [dev-dependencies]
-tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros"] }
+tokio = { version = "1.54.2", features = ["rt-multi-thread"] }

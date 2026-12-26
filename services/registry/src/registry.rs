@@ -384,6 +384,43 @@ impl Registry {
             .collect()
     }
 
+    /// Número y llaves del conjunto de testigos vigente.
+    ///
+    /// # Errors
+    /// Un fallo de la base de datos.
+    pub async fn witnesses(&self) -> Result<(i64, Vec<[u8; 32]>), RegistryError> {
+        let mut conn = self.pool.acquire().await?;
+        let sets = store::load_sets(&mut conn, &self.genesis).await?;
+        let set = sets.current();
+        Ok((set, sets.witness_set(set).unwrap_or_default()))
+    }
+
+    /// Comprueba la forma y las firmas de una entrada, sin la lista. Devuelve su
+    /// identificador.
+    ///
+    /// # Errors
+    /// El código de la primera regla que falle.
+    pub async fn check(&self, raw: &[u8]) -> Result<[u8; 32], RegistryError> {
+        let mut conn = self.pool.acquire().await?;
+        let sets = store::load_sets(&mut conn, &self.genesis).await?;
+        Ok(*check_entry(raw, &sets)?.id())
+    }
+
+    /// Une a una entrada las firmas de varios testigos. No la guarda ni comprueba las
+    /// firmas: lo hace [`Self::import`].
+    ///
+    /// # Errors
+    /// `E_SCHEMA` si `raw` no es una entrada.
+    pub fn confirm(
+        &self,
+        raw: &[u8],
+        set: i64,
+        mut signatures: Vec<([u8; 32], [u8; 64])>,
+    ) -> Result<Vec<u8>, RegistryError> {
+        signatures.sort_unstable();
+        with_confirmation(raw, set, &signatures)
+    }
+
     fn require_proofs(&self) -> Result<(), RegistryError> {
         if self.proofs.available() {
             Ok(())

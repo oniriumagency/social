@@ -105,11 +105,35 @@ El nodo son dos programas (ADR-031, ADR-035). El **administrador** comprueba, fi
 - **Entre porteros:** protocolo `/social/node/1`. Un flujo por petición; cada sentido lleva 4 bytes de longitud (sin signo, el byte alto primero) y el contenido. Cada dirección se atiende por QUIC y por TCP (Noise y Yamux) con el mismo puerto; quien llama prueba QUIC y después TCP. `ListenFailed` significa que falló al menos uno de los dos.
 - **Topes de entrada:** 4 conexiones por dirección de origen (en IPv6, por red /64), 16 a medio abrir, y las que fije `Start` en total. La llave de transporte es gratis, así que contar solo por llave no frenaría a nadie. La dirección solo vive en memoria mientras dura la conexión (I-4).
 - **Las llamadas propias van aparte:** 32 plazas que nadie de fuera puede ocupar, para que el nodo siempre llegue a los testigos.
-- **Peticiones:** 4 a la vez por nodo, 30 s cada una, y 64 sin contestar entre todas las que llegan por conexiones ajenas. Cada conexión puede ocupar unos 4 MiB; cuenta para elegir el máximo de `Start`. Una conexión sin uso se cierra a los 10 minutos.
+- **Peticiones:** 4 a la vez por nodo en cada sentido (8 flujos por conexión), 30 s cada una, y 64 sin contestar entre todas las que llegan por conexiones ajenas. Cada conexión puede ocupar unos 8 MiB; cuenta para elegir el máximo de `Start`. Una conexión sin uso se cierra a los 10 minutos.
 - **La llave de transporte** nace en memoria en cada arranque. No dice quién es el nodo: eso lo comprueba el administrador.
 - **IP (I-4).** El portero no escribe registros. Al administrador solo le dice sus propias direcciones y las que él mismo mandó llamar, nunca la de quien se conecta.
 
 **Falta:** bloquear a quien reincide (§3), que también tiene que vivir en el portero porque el administrador no ve la dirección; y relevo y conexión directa entre dos casas. Un nodo sin puerto abierto puede llamar a uno que sí lo tenga, y por esa conexión se piden cosas los dos.
+
+### 3.2 Lo que se dicen dos administradores (F1)
+
+Está en `services/registry` (`node`). Cada mensaje es un byte de tipo y los campos; las entradas viajan en sus bytes canónicos (`06` §11).
+
+| Petición | Contenido | Respuesta |
+| :-- | :-- | :-- |
+| 1 `Hello` | Llave del nodo (32), `expires_at` (8, el byte alto primero) y firma (64) | 1 `Hello`, con los mismos campos del otro |
+| 2 `Sign` | Una entrada sin confirmar | 3 `Signed`: conjunto (8) y firma (64); o 4 `Confirmed`, con la entrada confirmada |
+| 3 `Confirmed` | Una entrada confirmada | 2 `Done` |
+
+A `Sign` y `Confirmed` se puede contestar también 5 `Error`, con un código estable.
+
+- **Quién es cada nodo.** `Hello` firma `SHA-256(JCS(["social/node/v1", llave de transporte en hexadecimal, expires_at]))` con la llave del nodo. La llave de transporte no se envía: es la de esa conexión, así que copiar la firma en otra no sirve. Vale 24 horas, con 10 minutos de margen entre relojes, y se renueva a la mitad.
+- **Primero, presentarse.** Se presenta quien llama. Se corta a quien pida otra cosa antes, envíe un mensaje roto, no se presente en 60 s o conteste con una llave distinta de la conocida.
+- **Llave de un testigo.** Es la misma con la que firma la lista. Cada uso firma un dominio distinto.
+- **Entrada nueva.** El nodo que la recibe la pide firmar a los testigos conectados, comprueba cada firma, y con más de dos tercios la guarda y la reparte. Si no llega a ese número contesta `E_WITNESSES_UNAVAILABLE` y vale reintentar con la misma entrada.
+- **Turnos.** El administrador hace como mucho 3 peticiones a la vez a un mismo nodo, más `Hello`. Las demás esperan.
+- **Reparto.** Todo nodo comprueba lo que recibe (I-9) y, si es nuevo, lo pasa a los demás en el mismo orden.
+- **Cortes.** Los hace el testigo único al pasar cada hora fija.
+- **Estado.** El administrador sabe si el portero vive, si escucha y cuántos nodos hay conectados, para que la interfaz diga cuál de los dos falla.
+- **IP (I-4).** El administrador no guarda ni escribe ninguna dirección. Las que el operador configura están solo en memoria.
+
+**Falta:** ponerse al día tras una ausencia, y con ello las entradas de más de 1 MiB y lo que se pierda en el reparto; acordar los cortes entre varios testigos; el programa ejecutable, que necesita las llaves de arranque de la lista; y volver a abrir un portero que se cierra.
 
 ## 4. Durabilidad y réplicas
 

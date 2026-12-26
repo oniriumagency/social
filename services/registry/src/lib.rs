@@ -1,8 +1,8 @@
 //! Lista pública de verificación (`docs/06` §11, ADR-030, ADR-033 y ADR-034; F1-T28).
 //!
 //! Cada nodo guarda su copia en una base de datos propia (I-5). Este crate es el
-//! administrador de la lista: comprueba, firma como testigo si le toca, y guarda. No abre
-//! conexiones de red.
+//! administrador: comprueba, firma como testigo si le toca, y guarda. No abre conexiones de
+//! red: [`node`] habla con los demás a través del portero.
 //!
 //! - [`Registry::submit`]: una entrada nueva llega a un testigo, que la comprueba y la firma.
 //! - [`Registry::import`]: una entrada ya confirmada llega de otro nodo.
@@ -12,6 +12,7 @@
 //! Mientras no haya sistema de pruebas (F1-T29), [`NoProofs`] hace que se rechace todo.
 
 mod error;
+pub mod node;
 mod proofs;
 mod registry;
 mod rules;
