@@ -33,7 +33,8 @@ pub enum Standing {
 /// El servicio no contesta, no lo puede saber o no demuestra ser el que escribió `file`. No
 /// significa que la cuenta no tenga nivel.
 pub async fn standing(file: &Path, account: &[u8; 32], at: i64) -> io::Result<Standing> {
-    let found: [u8; FILE_LEN] = std::fs::read(file)?
+    let found: [u8; FILE_LEN] = tokio::fs::read(file)
+        .await?
         .try_into()
         .map_err(|_| io::ErrorKind::InvalidData)?;
     let port = u16::from_be_bytes([found[0], found[1]]);

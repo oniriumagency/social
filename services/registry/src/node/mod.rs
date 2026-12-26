@@ -165,6 +165,8 @@ struct Inner {
     /// Última vez que tuvo todo lo que tenía un nodo de confianza para esto.
     synced_at: AtomicI64,
     catching_up: Semaphore,
+    /// Cambios de testigos que se descargan a la vez de nodos que no son de referencia.
+    changing: Semaphore,
 }
 
 /// Un nodo en marcha. Al soltar todas sus copias se cierra, y con él su portero.
@@ -210,6 +212,7 @@ impl Node {
             settling: Semaphore::new(1),
             synced_at: AtomicI64::new(i64::MIN),
             catching_up: Semaphore::new(CATCHING_UP),
+            changing: Semaphore::new(CATCHING_UP),
         });
         let main = tokio::spawn(run(Arc::clone(&inner), events, config.tick));
         Ok(Self { inner, main })

@@ -13,9 +13,11 @@
 //!
 //! Mientras no haya sistema de pruebas (F1-T29), [`NoProofs`] hace que se rechace todo.
 
+pub mod app;
 mod error;
 mod levels;
 pub mod node;
+mod private;
 mod proofs;
 mod registry;
 mod rules;

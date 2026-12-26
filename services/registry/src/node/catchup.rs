@@ -5,6 +5,7 @@ use std::sync::atomic::Ordering;
 
 use social_core::list::{MAX_CUT_BYTES, confirmed_digest};
 use social_link::TransportKey;
+use tokio::sync::Semaphore;
 
 use super::Inner;
 use super::wire::{PART_BYTES, Reply, Request};
@@ -23,9 +24,13 @@ impl Inner {
             || matches!(self.registry.witnesses().await, Ok((_, w)) if w.contains(&node))
     }
 
-    /// Se pone al día con un nodo de referencia. Si lo consigue, lo anota.
+    /// Se pone al día con un nodo de referencia. Si lo consigue, lo anota. De los demás solo
+    /// toma los cambios de testigos.
     pub(super) async fn catch_up(&self, peer: TransportKey) {
         if !self.is_reference(&peer).await {
+            let changes = self.pull_witness_changes(peer);
+            // Si se corta, la próxima vez sigue donde quedó.
+            let _ = tokio::time::timeout(super::CATCH_UP_LIMIT, changes).await;
             return;
         }
         // Pocas a la vez: descargar lo mismo de todos los nodos no sirve de nada.
@@ -38,6 +43,25 @@ impl Inner {
         }
     }
 
+    /// Toma los cambios de testigos de un nodo que no es de referencia. Van firmados por los
+    /// testigos anteriores o por la llave de emergencia, así que da igual quién los traiga. Sin
+    /// esto, quien tenga de testigo a un ladrón nunca sabría que ya se nombró a otro. No dice
+    /// nada de si falta algo más.
+    async fn pull_witness_changes(&self, peer: TransportKey) -> Result<(), RegistryError> {
+        let Some(theirs) = self.summary_of(peer).await else {
+            return Ok(());
+        };
+        for number in 2..=theirs.set {
+            if !self
+                .pull_witness_set(peer, number, Some(&self.changing))
+                .await?
+            {
+                break;
+            }
+        }
+        Ok(())
+    }
+
     /// Verdadero si este nodo tiene ya todo lo que tiene `peer`.
     async fn pull(&self, peer: TransportKey) -> Result<bool, RegistryError> {
         let Some(theirs) = self.summary_of(peer).await else {
@@ -48,7 +72,7 @@ impl Inner {
             return Ok(true);
         }
         for number in 2..=theirs.set {
-            if !self.pull_witness_set(peer, number).await? {
+            if !self.pull_witness_set(peer, number, None).await? {
                 return Ok(false);
             }
         }
@@ -81,11 +105,14 @@ impl Inner {
         }
     }
 
-    /// Aplica el cambio de testigos `number` del otro nodo, si no es el que ya hay.
+    /// Aplica el cambio de testigos `number` del otro nodo, si no es el que ya hay. Con
+    /// `turns`, espera turno solo cuando ya comprobó que el cambio es bueno: así no los ocupa
+    /// quien no trae nada.
     async fn pull_witness_set(
         &self,
         peer: TransportKey,
         number: i64,
+        turns: Option<&Semaphore>,
     ) -> Result<bool, RegistryError> {
         let request = Request::WitnessSet(number);
         let Some(Reply::WitnessSet(raw)) = self.call(peer, &request).await else {
@@ -93,6 +120,13 @@ impl Inner {
         };
         let Some(pending) = self.registry.check_witness_set(&raw, number).await? else {
             return Ok(true);
+        };
+        let _turn = match turns {
+            Some(turns) => match turns.acquire().await {
+                Ok(turn) => Some(turn),
+                Err(_) => return Ok(false),
+            },
+            None => None,
         };
         // La cuenta va firmada en el cambio, así que limita lo que el otro puede mandar.
         let mut ids: Vec<Id> = Vec::new();
