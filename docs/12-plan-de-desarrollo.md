@@ -76,7 +76,7 @@ Plan completo de cero a fin. Cada tarea está pensada para que un agente la comp
 | ID | Tarea | Entregable y criterio de aceptación | Dep. |
 | :-- | :-- | :-- | :-- |
 | F1-T16 | Sistema de diseño | `packages/ui`: componentes base, temas claro y oscuro, accesibilidad AA. `packages/i18n` con español e inglés; ningún texto fijo en componentes (regla de lint). | G0 |
-| F1-T17 | Cliente de API y estado | `packages/app`: cliente tipado desde OpenAPI, verificación de firma de todo evento recibido, caché de consultas. | T03, F0-T08 |
+| F1-T17 | Cliente de API y estado | `packages/app`: cliente tipado desde OpenAPI, verificación de firma de todo evento recibido, caché de consultas. Incluye `GET /v1/events/{id}`, que ninguna otra tarea recogía. | T03, F0-T08 |
 | F1-T18 | Gestión de llaves en el cliente | Generación de llave raíz y de dispositivo, delegación, almacenamiento según el resultado de S5, frase de recuperación con confirmación. La llave privada nunca sale del módulo de llaves ni aparece en el estado de la interfaz. | T17, S5 |
 | F1-T19 | Web: bienvenida | Crear cuenta con invitación, copia de seguridad de la frase, elección de zona (manual o con sugerencia), explicación clara de la privacidad de ubicación. | T30, T07, T18 |
 | F1-T20 | Web: feed y composición | Selector de escala (barrio a global) y de zona concreta, composición con zona y modo, adjuntar imágenes con limpieza de metadatos en el cliente. | T08, T12, T19 |

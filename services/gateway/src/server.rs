@@ -8,20 +8,26 @@ use axum::extract::{MatchedPath, Request};
 use axum::http::Method;
 use axum::middleware::{self, Next};
 use axum::response::Response;
-use axum::routing::{get, post};
 use tokio::net::TcpListener;
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
 use crate::error::ApiError;
-use crate::info::get_info;
-use crate::ingest::post_event;
 use crate::redact::ClientIp;
 use crate::state::AppState;
 
+/// Rutas de la API v1 con su descripción: la OpenAPI sale de aquí, así que no puede faltar
+/// ni sobrar una.
+pub(crate) fn routes() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .routes(routes!(crate::info::get_info))
+        .routes(routes!(crate::ingest::post_event))
+        .routes(routes!(crate::event::get_event))
+}
+
 /// Router de la API v1.
 pub fn app(state: AppState) -> Router {
-    Router::new()
-        .route("/v1/info", get(get_info))
-        .route("/v1/events", post(post_event))
+    Router::from(routes())
         .method_not_allowed_fallback(|| async { ApiError::method_not_allowed() })
         .fallback(|| async { ApiError::not_found() })
         .layer(middleware::from_fn(trace))

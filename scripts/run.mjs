@@ -25,6 +25,15 @@ const STEPS = {
     ["cargo", "fmt", "--all", "--check"],
     ["pnpm", "exec", "prettier", "--check", "--log-level", "warn", "."],
   ],
+  // Esquemas de los eventos y OpenAPI de la pasarela, generados desde el código.
+  "spec:gen": [
+    ["cargo", "run", "--locked", "-p", "xtask", "--", "spec"],
+    ["cargo", "run", "--locked", "-p", "social-gateway", "--example", "openapi"],
+  ],
+  "spec:check": [
+    ["cargo", "run", "--locked", "-p", "xtask", "--", "spec", "--check"],
+    ["cargo", "run", "--locked", "-p", "social-gateway", "--example", "openapi", "--", "--check"],
+  ],
   "lint:rust": [
     ["cargo", "clippy", "--workspace", "--all-targets", "--locked", "--", "-D", "warnings"],
   ],
@@ -77,8 +86,7 @@ STEPS["check:rust"] = [
   ["cargo", "fmt", "--all", "--check"],
   ...STEPS["lint:rust"],
   ...STEPS["test:rust"],
-  // Esquemas de spec/ sin deriva (trabajo `spec` de docs/11 §5).
-  ["cargo", "run", "--locked", "-p", "xtask", "--", "spec", "--check"],
+  ...STEPS["spec:check"],
   // Consultas SQL verificadas contra la base real y caché `.sqlx` al día (F1-T02).
   ["node", "scripts/gateway.mjs", "prepare", "--check"],
 ];

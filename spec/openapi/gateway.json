@@ -1,0 +1,310 @@
+{
+  "components": {
+    "schemas": {
+      "Accepted": {
+        "description": "Respuesta de una ingesta correcta.",
+        "properties": {
+          "id": {
+            "description": "Identificador del evento, en hexadecimal.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "ErrorBody": {
+        "description": "Cuerpo de toda respuesta de error. Solo describe la API: lo escribe [`ApiError`].",
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorDetail",
+            "description": "El error."
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      },
+      "ErrorCode": {
+        "description": "Código estable (docs/06 §6).",
+        "enum": [
+          "E_EVENT_TOO_LARGE",
+          "E_JSON_INVALID",
+          "E_JSON_DUPLICATE_KEY",
+          "E_JSON_FLOAT",
+          "E_JSON_NULL",
+          "E_JSON_INT_RANGE",
+          "E_JSON_NOT_CANONICAL",
+          "E_SCHEMA",
+          "E_UNKNOWN_FIELD",
+          "E_VERSION_UNSUPPORTED",
+          "E_PUBKEY_INVALID",
+          "E_ID_MISMATCH",
+          "E_SIG_INVALID",
+          "E_TEXT_NOT_NFC",
+          "E_LIMIT_EXCEEDED",
+          "E_SIGNER_ROLE",
+          "E_DELEGATION_MISSING",
+          "E_DELEGATION_REVOKED",
+          "E_DELEGATION_EXPIRED",
+          "E_DELEGATION_SCOPE",
+          "E_ATTESTATION_MISSING",
+          "E_LEVEL_INSUFFICIENT",
+          "E_ENTRY_TOO_LARGE",
+          "E_ENTRY_WINDOW",
+          "E_WITNESS_SET_UNKNOWN",
+          "E_WITNESS_QUORUM",
+          "E_WITNESS_SET_SUCCESSOR",
+          "E_CUT_CONTINUITY",
+          "E_CUT_GROUP",
+          "E_CUT_TOO_SMALL",
+          "E_CUT_STALE",
+          "E_NOT_FOUND",
+          "E_METHOD_NOT_ALLOWED",
+          "E_INTERNAL",
+          "E_CLOCK_SKEW",
+          "E_KIND_NOT_ACCEPTED",
+          "E_LEVEL_UNAVAILABLE"
+        ],
+        "type": "string"
+      },
+      "ErrorDetail": {
+        "description": "Detalle de un error.",
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ErrorCode",
+            "description": "Código estable."
+          },
+          "message": {
+            "description": "Mensaje para desarrolladores. No se muestra a la persona.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "type": "object"
+      },
+      "Info": {
+        "description": "Respuesta de `GET /v1/info`.",
+        "properties": {
+          "catalog_version": {
+            "description": "Versión del catálogo de zonas. Ausente hasta F1-T06.",
+            "type": "string"
+          },
+          "gateway_version": {
+            "description": "Versión de esta pasarela.",
+            "type": "string"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/Limits",
+            "description": "Límites de los eventos."
+          },
+          "protocol_versions": {
+            "description": "Versiones de protocolo que la pasarela acepta.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "registry_keys": {
+            "description": "Llaves públicas vigentes del registro, en hexadecimal (`SOCIAL_REGISTRY_KEYS`).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "gateway_version",
+          "protocol_versions",
+          "registry_keys",
+          "limits"
+        ],
+        "type": "object"
+      },
+      "Limits": {
+        "description": "Límites que comprueba el núcleo.",
+        "properties": {
+          "max_event_bytes": {
+            "description": "Tamaño máximo de un evento serializado, en bytes.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "max_tags": {
+            "description": "Número máximo de etiquetas.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "max_event_bytes",
+          "max_tags"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "API v1 (docs/06 §6). Generada desde services/gateway: no se edita a mano.",
+    "license": {
+      "identifier": "AGPL-3.0-only",
+      "name": "AGPL-3.0-only"
+    },
+    "title": "Pasarela de Social",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/events": {
+      "post": {
+        "operationId": "post_event",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "El evento, según spec/schemas/envelope.schema.json",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Accepted"
+                }
+              }
+            },
+            "description": "Ya estaba"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Accepted"
+                }
+              }
+            },
+            "description": "Es nuevo"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No es válido"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Es demasiado grande"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fallo interno"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No se pudo consultar el nivel; vale reintentar"
+          }
+        },
+        "summary": "Recibe un evento firmado, en sus bytes canónicos. Repetirlo no hace nada."
+      }
+    },
+    "/v1/events/{id}": {
+      "get": {
+        "operationId": "get_event",
+        "parameters": [
+          {
+            "description": "Identificador, en hexadecimal",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "El evento, según spec/schemas/envelope.schema.json"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No está, o se borró"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fallo interno"
+          }
+        },
+        "summary": "Un evento con su firma."
+      }
+    },
+    "/v1/info": {
+      "get": {
+        "operationId": "get_info",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Info"
+                }
+              }
+            },
+            "description": "Datos de la pasarela"
+          }
+        },
+        "summary": "Versión de protocolo, llaves del registro y límites."
+      }
+    }
+  }
+}

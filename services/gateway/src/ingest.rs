@@ -14,8 +14,9 @@ use axum::http::StatusCode;
 use serde::Serialize;
 use social_core::vectors::MemoryContext;
 use social_core::{Attestation, ErrorCode, MAX_EVENT_BYTES, validate_event};
+use utoipa::ToSchema;
 
-use crate::error::{ApiCode, ApiError};
+use crate::error::{ApiCode, ApiError, ErrorBody};
 use crate::levels::{self, Standing};
 use crate::state::AppState;
 use crate::store::{self, Lookup};
@@ -26,13 +27,30 @@ pub const MAX_CLOCK_SKEW_SECS: i64 = 600;
 pub const EPHEMERAL_KINDS: &[&str] = &["auth.request"];
 
 /// Respuesta de una ingesta correcta.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ToSchema)]
 pub struct Accepted {
     /// Identificador del evento, en hexadecimal.
     pub id: String,
 }
 
-/// Manejador de `POST /v1/events`. Responde 201 si el evento es nuevo y 200 si ya estaba.
+/// Recibe un evento firmado, en sus bytes canónicos. Repetirlo no hace nada.
+#[utoipa::path(
+    post,
+    path = "/v1/events",
+    request_body(
+        content = Object,
+        content_type = "application/json",
+        description = "El evento, según spec/schemas/envelope.schema.json"
+    ),
+    responses(
+        (status = 201, description = "Es nuevo", body = Accepted),
+        (status = 200, description = "Ya estaba", body = Accepted),
+        (status = 400, description = "No es válido", body = ErrorBody),
+        (status = 413, description = "Es demasiado grande", body = ErrorBody),
+        (status = 500, description = "Fallo interno", body = ErrorBody),
+        (status = 503, description = "No se pudo consultar el nivel; vale reintentar", body = ErrorBody),
+    )
+)]
 pub async fn post_event(
     State(state): State<AppState>,
     body: Body,

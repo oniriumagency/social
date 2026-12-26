@@ -11,7 +11,8 @@
         "../../Cargo.lock",
         "../../Cargo.toml",
         "../../rust-toolchain.toml",
-        "../../scripts/build-wasm.mjs"
+        "../../scripts/build-wasm.mjs",
+        "../../spec/openapi/*.json"
       ]
     },
     "lint": {

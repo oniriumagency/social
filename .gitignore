@@ -24,9 +24,9 @@ out/
 coverage/
 *.tsbuildinfo
 
-# WASM generado
+# WASM y tipos generados
 crates/social-core-wasm/pkg/
-packages/core/src/generated/
+packages/*/src/generated/
 
 # Tauri
 apps/desktop/src-tauri/target/

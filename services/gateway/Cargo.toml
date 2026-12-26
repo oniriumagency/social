@@ -20,6 +20,8 @@ social-core = { path = "../../crates/social-core" }
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "macros", "migrate"] }
 tokio = { version = "1.54.2", features = ["fs", "io-util", "rt-multi-thread", "macros", "net", "signal", "time"] }
 tracing = "0.1.44"
+utoipa = { version = "6.0.0", default-features = false, features = ["macros", "axum_extras"] }
+utoipa-axum = { version = "0.3.0", default-features = false }
 tracing-subscriber = { version = "0.3.23", features = ["fmt", "env-filter", "json"] }
 
 [dev-dependencies]

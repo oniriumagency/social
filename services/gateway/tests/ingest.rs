@@ -776,3 +776,41 @@ async fn the_public_list_wins_over_an_attestation(pool: PgPool) {
     let (status, body) = post(&state.with_levels(Some(file)), raw).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
 }
+
+async fn get(state: &AppState, id: &str) -> (StatusCode, Vec<u8>) {
+    let req = Request::builder()
+        .uri(format!("/v1/events/{id}"))
+        .body(Body::empty())
+        .unwrap();
+    let res = app(state.clone()).oneshot(req).await.unwrap();
+    assert_eq!(res.headers()["content-type"], "application/json");
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    (status, bytes.to_vec())
+}
+
+/// Un evento se sirve con sus bytes exactos, y deja de servirse al borrarlo.
+#[sqlx::test]
+async fn an_event_is_served_as_it_was_received(pool: PgPool) {
+    let s = suite("validation.json");
+    let vector = &list(&s, "valid")[0];
+    let raw = field(vector, "event");
+    let state = vector_state(&pool, created_at(raw)).await;
+    let (status, body) = post(&state, raw.to_owned()).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let id = body["id"].as_str().unwrap();
+    assert_eq!(get(&state, id).await, (StatusCode::OK, raw.into()));
+
+    let not_found = |(status, body): (StatusCode, Vec<u8>)| {
+        let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(body["error"]["code"], "E_NOT_FOUND");
+    };
+    not_found(get(&state, &"0".repeat(64)).await);
+    not_found(get(&state, "no-es-hexadecimal").await);
+    sqlx::query("UPDATE events SET deleted_at = now()")
+        .execute(&pool)
+        .await
+        .unwrap();
+    not_found(get(&state, id).await);
+}

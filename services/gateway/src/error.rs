@@ -10,6 +10,9 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde_json::json;
 use social_core::{CoreError, ErrorCode};
+use utoipa::openapi::schema::{ObjectBuilder, Type};
+use utoipa::openapi::{RefOr, Schema};
+use utoipa::{PartialSchema, ToSchema};
 
 /// Código de error de la API.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,6 +75,41 @@ impl fmt::Display for ApiCode {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.as_str())
     }
+}
+
+/// Los códigos, como lista cerrada en la OpenAPI: los del núcleo y los de la pasarela.
+impl PartialSchema for ApiCode {
+    fn schema() -> RefOr<Schema> {
+        let core = ErrorCode::ALL.iter().map(|&code| Self::Core(code));
+        let codes = core.chain(Self::GATEWAY.iter().copied());
+        ObjectBuilder::new()
+            .schema_type(Type::String)
+            .description(Some("Código estable (docs/06 §6)."))
+            .enum_values(Some(codes.map(Self::as_str)))
+            .into()
+    }
+}
+
+impl ToSchema for ApiCode {
+    fn name() -> std::borrow::Cow<'static, str> {
+        "ErrorCode".into()
+    }
+}
+
+/// Cuerpo de toda respuesta de error. Solo describe la API: lo escribe [`ApiError`].
+#[derive(Debug, ToSchema)]
+pub struct ErrorBody {
+    /// El error.
+    pub error: ErrorDetail,
+}
+
+/// Detalle de un error.
+#[derive(Debug, ToSchema)]
+pub struct ErrorDetail {
+    /// Código estable.
+    pub code: ApiCode,
+    /// Mensaje para desarrolladores. No se muestra a la persona.
+    pub message: String,
 }
 
 /// Error que la pasarela devuelve al cliente.

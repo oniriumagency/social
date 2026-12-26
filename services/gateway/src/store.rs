@@ -120,6 +120,17 @@ pub async fn context(
     Ok(ctx)
 }
 
+/// Bytes exactos de un evento, si está y no se ha borrado.
+pub async fn event(pool: &PgPool, id: &[u8; 32]) -> Result<Option<Vec<u8>>, DbError> {
+    sqlx::query_scalar!(
+        "SELECT raw FROM events WHERE id = $1 AND deleted_at IS NULL",
+        &id[..]
+    )
+    .fetch_optional(pool)
+    .await
+    .map_err(|e| DbError::from_sqlx("E_DB", &e))
+}
+
 /// Guarda un evento validado con sus bytes exactos. Devuelve `false` si ya estaba
 /// (la ingesta es idempotente por `id`).
 pub async fn insert_event(pool: &PgPool, event: &Event, raw: &[u8]) -> Result<bool, DbError> {

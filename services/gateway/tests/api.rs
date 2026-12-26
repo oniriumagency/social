@@ -56,6 +56,48 @@ async fn wrong_method_is_e_method_not_allowed() {
     assert_eq!(body["error"]["code"], "E_METHOD_NOT_ALLOWED");
 }
 
+/// La descripción publicada es la de las rutas de verdad.
+#[test]
+fn the_published_openapi_matches_the_routes() {
+    let path = format!(
+        "{}/../../spec/openapi/gateway.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let published = std::fs::read_to_string(path).expect("spec/openapi/gateway.json");
+    let current = social_gateway::openapi::document().expect("openapi");
+    assert_eq!(
+        published.replace("\r\n", "\n"),
+        current,
+        "ejecuta `pnpm spec:gen`"
+    );
+}
+
+/// Lo que contesta la pasarela lleva justo los campos que dice la descripción.
+#[tokio::test]
+async fn answers_have_the_described_fields() {
+    let doc: serde_json::Value =
+        serde_json::from_str(&social_gateway::openapi::document().expect("openapi")).expect("json");
+    let schemas = &doc["components"]["schemas"];
+    let keys = |v: &serde_json::Value| -> Vec<String> {
+        v.as_object().expect("object").keys().cloned().collect()
+    };
+    let required = |name: &str| -> Vec<String> {
+        let mut list: Vec<String> =
+            serde_json::from_value(schemas[name]["required"].clone()).expect("required");
+        list.sort();
+        list
+    };
+    let (_, info) = call("GET", "/v1/info").await;
+    assert_eq!(keys(&info), required("Info"));
+    assert_eq!(keys(&info["limits"]), required("Limits"));
+    let (_, error) = call("GET", "/v1/nope").await;
+    assert_eq!(keys(&error), required("ErrorBody"));
+    assert_eq!(keys(&error["error"]), required("ErrorDetail"));
+    let codes = schemas["ErrorCode"]["enum"].as_array().expect("codes");
+    assert!(codes.contains(&error["error"]["code"]));
+    assert!(codes.contains(&"E_SIG_INVALID".into()));
+}
+
 #[tokio::test]
 async fn core_errors_keep_their_code_on_the_wire() {
     for &code in ErrorCode::ALL {
