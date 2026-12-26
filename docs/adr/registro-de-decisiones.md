@@ -519,7 +519,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 
 ## ADR-035. Cómo se hablan el portero y el administrador
 
-- **Fecha y estado.** 2026-12-26. El responsable aprobó el 2026-12-25 el punto 5: las dependencias, sus excepciones y los trabajos de CI. El uso de la red sin gobernador (I-11) necesita su confirmación expresa. El resto son propuestas y se aceptan al fusionar este PR. Tarea relacionada: F1-T28. Concreta ADR-031.
+- **Fecha y estado.** 2026-12-26. El responsable aprobó el 2026-12-25 el punto 5: las dependencias, sus excepciones y los trabajos de CI. El 2026-12-26 aceptó expresamente la excepción a I-11, con el alcance que se indica abajo. El resto son propuestas y se aceptan al fusionar este PR. Tarea relacionada: F1-T28. Concreta ADR-031.
 - **Contexto.** ADR-031 separa la red (portero) de lo que comprueba y guarda (administrador), pero deja abierto el canal, la llave de transporte y la política de dependencias.
 - **Decisión.**
   1. **Canal por la entrada y la salida estándar.** El administrador arranca el portero como proceso hijo. No hay puerto local que otro programa pueda usar, ni contraseña que guardar, y al cerrarse uno se cierra el otro. Funciona igual en Linux y en Windows.
@@ -527,7 +527,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
   3. **Llave de transporte nueva en cada arranque,** solo en memoria. No es la llave del nodo ni la identifica. El administrador la autorizará con la llave del nodo por un plazo (ADR-031, punto 3).
   4. **El portero no decide nada.** No reintenta, no elige con quién hablar ni guarda direcciones. Solo aplica topes (`08` §3.1), entre ellos uno por dirección de origen, que solo él puede contar porque el administrador no la ve.
   5. **Dependencias.** `libp2p` 0.57.1 con QUIC, TCP, Noise, Yamux, petición-respuesta y ping. En `crates/social-net/deny.toml` se admiten `ring`, `aws-lc-rs` y `paste` (sin mantenimiento, solo al compilar en Linux). El `deny.toml` de la raíz no cambia.
-- **I-11 y el gobernador.** I-11 pide permiso del gobernador de recursos para usar la red, y el gobernador llega en F3. **Excepción, pendiente de la confirmación expresa del responsable:** hasta F3 el portero solo corre donde un operador lo enciende a propósito (testigos y servidores de la alfa), nunca dentro de la app de los usuarios, y con el máximo de conexiones que fija `Start`. El gobernador se conectará en esa orden, sin cambiar el portero.
+- **I-11 y el gobernador.** I-11 pide permiso del gobernador de recursos para usar la red, y el gobernador llega en F3. **Excepción decidida por el responsable:** hasta F3 el portero solo corre donde un operador lo enciende a propósito (testigos y servidores de la alfa), nunca dentro de la app de los usuarios, y con el máximo de conexiones que fija `Start`. El gobernador se conectará en esa orden, sin cambiar el portero.
 - **Descartado.** Un puerto local: obliga a autenticar a quien se conecta. Un socket de Unix o una tubería con nombre: dos códigos distintos según el sistema. JSON en el canal: los contenidos son bytes y habría que convertirlos.
 - **Consecuencias.**
   - El portero hereda los permisos del usuario. Quitarle el acceso al disco y al resto del sistema depende de cada sistema operativo y queda pendiente; ADR-031 pide permisos mínimos.
