@@ -30,6 +30,12 @@ pub enum CryptoError {
     PasskeyUnsupported,
     /// La persona no autorizó la passkey, tardó demasiado o ya no existe.
     PasskeyDenied,
+    /// Un compromiso de la lista es cero o no es un elemento del campo.
+    InvalidCommitment,
+    /// Esta identidad no está en la lista que se dio.
+    NotAMember,
+    /// No se pudo crear la prueba de pertenencia.
+    ProofFailure,
 }
 
 impl CryptoError {
@@ -50,6 +56,9 @@ impl CryptoError {
             Self::WebKeyFailure => "E_CRYPTO_WEB_KEY",
             Self::PasskeyUnsupported => "E_CRYPTO_PASSKEY_UNSUPPORTED",
             Self::PasskeyDenied => "E_CRYPTO_PASSKEY_DENIED",
+            Self::InvalidCommitment => "E_CRYPTO_COMMITMENT",
+            Self::NotAMember => "E_CRYPTO_NOT_A_MEMBER",
+            Self::ProofFailure => "E_CRYPTO_PROOF",
         }
     }
 }

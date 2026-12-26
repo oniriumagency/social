@@ -49,6 +49,21 @@ const STEPS = {
       "-D",
       "warnings",
     ],
+    // El sistema de pruebas usa otro camino en la web (ADR-041).
+    [
+      "cargo",
+      "clippy",
+      "--locked",
+      "-p",
+      "social-crypto",
+      "--features",
+      "membership",
+      "--target",
+      "wasm32-unknown-unknown",
+      "--",
+      "-D",
+      "warnings",
+    ],
   ],
   "lint:ts": [
     ["pnpm", "exec", "eslint", "--max-warnings", "0", "."],
@@ -70,6 +85,7 @@ const STEPS = {
   "check:supply": [
     ["cargo", "deny", "--locked", "check"],
     ["cargo", "deny", "--locked", "--manifest-path", NET, "check"],
+    ["node", "scripts/check-third-party.mjs"],
     ["pnpm", "audit", "--prod", "--audit-level", "moderate"],
   ],
   // Los objetivos de fuzz/ compilan con su archivo de bloqueo (CI, trabajo fuzz-build).
