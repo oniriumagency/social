@@ -20,6 +20,7 @@ const TARGETS = [
   "event_build",
   "list_entry",
   "link_frame",
+  "membership_proof",
 ];
 
 const args = process.argv.slice(2).filter((a) => a !== "--");

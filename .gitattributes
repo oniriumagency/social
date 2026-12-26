@@ -1,6 +1,8 @@
 # Finales de línea normalizados: LF en el repositorio y en la copia de trabajo,
 # también en Windows, para que fmt, vectores dorados y hashes coincidan en todos los sistemas.
 * text=auto eol=lf
+# Copias de bibliotecas ajenas, byte a byte (scripts/check-third-party.mjs).
+third_party/** -text
 
 *.png binary
 *.jpg binary

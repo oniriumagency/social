@@ -22,7 +22,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 - **Invariantes y amenazas.** Qué invariante o punto de `04` toca, si toca alguno.
 ```
 
-**Estado.** ADR-001 a ADR-015 salen de la auditoría del 2026-11-23 y el responsable los confirmó en la compuerta G0 el 2026-12-11, con dos notas: ADR-003 queda ligado a D-23 (el proveedor de documento candidato no tiene auditoría pública) y ADR-005 a D-20 (la llave del nodo de libp2p). ADR-016 a ADR-019 son decisiones del responsable del proyecto. ADR-020 y ADR-021 salen de F0-T06 y F0-T07 y los aceptó el responsable el 2026-11-24. ADR-022 y ADR-023 son decisiones del responsable del 2026-12-11 (D-19 y D-21). ADR-024 es una decisión del responsable del 2026-12-11 (D-22). ADR-025 sale de F1-T02 y lo aprobó el responsable el 2026-12-12. ADR-026 sale de F1-T03: el responsable aprobó el plan el 2026-12-12 y acepta al fusionar lo que el PR añadió. ADR-027 es una decisión del responsable del 2026-12-13 (D-25). ADR-028 y ADR-029 son decisiones del responsable del 2026-12-16; ADR-028 sustituye en parte a ADR-012 y amplía ADR-001. ADR-030, ADR-031 y ADR-032 salen de F1-T04: recogen decisiones del responsable del 2026-12-22 y añaden propuestas que cada uno señala; se aceptaron al fusionar su PR el 2026-12-23. ADR-033 sale de F1-T04 y se aceptó al fusionar su PR el 2026-12-26. ADR-034 sale de F1-T28: recoge una decisión del responsable del 2026-12-25 y se aceptó al fusionar su PR el 2026-12-26. ADR-035 sale de F1-T28 y se aceptó al fusionar su PR el 2026-12-26. ADR-036 a ADR-039 salen de F1-T28 y se aceptaron al fusionar sus PR el 2026-12-26. ADR-040 sale de F1-T18: recoge una decisión del responsable del 2026-12-26 y se acepta al fusionar su PR.
+**Estado.** ADR-001 a ADR-015 salen de la auditoría del 2026-11-23 y el responsable los confirmó en la compuerta G0 el 2026-12-11, con dos notas: ADR-003 queda ligado a D-23 (el proveedor de documento candidato no tiene auditoría pública) y ADR-005 a D-20 (la llave del nodo de libp2p). ADR-016 a ADR-019 son decisiones del responsable del proyecto. ADR-020 y ADR-021 salen de F0-T06 y F0-T07 y los aceptó el responsable el 2026-11-24. ADR-022 y ADR-023 son decisiones del responsable del 2026-12-11 (D-19 y D-21). ADR-024 es una decisión del responsable del 2026-12-11 (D-22). ADR-025 sale de F1-T02 y lo aprobó el responsable el 2026-12-12. ADR-026 sale de F1-T03: el responsable aprobó el plan el 2026-12-12 y acepta al fusionar lo que el PR añadió. ADR-027 es una decisión del responsable del 2026-12-13 (D-25). ADR-028 y ADR-029 son decisiones del responsable del 2026-12-16; ADR-028 sustituye en parte a ADR-012 y amplía ADR-001. ADR-030, ADR-031 y ADR-032 salen de F1-T04: recogen decisiones del responsable del 2026-12-22 y añaden propuestas que cada uno señala; se aceptaron al fusionar su PR el 2026-12-23. ADR-033 sale de F1-T04 y se aceptó al fusionar su PR el 2026-12-26. ADR-034 sale de F1-T28: recoge una decisión del responsable del 2026-12-25 y se aceptó al fusionar su PR el 2026-12-26. ADR-035 sale de F1-T28 y se aceptó al fusionar su PR el 2026-12-26. ADR-036 a ADR-039 salen de F1-T28 y se aceptaron al fusionar sus PR el 2026-12-26. ADR-040 sale de F1-T18: recoge una decisión del responsable del 2026-12-26 y se aceptó al fusionar su PR ese día. ADR-041 sale de F1-T29 y se acepta al fusionar su PR.
 
 | ADR | Decisión |
 | :-- | :-- |
@@ -66,6 +66,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 | 038 | La pasarela pregunta el nivel por un canal local |
 | 039 | El nodo es un solo programa que dice qué mitad falla |
 | 040 | La llave raíz en la web: 24 palabras y una copia cifrada que se abre con passkey |
+| 041 | El sistema de pruebas dentro de `social-crypto` |
 
 ---
 
@@ -639,5 +640,40 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
   - La passkey queda atada al dominio de la web. Cambiar de dominio obliga a usar la frase una vez.
   - En la web firma el navegador, no el crate auditado: la auditoría de G2 debe cubrir esa frontera.
   - **Un XSS puede quedarse con la cuenta entera si la persona acepta un toque.** No tiene que esperar a una renovación: puede pedir él mismo la huella o el PIN, con la misma ventana del navegador, y si la persona acepta obtiene el secreto. Sin ese toque solo puede firmar como el dispositivo mientras la página esté abierta: no puede llevarse la llave de dispositivo ni abrir la copia. Lo que lo evita es la CSP estricta y que no haya código de terceros (`10` §2).
-  - Medido solo en Chromium con un autenticador simulado, y en Windows por S5. Faltan Chrome, Edge y Firefox reales con este código, Android y Apple.
+  - **Probado por el responsable en Windows el 2026-12-26,** con este código y los navegadores reales: Chrome 159 y Edge 159 completan crear, firmar, renovar y no dejarse copiar. Edge no anuncia PRF al crear, pero sí da el secreto. Faltan Firefox, Android y Apple.
+  - **Una passkey guardada en Bitwarden no sirve:** su extensión se pone delante de la del navegador y no entrega el secreto (`E_CRYPTO_PASSKEY_UNSUPPORTED`). Si la persona elige su equipo, funciona. La pantalla debe avisarlo y dejar reintentar (F1-T19).
 - **Invariantes y amenazas.** I-3: el secreto sale del núcleo una sola vez, como frase para su dueño. I-8 sin cambios. `04`, fila «XSS y robo de llaves».
+
+## ADR-041. El sistema de pruebas dentro de `social-crypto`
+
+- **Fecha y estado.** 2026-12-26. El responsable aprobó el plan ese día, con las dependencias, sus excepciones y la copia de la biblioteca. También eligió ese día usar ya ProveKit 1.2.1, aunque obligue a cambiar más código ajeno. Los demás detalles son propuestas y se aceptan al fusionar este PR. Tarea relacionada: F1-T29. Aplica el punto 1 de ADR-030.
+- **Contexto.** ADR-030 eligió `semaphore-rs` con ProveKit para la alfa. Trae unos 300 paquetes, entre ellos criptografía que `deny.toml` prohíbe fuera de `social-crypto`, y tal como se publica no compila para la web.
+- **Decisión.**
+  1. **Entra por `social-crypto`, con la característica `membership`,** apagada por defecto. Solo la activan el servicio de la lista y el módulo de alta de la web. Ni la pasarela ni el portero llevan esos paquetes.
+  2. **Una copia en `third_party/semaphore-rs`,** la 0.6.2 publicada con cinco archivos cambiados:
+     - `Cargo.toml` pide ProveKit 1.2.1 en vez de la 1.0.3, y añade las tres dependencias que necesita la web, que el grafo ya tenía.
+     - `assets/30/semaphore.pkp` y `semaphore.pkv`, los datos del circuito, generados de nuevo para esa versión. El circuito (`noir/semaphore`) es el publicado.
+     - `src/provekit/circuit.rs` lee en la web esos datos sin comprimir, y `build.rs` los descomprime al compilar.
+
+     No se copian los datos de árboles de otra profundidad. Los comentarios y el `README` de la copia siguen nombrando la versión anterior: no se tocan, para cambiar lo mínimo.
+  3. **Otra copia, `provekit-whir` 0.3.0,** en la que solo cambia `Cargo.toml`: deja de pedir la versión en ensamblador de SHA-256 (`sha2-asm`), que no compila con el compilador de Windows. El cálculo es el mismo, en Rust o con las instrucciones del procesador.
+  4. **`pnpm check:supply` compara las dos copias con lo publicado:** cargo descarga cada paquete y comprueba su suma, y `scripts/check-third-party.mjs` compara el resto byte a byte y fija el contenido de los archivos cambiados.
+  5. **La interfaz son cuatro operaciones:** compromiso, código, crear prueba y comprobar prueba, más la raíz de un corte. Los valores exactos están en `06` §11.3.
+  6. **Una prueba que haga fallar a la biblioteca es una prueba falsa.** La comprobación recoge sus pánicos: un mensaje de la red no debe tumbar un nodo. No cubre la falta de memoria ni el desbordamiento de pila, que busca el objetivo de fuzzing, ni la web, donde un pánico aborta el módulo. Hoy la web solo crea pruebas.
+- **Descartado.**
+  - Usar ProveKit sin `semaphore-rs`: obligaría a escribir nosotros la preparación de la prueba (I-8).
+  - Un crate aparte: rompe la regla de un solo acceso a criptografía.
+  - ProveKit 1.0.3, la que fija la última `semaphore-rs` publicada (0.6.2): le faltan los arreglos de seguridad de la 1.2.
+- **Por qué ProveKit 1.2.1** (revisado el 2026-12-26 en el código y el historial públicos de [ProveKit](https://github.com/worldfnd/provekit) y [WHIR](https://github.com/worldfnd/whir)). La 1.2 trae arreglos de seguridad. No encontramos ninguno que alcanzara a nuestro circuito con la 1.0.3, pero **es una lectura nuestra, no una auditoría**, y es mejor no depender de ella:
+  - [Aviso #517](https://github.com/worldfnd/provekit/issues/517): con cero datos públicos, la constante 1 quedaba sin ligar. Lo arregla el cambio #524 (commit `890bbf98`), incluido desde la 1.2.0. Nuestro circuito tiene cuatro datos públicos.
+  - WHIR 0.3 liga las afirmaciones al historial de la prueba antes de sortear los retos ([#305](https://github.com/worldfnd/whir/pull/305)); la 0.2 se lo dejaba a quien la llama.
+  - El compilador se saltaba el primer dato público en uno de sus controles, que en el nuestro es la raíz.
+- **Cómo se generaron los datos del circuito.** Con las bibliotecas publicadas del compilador de Noir 1.0.0 (`provekit_nargo` y `provekit_noirc_driver`) y `provekit-r1cs-compiler` 1.2.1, sobre `noir/semaphore` sin cambios y `poseidon` v0.4.0 (commit `e105cdd5`), con los avisos tratados como errores. Dos ejecuciones dan los mismos bytes. En la llave, los cuatro datos públicos ocupan las posiciones 1 a 4 en el orden del circuito y todos aparecen en las restricciones. La seguridad configurada es de 128 bits.
+- **Excepciones en `deny.toml`.** Los paquetes de ProveKit y arkworks figuran como envoltorios de las bibliotecas criptográficas que usan. Tres avisos de paquetes sin mantenimiento, sin fallo conocido: `derivative` y `paste` solo generan código al compilar, y `atomic-polyfill` no se compila en nuestros destinos.
+- **Consecuencias.**
+  - **No se leyó el código de esos 300 paquetes.** El control automático no encuentra vulnerabilidades conocidas ni licencias incompatibles. Sigue en pie la condición de ADR-030: se audita o se cambia antes de G2.
+  - **La copia es más nuestra que antes:** nadie más publica `semaphore-rs` con ProveKit 1.2.1. Cuando World la publique, se vuelve a la suya. Si cambian los datos del circuito, cambian qué pruebas se aceptan: en la alfa exigiría una versión nueva de todos los nodos.
+  - La biblioteca no borra de memoria sus copias del secreto de identidad al crear una prueba.
+  - El circuito acepta el mensaje o su opuesto en el campo. No afecta: el mensaje sale de un hash y su opuesto no corresponde a ninguna entrada.
+  - En Chromium, crear una prueba tarda 0,25 a 0,4 s y comprobarla 0,1 s; con la CPU frenada 4 veces, 1,2 s y 0,3 s. El módulo ocupa 1,9 MB comprimido y la prueba, unos 200 KB.
+- **Invariantes y amenazas.** I-3 e I-8. `04`, filas del registro y del alta.

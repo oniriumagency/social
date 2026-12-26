@@ -10,17 +10,29 @@ license.workspace = true
 [lints]
 workspace = true
 
+# Pruebas de pertenencia (ADR-041): unos 240 crates más. Solo la activan el servicio de la
+# lista y el módulo de alta de la web; ni la pasarela ni el portero la llevan.
+[features]
+membership = ["dep:base64", "dep:semaphore-rs", "dep:semaphore-rs-poseidon", "dep:semaphore-rs-trees", "dep:serde_json"]
+
 # Solo este crate puede depender de bibliotecas criptográficas (deny.toml, I-8).
 # Toda dependencia nueva aquí exige aprobación humana (I-15).
 [dependencies]
 # Frase de recuperación de 24 palabras (ADR-040). Solo se usa la lista de palabras y su suma
 # de control, nunca su derivación de semilla.
 bip39 = { version = "3.0.0", default-features = false, features = ["alloc", "spanish", "zeroize"] }
+base64 = { version = "0.22.1", optional = true }
 blake3 = { version = "1.8.7", default-features = false, features = ["std"] }
 chacha20poly1305 = { version = "0.11.0", default-features = false, features = ["alloc", "zeroize"] }
 ed25519-dalek = { version = "3.0.0", default-features = false, features = ["fast", "zeroize"] }
 getrandom = "0.4.3"
 hkdf = "0.13.0"
+# Versión exacta: cambiarla cambia el sistema de pruebas (ADR-030). `third_party/` tiene la
+# copia que además compila para la web.
+semaphore-rs = { version = "=0.6.2", default-features = false, features = ["depth_30", "provekit"], optional = true }
+semaphore-rs-poseidon = { version = "=0.6.2", optional = true }
+semaphore-rs-trees = { version = "=0.6.2", optional = true }
+serde_json = { version = "1.0.154", optional = true }
 sha2 = { version = "0.11.1", default-features = false, features = ["zeroize"] }
 subtle = { version = "2.6.1", default-features = false }
 unicode-normalization = "0.1.26"
@@ -36,6 +48,8 @@ wasm-bindgen-futures = "0.4.80"
 web-sys = { version = "0.3.107", features = ["Crypto", "CryptoKey", "CryptoKeyPair", "SubtleCrypto"] }
 
 [dev-dependencies]
+# Las pruebas y clippy cubren también las pruebas de pertenencia.
+social-crypto = { path = ".", features = ["membership"] }
 hex = "0.4.3"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"

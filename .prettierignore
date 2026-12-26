@@ -3,6 +3,8 @@
 *.md
 pnpm-lock.yaml
 target/
+# Copias de bibliotecas ajenas: se comparan byte a byte con lo publicado.
+third_party/
 node_modules/
 dist/
 .turbo/

@@ -21,6 +21,9 @@ mod ed25519;
 mod error;
 mod hash;
 mod kdf;
+/// Pruebas de pertenencia anónimas. Solo con la característica `membership`.
+#[cfg(feature = "membership")]
+mod membership;
 mod phrase;
 mod rand;
 mod secret;
@@ -35,6 +38,8 @@ pub use ed25519::{
 pub use error::CryptoError;
 pub use hash::{Blake3Hasher, HASH_LEN, blake3, sha256};
 pub use kdf::hkdf_sha256;
+#[cfg(feature = "membership")]
+pub use membership::{MembershipIdentity, MembershipProof, membership_root, verify_membership};
 pub use phrase::{PHRASE_WORDS, PhraseLanguage, phrase_decode, phrase_encode};
 pub use rand::{fill_random, random_array};
 pub use secret::{SecretBytes, SecretKey32};

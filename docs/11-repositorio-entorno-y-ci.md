@@ -71,6 +71,7 @@ social/
 │   ├── emergency-key/         Llave de emergencia de la lista, sin conexión (ADR-034)
 │   ├── zone-pipeline/         Construcción del catálogo de zonas
 │   └── xtask/                 Tareas de mantenimiento en Rust
+├── third_party/               Copias de bibliotecas ajenas con cambios mínimos (ADR-041)
 ├── infra/
 │   ├── compose/               Docker Compose para desarrollo
 │   └── deploy/                Despliegue (F1)
@@ -118,7 +119,7 @@ Definidas en el `package.json` raíz. Son las únicas que usan humanos, agentes 
 | `pnpm check:rules` | Verifica que `CLAUDE.md` y `ANTIGRAVITY.md` comparten el mismo bloque de reglas. |
 | `pnpm check:rust` / `pnpm check:ts` | Formato, lint, tipos y pruebas de un solo lenguaje. Son los trabajos `rust` y `ts` de CI. `check:rust` necesita un PostgreSQL real en `DATABASE_URL` con un rol superusuario (`pnpm dev:infra` en local), porque las pruebas crean bases efímeras y comprueban que la contraseña usa SCRAM. Además aplica las migraciones a esa base. CI usa el PostgreSQL que traen las imágenes de Linux y Windows. |
 | `pnpm check:net` | Formato, clippy y pruebas del portero, que tiene su propio `Cargo.lock`. Las pruebas arrancan el programa compilado y conectan varios en la misma máquina. Es el trabajo `net` de CI. |
-| `pnpm check:supply` | `cargo-deny` del workspace y del portero, cada uno con su `deny.toml` (licencias, orígenes, crates prohibidos, avisos de RustSec) y `pnpm audit`. Falla con cualquier vulnerabilidad o crate sin mantenimiento, directo o transitivo (`unmaintained = "all"`); cada excepción en `ignore` de `deny.toml` lleva su justificación en `reason`. |
+| `pnpm check:supply` | `cargo-deny` del workspace y del portero, cada uno con su `deny.toml` (licencias, orígenes, crates prohibidos, avisos de RustSec), comparación de `third_party/` con lo publicado y `pnpm audit`. Falla con cualquier vulnerabilidad o crate sin mantenimiento, directo o transitivo (`unmaintained = "all"`); cada excepción en `ignore` de `deny.toml` lleva su justificación en `reason`. |
 | `pnpm check:secrets` | gitleaks sobre todo el historial. En local se omite con un aviso si gitleaks no está instalado; en CI es obligatorio. |
 | `pnpm check` | **Todo lo anterior que debe pasar antes de un PR:** fmt, lint, typecheck, test, vectors, spec sin cambios, reglas, dependencias y secretos. |
 

@@ -13,6 +13,7 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4.13"
 social-core = { path = "../crates/social-core" }
+social-crypto = { path = "../crates/social-crypto", features = ["membership"] }
 social-link = { path = "../crates/social-link" }
 
 [workspace]
@@ -59,3 +60,14 @@ path = "fuzz_targets/link_frame.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "membership_proof"
+path = "fuzz_targets/membership_proof.rs"
+test = false
+doc = false
+bench = false
+
+[patch.crates-io]
+semaphore-rs = { path = "../third_party/semaphore-rs" }
+provekit-whir = { path = "../third_party/provekit-whir" }

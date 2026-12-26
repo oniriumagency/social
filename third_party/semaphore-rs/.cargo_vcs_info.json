@@ -1,0 +1,6 @@
+{
+  "git": {
+    "sha1": "90ac12edf523692b1b3304345abc41a10aca2c3a"
+  },
+  "path_in_vcs": "crates/semaphore"
+}
