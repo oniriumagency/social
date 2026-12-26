@@ -500,7 +500,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 
 ## ADR-034. Llave de emergencia para nombrar testigos
 
-- **Fecha y estado.** 2026-12-26. El responsable decidió el 2026-12-25 que haya una llave de emergencia aparte. Los puntos 3, 4 y 5 son propuestas. El 3 cambia lo que aprobó ese día (que se apagara sola con cuatro testigos) y necesita su confirmación expresa. Tarea relacionada: F1-T28. Completa el punto 4 de ADR-030.
+- **Fecha y estado.** 2026-12-26. El responsable decidió el 2026-12-25 que haya una llave de emergencia aparte. Ese mismo día confirmó el punto 3, que sustituye a lo que había aprobado antes (que se apagara sola con cuatro testigos). Los puntos 4 y 5 son propuestas y se aceptan al fusionar. Tarea relacionada: F1-T28. Completa el punto 4 de ADR-030.
 - **Contexto.** En la alfa hay un solo testigo. Si pierde su llave, nadie confirma altas ni renovaciones, y tampoco se puede nombrar otro, porque el cambio lo firma el conjunto anterior.
 - **Decisión.**
   1. **Una llave aparte,** que el responsable crea y guarda fuera de línea. Su parte pública va en el software, junto al primer conjunto de testigos.
