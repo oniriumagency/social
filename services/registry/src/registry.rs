@@ -13,7 +13,7 @@ use sqlx::{PgPool, Row};
 
 use crate::error::core_error;
 use crate::store::{self, Id, Sets};
-use crate::{ProofSystem, RegistryError, RuleCode, rules};
+use crate::{ProofSystem, RegistryError, RuleCode, proofs, rules};
 
 /// Lo que viene fijado en el software: de aquí parte la lista de todo nodo.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -108,9 +108,8 @@ impl Registry {
             if unchanged {
                 return Ok(None);
             }
-            let root = self
-                .proofs
-                .root(&members)
+            let root = proofs::root(&self.proofs, &members)
+                .await
                 .ok_or(RuleCode::ProofUnavailable)?;
             let mut body = vec![
                 ("group", group.as_str().into()),
@@ -147,9 +146,12 @@ impl Registry {
         let ids = store::confirmed_ids(&mut tx).await?;
         let raw = unsigned_entry("witness_set", set_body(sets.current() + 1, witnesses, &ids));
         let entry = check_entry(&raw, &sets)?;
-        let outcome = self.sign_checked(&mut tx, &sets, &entry, &raw, now).await?;
+        let outcome = self
+            .sign_checked(&mut tx, &sets, &entry, &raw, now, None)
+            .await?;
         if let Outcome::Confirmed(raw) = &outcome {
-            self.apply_set(&mut tx, &sets, raw, &ids, now).await?;
+            self.apply_set(&mut tx, &sets, raw, &ids, now, &mut None)
+                .await?;
         }
         tx.commit().await?;
         Ok(outcome)
@@ -186,6 +188,7 @@ impl Registry {
 
     async fn sign(&self, raw: &[u8], now: i64, own: bool) -> Result<Outcome, RegistryError> {
         self.require_proofs()?;
+        let proven = self.prove(raw, own).await?;
         let mut tx = store::begin(&self.pool).await?;
         let sets = store::load_sets(&mut tx, &self.genesis).await?;
         let entry = check_entry(raw, &sets)?;
@@ -200,7 +203,9 @@ impl Registry {
         if let Some(raw) = store::raw_entry(&mut tx, entry.id()).await? {
             return Ok(Outcome::Confirmed(raw));
         }
-        let outcome = self.sign_checked(&mut tx, &sets, &entry, raw, now).await?;
+        let outcome = self
+            .sign_checked(&mut tx, &sets, &entry, raw, now, proven)
+            .await?;
         if let Outcome::Confirmed(raw) = &outcome {
             let confirmed = check_entry(raw, &sets)?;
             store::insert(&mut tx, &sets, &confirmed, raw).await?;
@@ -218,6 +223,7 @@ impl Registry {
         entry: &Entry,
         raw: &[u8],
         now: i64,
+        proven: Option<Id>,
     ) -> Result<Outcome, RegistryError> {
         let set = sets.current();
         let members = sets.witness_set(set).unwrap_or_default();
@@ -226,10 +232,16 @@ impl Registry {
         if !members.contains(&witness) {
             return Err(RuleCode::NotWitness.into());
         }
-        // Una entrada que este testigo ya firmó se vuelve a firmar sin más: las reglas que
-        // comparan con «lo anterior» la rechazarían por ella misma.
-        if !store::is_signed(tx, entry.id()).await? {
-            let cut = rules::check_proof(tx, sets, &*self.proofs, entry, now, true).await?;
+        // Una entrada que este testigo ya firmó se vuelve a firmar: las reglas que comparan con
+        // «lo anterior» la rechazarían por ella misma. Pero el identificador no cubre la
+        // prueba, y esta copia puede traer otra: se comprueba siempre.
+        let signed = store::is_signed(tx, entry.id()).await?;
+        let cut = if signed && entry.proof_statement().is_none() {
+            None
+        } else {
+            rules::check_proof(tx, sets, &self.proofs, entry, now, true, proven).await?
+        };
+        if !signed {
             check_reception(entry, now)?;
             rules::check_before_signing(tx, sets, entry, cut, now).await?;
             store::put_claims(tx, entry, false).await?;
@@ -256,6 +268,7 @@ impl Registry {
     /// El código de la primera regla que falle.
     pub async fn import(&self, raw: &[u8], now: i64) -> Result<bool, RegistryError> {
         self.require_proofs()?;
+        let proven = self.prove(raw, false).await?;
         let mut tx = store::begin(&self.pool).await?;
         let sets = store::load_sets(&mut tx, &self.genesis).await?;
         let entry = check_entry(raw, &sets)?;
@@ -279,7 +292,7 @@ impl Registry {
         if confirmation.set != sets.current() {
             return Err(RuleCode::WitnessSetRetired.into());
         }
-        rules::check_proof(&mut tx, &sets, &*self.proofs, &entry, now, false).await?;
+        rules::check_proof(&mut tx, &sets, &self.proofs, &entry, now, false, proven).await?;
         store::insert(&mut tx, &sets, &entry, raw).await?;
         tx.commit().await?;
         Ok(true)
@@ -301,9 +314,22 @@ impl Registry {
         self.require_proofs()?;
         let mut tx = store::begin(&self.pool).await?;
         let sets = store::load_sets(&mut tx, &self.genesis).await?;
-        let applied = self.apply_set(&mut tx, &sets, raw, ids, now).await?;
-        tx.commit().await?;
-        Ok(applied)
+        let mut unproven = None;
+        let applied = self
+            .apply_set(&mut tx, &sets, raw, ids, now, &mut unproven)
+            .await;
+        if applied.is_ok() {
+            tx.commit().await?;
+        } else {
+            tx.rollback().await?;
+            // Era una copia con la prueba estropeada, no una entrada falsa: sin quitarla no se
+            // volvería a descargar, y el cambio de testigos no se aplicaría nunca.
+            if unproven.is_some() {
+                let mut conn = self.pool.acquire().await?;
+                store::unstage(&mut conn, unproven.as_ref()).await?;
+            }
+        }
+        applied
     }
 
     /// Aplica un cambio de emergencia ya firmado, pedido con [`Self::emergency_request`].
@@ -320,7 +346,9 @@ impl Registry {
             return Err(RuleCode::ClassNotAccepted.into());
         };
         let ids = store::ids_page(&mut tx, set.number, &[0; 32], i64::MAX).await?;
-        let applied = self.apply_set(&mut tx, &sets, raw, &ids, now).await?;
+        let applied = self
+            .apply_set(&mut tx, &sets, raw, &ids, now, &mut None)
+            .await?;
         tx.commit().await?;
         Ok(applied)
     }
@@ -332,6 +360,7 @@ impl Registry {
         raw: &[u8],
         ids: &[[u8; 32]],
         now: i64,
+        unproven: &mut Option<Id>,
     ) -> Result<bool, RegistryError> {
         let entry = check_entry(raw, sets)?;
         let Some(set) = successor(tx, sets, &entry).await? else {
@@ -355,7 +384,14 @@ impl Registry {
             {
                 // Falla si la confirmó un conjunto que se acaba de descartar.
                 let entry = check_entry(&raw, &sets)?;
-                rules::check_proof(tx, &sets, &*self.proofs, &entry, now, false).await?;
+                let checked =
+                    rules::check_proof(tx, &sets, &self.proofs, &entry, now, false, None).await;
+                if let Err(RegistryError::Rule(RuleCode::ProofInvalid | RuleCode::ProofMissing)) =
+                    checked
+                {
+                    *unproven = Some(id);
+                }
+                checked?;
                 store::insert(tx, &sets, &entry, &raw).await?;
             }
         }
@@ -467,6 +503,45 @@ impl Registry {
     ) -> Result<Vec<u8>, RegistryError> {
         signatures.sort_unstable();
         with_confirmation(raw, set, &signatures)
+    }
+
+    /// Hace la parte lenta de [`rules::check_proof`] sin el candado de la lista, para que una
+    /// prueba falsa no haga esperar a nadie. Devuelve la raíz contra la que se comprobó, o
+    /// `None` si no había nada que comprobar o todavía no se puede. Un corte sin confirmar
+    /// solo se calcula si es propio.
+    async fn prove(&self, raw: &[u8], own: bool) -> Result<Option<Id>, RegistryError> {
+        let (entry, cited) = {
+            let mut conn = self.pool.acquire().await?;
+            let mut tx = store::snapshot(&mut conn).await?;
+            let sets = store::load_sets(&mut tx, &self.genesis).await?;
+            let entry = check_entry(raw, &sets)?;
+            if store::raw_entry(&mut tx, entry.id()).await?.is_some() {
+                return Ok(None);
+            }
+            let cited = match entry.proof_statement() {
+                Some(statement) => store::cut(&mut tx, &sets, &statement.cut)
+                    .await?
+                    .map(|cut| (statement, cut)),
+                None => None,
+            };
+            (entry, cited)
+        };
+        let (root, valid) = match (entry.body(), cited, entry.proof()) {
+            (Body::Cut(c), ..) if own || entry.confirmation().is_some() => {
+                let root = proofs::root(&self.proofs, &c.commitments).await;
+                (c.root, root == Some(c.root))
+            }
+            (_, Some((statement, cut)), Some(proof)) if statement.group == cut.group => {
+                let valid = proofs::verify(&self.proofs, statement, cut.root, proof).await;
+                (cut.root, valid)
+            }
+            _ => return Ok(None),
+        };
+        if valid {
+            Ok(Some(root))
+        } else {
+            Err(RuleCode::ProofInvalid.into())
+        }
     }
 
     fn require_proofs(&self) -> Result<(), RegistryError> {

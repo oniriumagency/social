@@ -340,7 +340,9 @@ Quién puede tener cuenta y con qué nivel sale de una lista pública que replic
 - `root` es la raíz de un árbol binario de Poseidon de profundidad 30, con los compromisos en su orden a partir de la primera hoja y ceros en las demás.
 - `proof` son los bytes CBOR de la prueba de ProveKit 1.2.1, unos 200 KB, hecha con los datos del circuito de `third_party/semaphore-rs/assets/30` (ADR-041). Los datos públicos que lleva dentro se ignoran: se comprueba contra los de la entrada. Por eso una misma prueba admite varias escrituras: sus bytes no identifican nada, y el `id` de la entrada no los cubre.
 
-La comprobación de la prueba y de `root` llega con F1-T29. Hasta entonces `social-core` solo comprueba la forma y expone este enunciado (`proof_statement`), y ningún servicio acepta entradas.
+`social-core` solo comprueba la forma y expone este enunciado (`proof_statement`). La prueba y `root` las comprueba cada nodo en `services/registry`, con `social_crypto`.
+
+**Una prueba falsa solo invalida esa copia.** Como el `id` no cubre la prueba, cualquiera puede reenviar una entrada buena con la prueba estropeada. El nodo rechaza la copia (`E_PROOF_INVALID`) sin anotar nada contra el `id`, y un testigo comprueba la prueba cada vez que se le pide una firma, también si ya firmó esa entrada.
 
 ### 11.4 Comprobar una entrada
 

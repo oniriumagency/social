@@ -79,7 +79,7 @@
 | F1-T25 | Pruebas de extremo a extremo | pendiente | | | |
 | F1-T26 | Pruebas de carga | pendiente | | | |
 | F1-T28 | Lista pública replicada | hecha. Las altas empiezan con F1-T29 | Claude Code | [#35](https://github.com/oniriumagency/social/pull/35) (ADR-034), [#36](https://github.com/oniriumagency/social/pull/36), [#37](https://github.com/oniriumagency/social/pull/37) (ADR-035), [#38](https://github.com/oniriumagency/social/pull/38) (ADR-036), [#39](https://github.com/oniriumagency/social/pull/39) (ADR-037), [#40](https://github.com/oniriumagency/social/pull/40) (ADR-038), [#41](https://github.com/oniriumagency/social/pull/41), [#42](https://github.com/oniriumagency/social/pull/42) (ADR-039), [#43](https://github.com/oniriumagency/social/pull/43) | 2026-12-26 |
-| F1-T29 | Grupos y alta anónima | en curso. Parte 1 de 4: sistema de pruebas | Claude Code | `tarea/F1-T29-pruebas-de-pertenencia` (ADR-041) | 2026-12-26 |
+| F1-T29 | Grupos y alta anónima | en curso. Parte 2 de 4: el nodo admite altas | Claude Code | [#46](https://github.com/oniriumagency/social/pull/46) (ADR-041), `tarea/F1-T29-altas-en-el-nodo` | 2026-12-26 |
 | F1-T30 | Invitaciones anónimas de la alfa | pendiente | | | |
 | F1-T31 | Método `chip` | pendiente | | | |
 | F1-T32 | Método `aval` | pendiente | | | |

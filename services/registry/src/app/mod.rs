@@ -20,7 +20,7 @@ use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 
 use crate::node::{DEFAULT_TICK, Node, NodeConfig};
-use crate::{Genesis, MIGRATOR, NoProofs, Registry, RegistryError, private, serve_levels};
+use crate::{Genesis, MIGRATOR, Membership, Registry, RegistryError, private, serve_levels};
 
 const USAGE: &str = "\
 uso:
@@ -178,8 +178,7 @@ async fn connect(lookup: Lookup<'_>) -> Result<PgPool, Failure> {
 }
 
 fn registry(pool: PgPool, genesis: Genesis, witness: Option<SigningKey>) -> Registry {
-    // El sistema de pruebas llega con F1-T29. Hasta entonces no se admite ninguna entrada.
-    Registry::new(pool, genesis, Arc::new(NoProofs), witness)
+    Registry::new(pool, genesis, Arc::new(Membership), witness)
 }
 
 async fn request(

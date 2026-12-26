@@ -3,8 +3,8 @@
 //! que no dependen del almacén.
 //!
 //! Lo que **no** hace este módulo:
-//! - Comprobar la prueba de pertenencia ni la raíz de un corte. Las comprueba el sistema
-//!   de pruebas de ADR-030, que llega con F1-T29. [`Entry::proof_statement`] dice qué debe
+//! - Comprobar la prueba de pertenencia ni la raíz de un corte. Las comprueba
+//!   `services/registry` con el sistema de pruebas de ADR-041. [`Entry::proof_statement`] dice qué debe
 //!   demostrar la prueba; hasta comprobarla, una entrada sin confirmar no vale nada.
 //! - Guardar estado. Las reglas que necesitan la lista entera (un código, una llave; una
 //!   rotación pendiente por llave) las aplica el servicio de F1-T28.

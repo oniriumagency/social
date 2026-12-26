@@ -1,5 +1,7 @@
 //! Reglas de `docs/06` §11.4 que necesitan la lista entera.
 
+use std::sync::Arc;
+
 use social_core::ErrorCode;
 use social_core::list::{
     Account, Body, Cut, EPOCH, Entry, RotationRecord, check_account_cut, check_cancel,
@@ -9,7 +11,7 @@ use sqlx::postgres::PgConnection;
 
 use crate::error::core_error;
 use crate::store::{self, Id, Sets, Slot};
-use crate::{ProofSystem, RegistryError, RuleCode};
+use crate::{ProofSystem, RegistryError, RuleCode, proofs};
 
 /// Comprueba la prueba de una entrada contra el corte que cita, y la raíz y la continuidad
 /// de un corte. La aplica todo nodo. Devuelve el corte citado, si lo hay.
@@ -17,16 +19,20 @@ use crate::{ProofSystem, RegistryError, RuleCode};
 /// Una cuenta ya vencida puede llegar sin prueba, porque los nodos pueden borrarla (ADR-030),
 /// salvo a un testigo que va a firmar (`signing`). En lo demás, sin prueba las firmas de los testigos no
 /// bastan: si bastaran, podrían inventar cuentas.
+///
+/// `proven` es la raíz contra la que ya se comprobó esta misma entrada, si se hizo antes de
+/// poner el candado de la lista.
 pub async fn check_proof(
     conn: &mut PgConnection,
     sets: &Sets,
-    proofs: &dyn ProofSystem,
+    system: &Arc<dyn ProofSystem>,
     entry: &Entry,
     now: i64,
     signing: bool,
+    proven: Option<Id>,
 ) -> Result<Option<(Id, Cut)>, RegistryError> {
     if let Body::Cut(c) = entry.body() {
-        if proofs.root(&c.commitments) != Some(c.root) {
+        if proven != Some(c.root) && proofs::root(system, &c.commitments).await != Some(c.root) {
             return Err(RuleCode::ProofInvalid.into());
         }
         check_cut(conn, sets, c).await?;
@@ -42,8 +48,12 @@ pub async fn check_proof(
         return Err(core_error(ErrorCode::CutGroup, "cut: es de otro grupo").into());
     }
     match entry.proof() {
-        Some(proof) if proofs.verify(&statement, &cut.root, proof) => {}
-        Some(_) => return Err(RuleCode::ProofInvalid.into()),
+        Some(_) if proven == Some(cut.root) => {}
+        Some(proof) => {
+            if !proofs::verify(system, statement.clone(), cut.root, proof).await {
+                return Err(RuleCode::ProofInvalid.into());
+            }
+        }
         None if !signing && matches!(entry.body(), Body::Account(a) if a.valid_until <= now) => {}
         None => return Err(RuleCode::ProofMissing.into()),
     }

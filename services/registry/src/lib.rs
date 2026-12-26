@@ -11,7 +11,7 @@
 //! - [`Registry::level`]: nivel de una cuenta en un instante. [`serve_levels`] se lo da a
 //!   la pasarela.
 //!
-//! Mientras no haya sistema de pruebas (F1-T29), [`NoProofs`] hace que se rechace todo.
+//! [`Membership`] comprueba las pruebas anónimas. Con [`NoProofs`] se rechaza todo.
 
 pub mod app;
 mod error;
@@ -26,7 +26,7 @@ mod sync;
 
 pub use error::{RegistryError, RuleCode};
 pub use levels::serve_levels;
-pub use proofs::{NoProofs, ProofSystem};
+pub use proofs::{Membership, NoProofs, ProofSystem};
 pub use registry::{Genesis, Outcome, Registry};
 pub use sync::{Pending, Summary};
 

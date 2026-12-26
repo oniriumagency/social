@@ -2,7 +2,7 @@
 
 `social-node` es un solo programa que enciende las dos mitades del nodo: el **administrador**, que comprueba y guarda la lista, y el **portero** (`social-net`), que habla con otros nodos. Si el portero se cierra, lo vuelve a abrir.
 
-Hasta la Fase 3 solo se enciende a propósito, en testigos y servidores, nunca dentro de la app (ADR-035). Hasta F1-T29 no admite altas.
+Hasta la Fase 3 solo se enciende a propósito, en testigos y servidores, nunca dentro de la app (ADR-035).
 
 ## Preparar
 

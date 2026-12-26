@@ -5,7 +5,7 @@
 //! - `rules`: reglas entre entradas o con reloj, con todos sus datos.
 //!
 //! Las pruebas de pertenencia son bytes de relleno: aquí se comprueba la forma, no la
-//! prueba, que llega con F1-T29. Llaves y compromisos son sintéticos.
+//! prueba, que tiene las suyas en `social-crypto` y `services/registry`. Llaves y compromisos son sintéticos.
 
 use std::collections::BTreeMap;
 

@@ -22,8 +22,6 @@ La llave no lleva contraseña. Quien encuentre una copia puede usarla.
    - que el testigo es el que quieres. Su llave tiene que haberte llegado por otro medio, por ejemplo leída por teléfono, y no en la misma USB: quien cambie la petición cambiaría también esa nota.
 4. Lleva la salida al mismo nodo y ejecuta `social-node apply-witnesses <archivo firmado>`. Déjalo encendido y conectado: los nodos conectados a él la reciben en unos 10 minutos, aunque no lo tengan configurado, y la pasan a los suyos. Si responde `E_DIGEST_MISMATCH`, la lista cambió desde la petición: repite desde el paso 1.
 
-_Hasta F1-T29 el nodo no tiene sistema de pruebas, y el paso 4 responde `E_PROOF_UNAVAILABLE`._
-
 Si robaron el equipo y el ladrón ya nombró a otros testigos, la petición lleva el número del cambio del ladrón, no el siguiente: se añade al final de `emergency-request`. Lo que se confirmó después de ese cambio deja de valer, y las apps lo reenvían.
 
 ## Si la pierdes o te la roban

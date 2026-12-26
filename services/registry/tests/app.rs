@@ -180,9 +180,11 @@ async fn it_prepares_an_emergency_request(_: PgPoolOptions, options: PgConnectOp
         emergency_key::sign(&request, &key(EMERGENCY)).unwrap(),
     )
     .unwrap();
-    // Sin sistema de pruebas (F1-T29) el programa todavía no cambia la lista.
-    let (ok, text) = home.run(&["apply-witnesses", signed.to_str().unwrap()]);
-    assert!(!ok && text.contains("E_PROOF_UNAVAILABLE"), "{text}");
+    let apply = ["apply-witnesses", signed.to_str().unwrap()];
+    let (ok, text) = home.run(&apply);
+    assert!(ok && text.contains("Testigos cambiados"), "{text}");
+    let (ok, text) = home.run(&apply);
+    assert!(ok && text.contains("ya estaba"), "{text}");
 }
 
 #[sqlx::test]
