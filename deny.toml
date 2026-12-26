@@ -59,6 +59,9 @@ deny = [
   { crate = "x25519-dalek", wrappers = ["social-crypto"] },
   { crate = "blake3", wrappers = ["social-crypto"] },
   { crate = "sha2", wrappers = ["social-crypto", "ed25519-dalek", "sqlx-core", "sqlx-macros-core", "sqlx-postgres"] },
+  # Solo la suma de control de la frase de recuperación (ADR-040).
+  { crate = "bip39", wrappers = ["social-crypto"] },
+  { crate = "bitcoin_hashes", wrappers = ["bip39"] },
   { crate = "sha3", wrappers = ["social-crypto"] },
   { crate = "hkdf", wrappers = ["social-crypto", "sqlx-postgres"] },
   { crate = "hmac", wrappers = ["hkdf", "sqlx-postgres"] },

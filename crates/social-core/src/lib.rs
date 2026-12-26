@@ -10,6 +10,7 @@
 
 #![forbid(unsafe_code)]
 
+mod account;
 mod error;
 mod event;
 mod hexfmt;
@@ -19,14 +20,17 @@ pub mod list;
 pub mod schema;
 mod validate;
 pub mod vectors;
+pub mod vectors_account;
 pub mod vectors_ids;
 pub mod vectors_list;
 mod vectors_validation;
 
+pub use account::{AccountError, AccountSecret, PhraseLanguage};
 pub use error::{CoreError, ErrorCode};
 pub use event::{
     ENVELOPE_FIELDS, Event, MAX_EVENT_BYTES, MAX_TAGS, PROTOCOL_VERSION, Tag, UnsignedEvent,
 };
+pub use hexfmt::{decode_key, encode_key};
 pub use json::Json;
 pub use validate::{
     Attestation, DeviceGrant, MIN_LEVEL_MEDIA, ValidationContext, validate_event, validate_parsed,

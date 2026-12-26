@@ -145,6 +145,8 @@ Hoy una revocación de dispositivo solo afecta a los eventos con `created_at` ig
 
 **Decisión del responsable (2026-12-11):** en web la llave de dispositivo es **no extraíble y queda atada al navegador**. Cambiar de navegador equivale a un dispositivo nuevo: se crea otra llave y se autoriza desde otro dispositivo propio (QR), con la passkey sincronizada o con la frase. La llave raíz se crea, se respalda y después no se guarda en el navegador. La vía técnica (B o A, abajo) no la decidió: queda abierta hasta probar B en navegadores. La recomendación sigue siendo B; A cambia I-8 y exigiría una aprobación aparte (ADR-022).
 
+**Cierre (2026-12-26):** vía B (ADR-040).
+
 **Contexto previo a la decisión:**
 
 `docs/10` §2 y `docs/05` §11 piden que en el navegador la llave sea no extraíble. Eso solo existe como `CryptoKey` de WebCrypto: una llave creada en el núcleo WASM vive en la memoria de la página y un script malicioso podría copiarla. Pero I-8 prohíbe la criptografía en TypeScript. El spike S5 midió que Chrome, Edge y Firefox en Windows crean, conservan y usan una llave Ed25519 de WebCrypto que no se puede exportar (`spikes/S5-llaves.md` §3.2); en otros sistemas no se ha medido. Hay que decidir antes de F1-T18.

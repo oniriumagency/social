@@ -10,6 +10,8 @@
 //!   `Display`, `Clone` ni serialización, para que no puedan acabar en un registro (I-3).
 //! - Ed25519 se verifica siempre en modo estricto: se rechazan firmas no canónicas y
 //!   llaves de orden pequeño (`docs/06` §1).
+//! - En la web, la llave de dispositivo vive en el navegador (`web`): este crate solo tiene
+//!   un asa y nunca ve la llave (ADR-040).
 //! - Los errores tienen un código estable y nunca incluyen material secreto.
 
 #![forbid(unsafe_code)]
@@ -19,8 +21,12 @@ mod ed25519;
 mod error;
 mod hash;
 mod kdf;
+mod phrase;
 mod rand;
 mod secret;
+/// Llaves que guarda el navegador. Solo existe al compilar para la web.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+pub mod web;
 
 pub use aead::{AeadKey, XCHACHA_NONCE_LEN, XCHACHA_TAG_LEN, open, seal};
 pub use ed25519::{
@@ -29,5 +35,6 @@ pub use ed25519::{
 pub use error::CryptoError;
 pub use hash::{Blake3Hasher, HASH_LEN, blake3, sha256};
 pub use kdf::hkdf_sha256;
+pub use phrase::{PHRASE_WORDS, PhraseLanguage, phrase_decode, phrase_encode};
 pub use rand::{fill_random, random_array};
 pub use secret::{SecretBytes, SecretKey32};

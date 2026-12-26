@@ -33,3 +33,28 @@ export class GatewayError extends Error {
 export function invalidResponse(cause?: unknown): GatewayError {
   return new GatewayError("E_RESPONSE_INVALID", false, cause);
 }
+
+/** Lo que puede ir mal con las llaves de este navegador, además de los códigos del núcleo. */
+export type KeyringCode =
+  /** Este navegador no tiene ninguna cuenta. */
+  | "E_KEYS_MISSING"
+  /** Ya tiene una. Antes de poner otra hay que olvidarla. */
+  | "E_KEYS_EXIST"
+  /** La persona aún no ha demostrado que copió su frase. */
+  | "E_KEYS_PHRASE_UNCONFIRMED"
+  /** La frase es correcta, pero de otra cuenta. */
+  | "E_KEYS_OTHER_ACCOUNT"
+  /** No hay copia cifrada: hace falta la frase. */
+  | "E_KEYS_PHRASE_NEEDED"
+  /** El navegador no deja guardar, por ejemplo en modo privado. */
+  | "E_KEYS_STORAGE";
+
+export class KeyringError extends Error {
+  readonly code: KeyringCode;
+
+  constructor(code: KeyringCode, cause?: unknown) {
+    super(code, cause === undefined ? undefined : { cause });
+    this.name = "KeyringError";
+    this.code = code;
+  }
+}

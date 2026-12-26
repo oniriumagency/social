@@ -11,7 +11,8 @@
   "scripts": {
     "build": "openapi-typescript ../../spec/openapi/gateway.json --output src/generated/gateway.ts",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:browser": "node test/browser-keyring.mjs"
   },
   "dependencies": {
     "@social/core": "workspace:*",
@@ -21,6 +22,7 @@
     "@social/config": "workspace:*",
     "@types/node": "22.20.5",
     "openapi-typescript": "7.13.0",
+    "playwright": "1.63.0",
     "typescript": "6.0.3",
     "vitest": "5.1.1"
   }

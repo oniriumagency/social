@@ -92,7 +92,7 @@ El rendimiento por cuenta falsa se limita con tres frenos: los puntos exigen niv
 | Pasarela | Granjas en niveles bajos | Motor de riesgo sobre eventos públicos y retos de presencia en momentos impredecibles; el puntaje nunca sube el nivel. |
 | Pasarela | Inundación | Límites por cuenta y por IP en memoria; tamaño máximo; coste por operación. |
 | Pasarela | Media maliciosa o con metadatos | Recodificación de imágenes; eliminación y verificación de EXIF; lista de tipos permitidos; análisis fuera del proceso principal. |
-| Web | XSS y robo de llaves | CSP estricta sin `unsafe-inline`; cero scripts de terceros; llaves no extraíbles; llaves de dispositivo con caducidad. |
+| Web | XSS y robo de llaves | CSP estricta sin `unsafe-inline`; cero scripts de terceros; llaves no extraíbles; llaves de dispositivo con caducidad; secreto de cuenta cifrado, que solo abre la persona con su passkey. Riesgo residual: un script dentro de la página puede firmar mientras esté abierta, y leer el secreto si se abre en ese momento (ADR-040). |
 | Web | El servidor sirve JavaScript malicioso | Builds reproducibles y publicados; la app de escritorio como alternativa verificable; riesgo residual documentado. |
 | Lista | Repetición o robo de una prueba | La prueba queda ligada a toda la entrada, y la cuenta la firma con su llave. |
 | Lista | Alguien publica una entrada de nivel bajo para la cuenta de otro | La entrada exige la firma de la llave de la cuenta; una llave tiene un solo código por época. |

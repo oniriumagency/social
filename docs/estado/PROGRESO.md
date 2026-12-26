@@ -5,7 +5,7 @@
 - **Fase actual:** F1 — Core social (alfa cerrada por invitación). G0 aprobada el 2026-12-11 (`G0-informe.md`).
 - **Siguiente compuerta:** G1
 - **País del piloto:** Colombia. Ciudad: Bogotá (D-01, confirmada el 2026-11-24)
-- **Última actualización:** 2026-12-26 (F1-T17 en revisión)
+- **Última actualización:** 2026-12-26 (F1-T18 en revisión)
 
 ## Estados
 
@@ -68,8 +68,8 @@
 | F1-T14 | Límites de frecuencia | pendiente | | | |
 | F1-T15 | Moderación v0 | pendiente | | | |
 | F1-T16 | Sistema de diseño | pendiente | | | |
-| F1-T17 | Cliente de API y estado | en revisión | Claude Code | `tarea/F1-T17-cliente-de-api` | 2026-12-26 |
-| F1-T18 | Gestión de llaves en el cliente | pendiente | | | |
+| F1-T17 | Cliente de API y estado | hecha | Claude Code | [PR 44](https://github.com/oniriumagency/social/pull/44) | 2026-12-26 |
+| F1-T18 | Gestión de llaves en el cliente | en revisión | Claude Code | `tarea/F1-T18-llaves-en-el-cliente` | 2026-12-26 |
 | F1-T19 | Web: bienvenida | pendiente | | | |
 | F1-T20 | Web: feed y composición | pendiente | | | |
 | F1-T21 | Web: hilo, perfil y social | pendiente | | | |

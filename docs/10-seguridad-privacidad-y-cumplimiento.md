@@ -21,7 +21,7 @@
 
 1. **Política de seguridad de contenido estricta:** sin `unsafe-inline`, sin `unsafe-eval` (salvo lo mínimo que exija WASM), sin orígenes de terceros.
 2. **Cero scripts, fuentes, analítica o píxeles de terceros.** Todo recurso se sirve desde el propio dominio.
-3. **Llaves no extraíbles** en el navegador. La web usa una llave de dispositivo delegada, no extraíble y atada a ese navegador; la llave raíz se crea, se respalda y no se guarda en web (ADR-022).
+3. **Llaves no extraíbles** en el navegador. La web usa una llave de dispositivo delegada, no extraíble y atada a ese navegador; el secreto de la cuenta solo queda cifrado, y lo abre una passkey con huella, rostro o PIN (ADR-022, ADR-040).
 4. **Sin HTML de usuario.** El texto se muestra como texto. Los enlaces se construyen, no se interpretan.
 5. **Cabeceras:** HSTS, `X-Content-Type-Options`, `Referrer-Policy: no-referrer`, aislamiento de origen cruzado.
 6. **Enlaces externos** con `rel="noopener noreferrer"` y aviso al salir.

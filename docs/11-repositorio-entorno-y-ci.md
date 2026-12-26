@@ -63,7 +63,7 @@ social/
 │   └── merchant/              (F4) Panel y TPV de comercios
 ├── packages/
 │   ├── core/                  Envoltorio TypeScript del núcleo WASM
-│   ├── app/                   Pantallas, estado, llamadas a la API
+│   ├── app/                   Pantallas, estado, llamadas a la API, llaves del navegador
 │   ├── ui/                    Componentes y sistema de diseño
 │   ├── i18n/                  Textos (es, en)
 │   └── config/                ESLint, TypeScript, Tailwind compartidos
@@ -107,7 +107,7 @@ Definidas en el `package.json` raíz. Son las únicas que usan humanos, agentes 
 | `pnpm lint` | `cargo clippy` con avisos como errores, y ESLint. |
 | `pnpm typecheck` | `cargo check` y `tsc`. |
 | `pnpm test` | Pruebas unitarias y de integración de Rust y TypeScript. |
-| `pnpm test:vectors` | Vectores dorados en nativo, en WASM sobre Node y en WASM dentro de Chromium (Playwright). |
+| `pnpm test:vectors` | Vectores dorados en nativo, en WASM sobre Node y en WASM dentro de Chromium (Playwright). También las llaves de `packages/app` en Chromium, con una passkey simulada. |
 | `pnpm test:e2e` | Playwright. |
 | `pnpm db:migrate` | Aplica las migraciones pendientes de `services/gateway/migrations` a la base de `DATABASE_URL` (`social-gateway migrate`). |
 | `pnpm db:prepare` | Regenera `services/gateway/.sqlx`, los datos con los que las macros de `sqlx` verifican las consultas al compilar sin base de datos (`SQLX_OFFLINE` en `.cargo/config.toml`). Aplica antes las migraciones a la base de `DATABASE_URL`. `pnpm db:prepare --check` falla si la caché no coincide con el código, y forma parte de `pnpm check:rust`. |

@@ -1,11 +1,15 @@
 //! # social-core-wasm
 //!
 //! Expone el núcleo de protocolo a JavaScript (web y Node) con `wasm-bindgen`.
-//! No contiene lógica propia: cada función delega en `social-core`, para que el
+//! No contiene lógica propia: cada función delega en `social-core` o `social-crypto`, para que el
 //! navegador valide exactamente igual que los servicios (ADR-007, I-8, I-9).
 //!
 //! Los errores se lanzan como `Error` de JavaScript cuyo mensaje empieza por el código
 //! estable (`E_...`), seguido de dos puntos y el detalle.
+
+mod account;
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+mod web;
 
 use social_core::vectors::run_suite;
 use social_core::{CoreError, ErrorCode, Event, Json};

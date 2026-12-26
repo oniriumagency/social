@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use social_crypto::{PUBLIC_KEY_LEN, SIGNATURE_LEN, Signature, SigningKey, VerifyingKey, sha256};
 
 use crate::hexfmt::decode_fixed;
+use crate::kinds::check_content;
 use crate::{CoreError, ErrorCode, Json};
 
 /// Versión de la envoltura que implementa este núcleo (`docs/06` §10).
@@ -128,6 +129,38 @@ impl UnsignedEvent {
         sha256(&self.payload())
     }
 
+    /// Prepara lo que va a firmar la llave `signer`, a partir de un objeto JSON con
+    /// `account`, `created_at`, `kind`, `tags` y `content`. Comprueba también el esquema del
+    /// contenido, para no firmar algo que la red rechazaría.
+    ///
+    /// # Errors
+    /// El código de la primera regla que no cumpla.
+    pub fn from_draft(draft: &str, signer: &[u8; PUBLIC_KEY_LEN]) -> Result<Self, CoreError> {
+        let Json::Object(mut obj) = Json::parse(draft.as_bytes())? else {
+            return Err(CoreError::new(ErrorCode::Schema, "debe ser un objeto"));
+        };
+        let given = [
+            ("v", Json::Int(PROTOCOL_VERSION)),
+            ("signer", hex::encode(signer).into()),
+            ("id", "00".repeat(32).into()),
+            ("sig", "00".repeat(SIGNATURE_LEN).into()),
+        ];
+        for (name, value) in given {
+            if obj.insert(name.to_owned(), value).is_some() {
+                return Err(CoreError::new(ErrorCode::UnknownField, name));
+            }
+        }
+        let unsigned = Event::from_json_unchecked(&Json::Object(obj))?;
+        unsigned.check_content()?;
+        Ok(unsigned)
+    }
+
+    /// Esquema y límites del contenido según su tipo.
+    pub(crate) fn check_content(&self) -> Result<(), CoreError> {
+        let signer = hex::encode(self.signer);
+        check_content(&self.kind, self.created_at, &signer, &self.content).map(|_| ())
+    }
+
     /// Calcula el identificador y firma con `key`, que debe corresponder a `signer`.
     ///
     /// El resultado pasa por [`Event::parse_and_verify`] sobre su forma canónica: `sign`
@@ -145,6 +178,21 @@ impl UnsignedEvent {
             ));
         }
         Event::parse_and_verify(&self.sign_unchecked(key).to_canonical_vec())
+    }
+
+    /// Une una firma hecha fuera del núcleo, por ejemplo por la llave que guarda el
+    /// navegador, a la que se le da [`Self::id`]. Aplica las mismas reglas que [`Self::sign`].
+    ///
+    /// # Errors
+    /// El código del primer paso de la validación universal (1 a 4) que no se cumpla.
+    pub fn with_signature(self, sig: [u8; SIGNATURE_LEN]) -> Result<Event, CoreError> {
+        let id = self.id();
+        let event = Event {
+            unsigned: self,
+            id,
+            sig,
+        };
+        Event::parse_and_verify(&event.to_canonical_vec())
     }
 
     /// Firma sin validar nada. Solo para construir vectores de eventos inválidos.
