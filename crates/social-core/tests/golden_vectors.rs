@@ -46,13 +46,27 @@ fn validation_vectors_have_not_drifted() {
 #[test]
 fn every_rejection_rule_has_a_vector() {
     use social_core::ErrorCode;
-    let all = format!("{ENVELOPE}{VALIDATION}");
+    let all = format!("{ENVELOPE}{VALIDATION}{LIST}");
     for code in ErrorCode::ALL {
         assert!(
             all.contains(&format!("\"error\":\"{}\"", code.as_str())),
             "falta un vector para {code}"
         );
     }
+}
+
+const LIST: &str = include_str!("../../../spec/vectors/list.json");
+
+#[test]
+fn list_vectors_pass_and_have_not_drifted() {
+    let report = run_suite(LIST);
+    assert!(report.ok(), "fallos: {:#?}", report.failures);
+    assert_eq!(report.passed, 98);
+    let generated = social_core::vectors_list::generate_list_suite();
+    assert!(
+        generated.as_deref() == Ok(LIST.replace("\r\n", "\n").as_str()),
+        "spec/vectors/list.json no coincide con el generador"
+    );
 }
 
 const IDS: &str = include_str!("../../../spec/vectors/ids.json");

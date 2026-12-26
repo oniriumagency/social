@@ -13,6 +13,9 @@ use std::collections::BTreeMap;
 use crate::event::{MAX_EVENT_BYTES, MAX_KIND_BYTES, MAX_TAGS, MAX_TOPIC_CHARS};
 use crate::json::MAX_SAFE_INT;
 use crate::kinds::{FieldType, KINDS, KindSpec};
+use crate::list::{
+    CLASSES, ClassSpec, Group, ListFieldType, MARK, MAX_CUT_BYTES, MAX_ENTRY_BYTES, MAX_WITNESSES,
+};
 use crate::{Json, PROTOCOL_VERSION};
 
 const DRAFT: &str = "https://json-schema.org/draft/2020-12/schema";
@@ -250,6 +253,166 @@ fn envelope_schema() -> Json {
     ])
 }
 
+fn list_field_schema(ty: ListFieldType) -> Json {
+    let hex_list = |max: Option<usize>| {
+        let mut pairs = vec![
+            ("type", "array".into()),
+            ("items", string_pattern(HEX32)),
+            ("uniqueItems", Json::Bool(true)),
+            ("x-sorted", Json::Bool(true)),
+        ];
+        if let Some(max) = max {
+            pairs.push(("minItems", Json::Int(1)));
+            pairs.push(("maxItems", int(max)));
+        }
+        obj(pairs)
+    };
+    match ty {
+        ListFieldType::Hex32 => string_pattern(HEX32),
+        ListFieldType::Key => obj(vec![
+            ("type", "string".into()),
+            ("pattern", HEX32.into()),
+            ("x-public-key", Json::Bool(true)),
+        ]),
+        ListFieldType::Element => obj(vec![
+            ("type", "string".into()),
+            ("pattern", HEX32.into()),
+            ("x-field-element", Json::Bool(true)),
+        ]),
+        ListFieldType::NonNegInt => integer(0, MAX_SAFE_INT),
+        ListFieldType::Range(min, max) => integer(min, max),
+        ListFieldType::Mark => obj(vec![
+            ("type", "integer".into()),
+            ("minimum", Json::Int(0)),
+            ("maximum", Json::Int(MAX_SAFE_INT)),
+            ("multipleOf", Json::Int(MARK)),
+        ]),
+        ListFieldType::Group => obj(vec![(
+            "enum",
+            Json::Array(Group::NAMES.iter().map(|n| (*n).into()).collect()),
+        )]),
+        ListFieldType::ElementList => hex_list(None),
+        ListFieldType::KeyList(max) => hex_list(Some(max)),
+        ListFieldType::RotateEvent => obj(vec![("type", "object".into())]),
+    }
+}
+
+/// Esquema de una entrada completa de la lista (`docs/06` §11).
+fn list_schema(spec: &ClassSpec) -> Json {
+    let body = obj(vec![
+        ("type", "object".into()),
+        (
+            "properties",
+            Json::Object(
+                spec.fields
+                    .iter()
+                    .map(|f| (f.name.to_owned(), list_field_schema(f.ty)))
+                    .collect(),
+            ),
+        ),
+        (
+            "required",
+            Json::Array(
+                spec.fields
+                    .iter()
+                    .filter(|f| f.required)
+                    .map(|f| f.name.into())
+                    .collect(),
+            ),
+        ),
+        ("additionalProperties", Json::Bool(false)),
+    ]);
+    let signature = obj(vec![
+        ("type", "array".into()),
+        (
+            "prefixItems",
+            Json::Array(vec![string_pattern(HEX32), string_pattern(HEX64)]),
+        ),
+        ("items", Json::Bool(false)),
+        ("minItems", Json::Int(2)),
+    ]);
+    let confirmation = obj(vec![
+        ("type", "object".into()),
+        (
+            "properties",
+            obj(vec![
+                ("set", integer(1, MAX_SAFE_INT)),
+                (
+                    "signatures",
+                    obj(vec![
+                        ("type", "array".into()),
+                        ("items", signature),
+                        ("minItems", Json::Int(1)),
+                        ("maxItems", int(MAX_WITNESSES)),
+                        ("x-sorted", Json::Bool(true)),
+                    ]),
+                ),
+            ]),
+        ),
+        (
+            "required",
+            Json::Array(vec!["set".into(), "signatures".into()]),
+        ),
+        ("additionalProperties", Json::Bool(false)),
+    ]);
+    let mut properties = vec![
+        (
+            "v",
+            obj(vec![("const", Json::Int(crate::list::LIST_VERSION))]),
+        ),
+        ("id", string_pattern(HEX32)),
+        ("class", obj(vec![("const", spec.class.into())])),
+        ("body", body),
+        (
+            "sigs",
+            obj(vec![
+                ("type", "array".into()),
+                ("items", string_pattern(HEX64)),
+                ("minItems", int(spec.signers.len())),
+                ("maxItems", int(spec.signers.len())),
+            ]),
+        ),
+        ("confirmation", confirmation),
+    ];
+    if spec.proof {
+        properties.push(("proof", string_pattern("^([0-9a-f]{2})+$")));
+    }
+    let max_bytes = if spec.class == "cut" {
+        MAX_CUT_BYTES
+    } else {
+        MAX_ENTRY_BYTES
+    };
+    obj(vec![
+        ("$schema", DRAFT.into()),
+        (
+            "$id",
+            format!("{BASE_ID}list/{}.schema.json", spec.class).into(),
+        ),
+        (
+            "title",
+            format!("Entrada {} de la lista (docs/06 §11)", spec.class).into(),
+        ),
+        ("type", "object".into()),
+        ("properties", obj(properties)),
+        (
+            "required",
+            Json::Array(
+                ["v", "id", "class", "body", "sigs"]
+                    .iter()
+                    .map(|f| (*f).into())
+                    .collect(),
+            ),
+        ),
+        ("additionalProperties", Json::Bool(false)),
+        ("x-max-bytes", int(max_bytes)),
+        (
+            "x-signers",
+            Json::Array(spec.signers.iter().map(|s| (*s).into()).collect()),
+        ),
+        ("x-rules", spec.rules.into()),
+    ])
+}
+
 /// Todos los esquemas: (ruta relativa dentro de `spec/schemas/`, contenido con salto final).
 #[must_use]
 pub fn generate_schemas() -> Vec<(String, String)> {
@@ -266,6 +429,12 @@ pub fn generate_schemas() -> Vec<(String, String)> {
         out.push((
             format!("kinds/{}.schema.json", spec.kind),
             render(&kind_schema(spec)),
+        ));
+    }
+    for spec in CLASSES {
+        out.push((
+            format!("list/{}.schema.json", spec.class),
+            render(&list_schema(spec)),
         ));
     }
     out

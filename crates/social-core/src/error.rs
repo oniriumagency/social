@@ -50,6 +50,22 @@ pub enum ErrorCode {
     AttestationMissing,
     /// El nivel de la cuenta no basta para ese tipo o ese contenido (paso 6).
     LevelInsufficient,
+    /// Una entrada de la lista supera su tamaño máximo (`docs/06` §11).
+    EntryTooLarge,
+    /// Una entrada de la lista tiene un plazo o una época que no corresponde.
+    EntryWindow,
+    /// La confirmación cita un conjunto de testigos desconocido o que no le toca.
+    WitnessSetUnknown,
+    /// No hay firmas de más de dos tercios de los testigos del conjunto.
+    WitnessQuorum,
+    /// Un corte no continúa el anterior.
+    CutContinuity,
+    /// El corte es de otro grupo.
+    CutGroup,
+    /// El corte tiene menos de 20 compromisos.
+    CutTooSmall,
+    /// El corte es antiguo y hay otro más reciente.
+    CutStale,
 }
 
 impl ErrorCode {
@@ -77,6 +93,14 @@ impl ErrorCode {
         Self::DelegationScope,
         Self::AttestationMissing,
         Self::LevelInsufficient,
+        Self::EntryTooLarge,
+        Self::EntryWindow,
+        Self::WitnessSetUnknown,
+        Self::WitnessQuorum,
+        Self::CutContinuity,
+        Self::CutGroup,
+        Self::CutTooSmall,
+        Self::CutStale,
     ];
 
     /// Código textual estable, el que viaja en la API: `{"error":{"code":"E_..."}}`.
@@ -105,6 +129,14 @@ impl ErrorCode {
             Self::DelegationScope => "E_DELEGATION_SCOPE",
             Self::AttestationMissing => "E_ATTESTATION_MISSING",
             Self::LevelInsufficient => "E_LEVEL_INSUFFICIENT",
+            Self::EntryTooLarge => "E_ENTRY_TOO_LARGE",
+            Self::EntryWindow => "E_ENTRY_WINDOW",
+            Self::WitnessSetUnknown => "E_WITNESS_SET_UNKNOWN",
+            Self::WitnessQuorum => "E_WITNESS_QUORUM",
+            Self::CutContinuity => "E_CUT_CONTINUITY",
+            Self::CutGroup => "E_CUT_GROUP",
+            Self::CutTooSmall => "E_CUT_TOO_SMALL",
+            Self::CutStale => "E_CUT_STALE",
         }
     }
 

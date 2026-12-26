@@ -112,7 +112,7 @@ Plan completo de cero a fin. Cada tarea está pensada para que un agente la comp
 | F2-T00 | Refinamiento de fase (H) | Este apartado se reescribe con el resultado de S1 y lo aprendido en F1. Lista cerrada de métodos de F2 con su fuerza. | G1 |
 | F2-T01 | Servicio de registro | **Cambia con ADR-028:** ya no hay claves de firma del registro; queda el refuerzo del servicio de F1-T28 (credenciales aisladas, reto de un solo uso). | T00 |
 | F2-T02 | Motor de métodos y niveles | Registro de métodos por compromiso con nullifier por método; cálculo de nivel por combinación más fuerte según `05` §4, como tabla de configuración versionada. Pruebas de propiedades: ninguna combinación de métodos bajos supera el nivel 1; añadir un método nunca baja el nivel. | T01 |
-| F2-T03 | Grupos de humanos | **Adelantada a F1-T29 (ADR-028).** Un árbol de Semaphore v4 por nivel, inserción por lotes cada 10 minutos, historial de raíces, descarga del camino por bloques. | T02 |
+| F2-T03 | Grupos de humanos | **Adelantada a F1-T29 (ADR-028).** Un árbol por nivel, inserción por lotes cada 10 minutos, historial de raíces, descarga del camino por bloques. | T02 |
 | F2-T04 | Identidad en el cliente | **Adelantada a F1-T29 (ADR-028).** Derivación del secreto de identidad (según S5), generación de la prueba Semaphore en WASM, copia cifrada de la llave raíz. | T03 |
 | F2-T05 | Alta de cuenta y subida de nivel | **Adelantada a F1-T29 (ADR-028).** Verificación de la prueba, nullifier por ámbito y época, atestación con `level`. Dos altas con la misma identidad en la misma época: la segunda se rechaza, también bajo carrera. Subir de nivel conserva la cuenta. | T03, T04 |
 | F2-T06 | Método `dispositivo` | Atestación de dispositivo y passkey. Nivel 1. | T02 |

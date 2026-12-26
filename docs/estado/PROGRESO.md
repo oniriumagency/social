@@ -56,7 +56,7 @@
 | F1-T01 | Esqueleto de la pasarela | hecha | Claude Code | PR #28 | 2026-12-12 |
 | F1-T02 | Base de datos | hecha | Claude Code | PR #29 | 2026-12-12 |
 | F1-T03 | Ingesta | hecha | Claude Code | PR #30 | 2026-12-14 |
-| F1-T04 | Protocolo de verificación descentralizada | en curso | Claude Code | PR #32 (ADR-028 y ADR-029); `tarea/F1-T04-protocolo-lista` (ADR-030 a ADR-032) | 2026-12-22 |
+| F1-T04 | Protocolo de verificación descentralizada | en revisión (el formato de la lista de emisores espera a D-23) | Claude Code | [#32](https://github.com/oniriumagency/social/pull/32), [#33](https://github.com/oniriumagency/social/pull/33), `tarea/F1-T04-especificacion` (ADR-033, `06` §11) | 2026-12-26 |
 | F1-T05 | Delegación de dispositivos | pendiente | | | |
 | F1-T06 | Catálogo de zonas v0 | pendiente | | | |
 | F1-T07 | `social-zones` | pendiente | | | |

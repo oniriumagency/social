@@ -22,7 +22,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 - **Invariantes y amenazas.** Qué invariante o punto de `04` toca, si toca alguno.
 ```
 
-**Estado.** ADR-001 a ADR-015 salen de la auditoría del 2026-11-23 y el responsable los confirmó en la compuerta G0 el 2026-12-11, con dos notas: ADR-003 queda ligado a D-23 (el proveedor de documento candidato no tiene auditoría pública) y ADR-005 a D-20 (la llave del nodo de libp2p). ADR-016 a ADR-019 son decisiones del responsable del proyecto. ADR-020 y ADR-021 salen de F0-T06 y F0-T07 y los aceptó el responsable el 2026-11-24. ADR-022 y ADR-023 son decisiones del responsable del 2026-12-11 (D-19 y D-21). ADR-024 es una decisión del responsable del 2026-12-11 (D-22). ADR-025 sale de F1-T02 y lo aprobó el responsable el 2026-12-12. ADR-026 sale de F1-T03: el responsable aprobó el plan el 2026-12-12 y acepta al fusionar lo que el PR añadió. ADR-027 es una decisión del responsable del 2026-12-13 (D-25). ADR-028 y ADR-029 son decisiones del responsable del 2026-12-16; ADR-028 sustituye en parte a ADR-012 y amplía ADR-001. ADR-030, ADR-031 y ADR-032 salen de F1-T04: recogen decisiones del responsable del 2026-12-22 y añaden propuestas que cada uno señala; se aceptan al fusionar su PR.
+**Estado.** ADR-001 a ADR-015 salen de la auditoría del 2026-11-23 y el responsable los confirmó en la compuerta G0 el 2026-12-11, con dos notas: ADR-003 queda ligado a D-23 (el proveedor de documento candidato no tiene auditoría pública) y ADR-005 a D-20 (la llave del nodo de libp2p). ADR-016 a ADR-019 son decisiones del responsable del proyecto. ADR-020 y ADR-021 salen de F0-T06 y F0-T07 y los aceptó el responsable el 2026-11-24. ADR-022 y ADR-023 son decisiones del responsable del 2026-12-11 (D-19 y D-21). ADR-024 es una decisión del responsable del 2026-12-11 (D-22). ADR-025 sale de F1-T02 y lo aprobó el responsable el 2026-12-12. ADR-026 sale de F1-T03: el responsable aprobó el plan el 2026-12-12 y acepta al fusionar lo que el PR añadió. ADR-027 es una decisión del responsable del 2026-12-13 (D-25). ADR-028 y ADR-029 son decisiones del responsable del 2026-12-16; ADR-028 sustituye en parte a ADR-012 y amplía ADR-001. ADR-030, ADR-031 y ADR-032 salen de F1-T04: recogen decisiones del responsable del 2026-12-22 y añaden propuestas que cada uno señala; se aceptaron al fusionar su PR el 2026-12-23. ADR-033 sale de F1-T04 y se acepta al fusionar su PR.
 
 | ADR | Decisión |
 | :-- | :-- |
@@ -58,6 +58,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 | 030 | Protocolo de la lista de verificación: entradas, testigos y puesta al día |
 | 031 | libp2p en un programa aislado, con una sola app para el usuario |
 | 032 | Inscripción, alta y renovación por Tor, también desde la web |
+| 033 | Formato de las entradas de la lista |
 
 ---
 
@@ -478,3 +479,19 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 - **Descartado.** Extensión del navegador: Chrome no las admite en el teléfono. Solo la app de escritorio: deja fuera la web. Relevo HTTP Oblivious de una empresa: queda como plan B.
 - **Consecuencias.** La descarga añade unos 2 MB al crear la cuenta. La primera conexión tardó unos 4 segundos en la prueba. Quien vigile a la vez la puerta y el nodo todavía puede comparar horarios, con más acierto cuanta menos gente haya. Falta probar datos móviles, Firefox, Safari, iPhone y el envío de una prueba completa. No se encontró auditoría pública de `tor-js`.
 - **Invariantes y amenazas.** I-4 e I-5 (reduce el riesgo abierto de ADR-028), I-6 e I-8 (excepción acotada).
+
+## ADR-033. Formato de las entradas de la lista
+
+- **Fecha y estado.** 2026-12-26. El responsable aprobó el plan el 2026-12-25; este ADR se acepta al fusionar su PR. Tarea relacionada: F1-T04. Precisa ADR-030, sin cambiar sus decisiones, salvo el punto 6, que cambia ADR-029 y necesita su confirmación expresa.
+- **Contexto.** ADR-030 fija qué contiene cada entrada, pero no sus bytes. Al escribir el formato aparecieron huecos que dos nodos podrían resolver de forma distinta.
+- **Decisión.** El formato es el de `06` §11. Lo que añade a ADR-030:
+  1. **La llave de la cuenta firma su entrada, y cada llave tiene un solo código por época.** Sin esto, cualquier miembro podría publicar una entrada de nivel 1 para la cuenta de otro y, por ser la más reciente, bajarle el nivel.
+  2. **Una sola escritura por código y compromiso.** Deben ser menores que el orden del campo y distintos de cero. Sin esto, un código serviría más de una vez.
+  3. **Plazos exactos.** `valid_until` y `level_until` se calculan; no los elige el cliente, que así no se distingue de los demás.
+  4. **Las 72 horas de una rotación cuentan desde que llega a los testigos,** no desde la fecha que escribe quien la firma. Quien robe la llave no puede acortar el plazo para cancelar.
+  5. **Una clase por método de inscripción** (`enroll.invite_root`, `enroll.invite`), para que añadir un método no cambie los existentes. El conjunto de testigos también es una entrada (`witness_set`).
+  6. **Una cuenta inactiva vuelve al abrir la app.** ADR-029 pedía una invitación nueva. La lista es anónima y no sabe qué inscripción es de esa cuenta, así que la inscripción sigue valiendo y no se podría exigir de verdad.
+  7. **El vencimiento a 7 días de una invitación anónima lo pone la app.** Los nodos solo comprueban que no pase de 7 días después del periodo: la lista no sabe cuándo se creó. No permite dar más invitaciones.
+- **Descartado.** Un campo `method` dentro de una sola clase `enroll`: cada método tiene campos distintos. Quitar ya `account.attest`: la pasarela se quedaría sin niveles hasta F1-T28.
+- **Consecuencias.** Códigos de error nuevos, esquemas en `spec/schemas/list/` y vectores en `spec/vectors/list.json`. La lista de emisores (ADR-030, punto 9) no tiene formato todavía: depende de D-23. La prueba y la raíz de los cortes no se comprueban hasta F1-T29, y hasta entonces ningún servicio acepta entradas.
+- **Invariantes y amenazas.** I-5, I-8 e I-9. `04` §4 a §7 recoge las amenazas.

@@ -37,7 +37,7 @@ Este documento define de quién nos defendemos, qué protegemos y qué no promet
 | :-- | :-- | :-- | :-- |
 | Leer feeds | HTTPS a la pasarela. La pasarela ve IP y zona consultada, y no las guarda juntas. | Igual. | Elección de pasarela; opción por HTTP Oblivious. |
 | Publicar | HTTPS. La pasarela ve IP y cuenta en memoria, nunca en disco. | Igual. | Dandelion++ entre nodos. |
-| Inscripción y alta de cuenta | HTTP Oblivious o Tor, obligatorio. | Igual. | Igual. |
+| Inscripción, alta, renovación e invitaciones | Tor, obligatorio (ADR-032). | Igual. | Igual. |
 | Canje y operaciones de billetera | No aplica. | HTTP Oblivious. | Igual. |
 | Nodo | No aplica. | La IP del nodo es pública para los pares. El nodo no se relaciona con la cuenta social. | Igual. |
 
@@ -52,7 +52,7 @@ Tres identidades por persona, cada una con su llave, su servicio y su base de da
 | Cuenta social | Pasarela | Llave pública de la cuenta, publicaciones, zona declarada | Billetera, nodo, nullifier de documento, IP persistida |
 | Billetera | Ledger | Llave pública de la billetera, saldos, canjes | Cuenta social, IP persistida |
 | Nodo | Coordinador | Identificador de par, IP, capacidad, billetera de cobro | Cuenta social |
-| Inscripción | Registro | Nullifiers de método (protegidos con HMAC), compromiso de identidad y su nivel | Cuenta, billetera, datos del documento |
+| Inscripción | Lista pública, en cada nodo | Código del método, compromiso de identidad y método. Las cuentas están en otra tabla, sin relación | Qué cuenta es de quién, billetera, datos del documento |
 
 Reglas duras:
 
@@ -74,6 +74,7 @@ El objetivo no es que una cuenta falsa sea imposible; es que **cueste más de lo
 | Humano con dos documentos | Bajo, pero limitado a dos o tres | Riesgo residual aceptado. |
 | Granja de dispositivos reales | Un dispositivo por cuenta | Solo alcanza el nivel 1: límites reducidos, sin imágenes, sin puntos, sin peso en el k-anonimato. |
 | Burlar la atestación de la app (`doc-app`) | Medio: exige dispositivos manipulados y datos de documentos | Nivel 2 como máximo; sin puntos. Vigilancia de anomalías. |
+| Cadena de invitaciones de la alfa | Bajo: unas 10 cuentas por periodo de 30 días y por invitado directo tramposo | Los invitados de invitados no invitan (ADR-030); nivel 2 solo 60 días; sin puntos. |
 | Anillo de avales entre humanos de nivel 3 | Bajo, pero con techo de 1,5 identidades por miembro y época | Cupo por avalista; nivel 2 como máximo; sin puntos. |
 | Punto presencial corrupto | Soborno al operador | Cupo diario, auditoría, retirada de la autorización. |
 | Documento falso con firma válida | Requiere comprometer a un Estado emisor | Lista de emisores aceptados revisable. |
@@ -93,9 +94,15 @@ El rendimiento por cuenta falsa se limita con tres frenos: los puntos exigen niv
 | Pasarela | Media maliciosa o con metadatos | Recodificación de imágenes; eliminación y verificación de EXIF; lista de tipos permitidos; análisis fuera del proceso principal. |
 | Web | XSS y robo de llaves | CSP estricta sin `unsafe-inline`; cero scripts de terceros; llaves no extraíbles; llaves de dispositivo con caducidad. |
 | Web | El servidor sirve JavaScript malicioso | Builds reproducibles y publicados; la app de escritorio como alternativa verificable; riesgo residual documentado. |
-| Registro | Repetición o robo de una prueba | La prueba compromete el compromiso de identidad y un reto del servidor. |
-| Registro | Fuga de la base de datos | Nullifiers guardados con HMAC y clave en KMS; ninguna relación con cuentas. |
-| Registro | Emisión de atestaciones falsas por un operador | Registro de transparencia público de raíces y atestaciones; firma umbral en F5. |
+| Lista | Repetición o robo de una prueba | La prueba queda ligada a toda la entrada, y la cuenta la firma con su llave. |
+| Lista | Alguien publica una entrada de nivel bajo para la cuenta de otro | La entrada exige la firma de la llave de la cuenta; una llave tiene un solo código por época. |
+| Lista | El mismo código escrito de otra forma | Una sola escritura por elemento; la prueba no cuenta para el identificador (`06` §11.1). |
+| Lista | Un testigo confirma cuentas falsas | Sin prueba válida, la firma no vale: cualquier nodo la rechaza. |
+| Lista | Más de dos tercios de testigos aceptan dos veces un código | Posible. Quedan dos entradas firmadas que los delatan. |
+| Lista | El único testigo se apaga, censura o pierde su llave | Aceptado en la alfa. La recuperación de la llave se decide antes de F1-T28. |
+| Lista | Un corte pequeño o pocas altas permiten adivinar de quién es una cuenta | Mínimo de 20 compromisos, espera hasta 5 inscripciones nuevas o el plazo máximo. Riesgo abierto cuando entra poca gente. |
+| Lista | Quien roba la llave de una cuenta la cambia con una fecha antigua para que no dé tiempo a cancelar | Las 72 horas cuentan desde que llega a los testigos. |
+| Lista | Un nodo que vuelve tras meses trae datos viejos | Lo confirmado gana; descarta lo que tenía sin confirmar (ADR-030, punto 8). |
 | Nodo | Daño al equipo del operador | Gobernador de recursos como única puerta; topes duros; pausa ante señales dudosas. |
 | Nodo | Contenido ilegal en su disco | Solo fragmentos cifrados sin clave; borrado de clave al retirar. |
 | Nodo | Ejecución remota de código | Sin ejecución de código de terceros; análisis de mensajes con límites; actualizaciones firmadas. |
@@ -109,7 +116,7 @@ El rendimiento por cuenta falsa se limita con tres frenos: los puntos exigen niv
 ## 7. Supuestos
 
 1. Las primitivas criptográficas elegidas son seguras.
-2. El proveedor de prueba de documento y Semaphore v4 son correctos. Se revisa con auditoría externa en G2.
+2. El proveedor de prueba de documento y el sistema de pruebas de ADR-030 son correctos. Se revisa con auditoría externa en G2.
 3. Los Estados emisores aceptados no emiten documentos falsos a escala.
 4. El sistema operativo y el almacén seguro del dispositivo del usuario no están comprometidos.
 5. El KMS que guarda las claves de servicio es íntegro.

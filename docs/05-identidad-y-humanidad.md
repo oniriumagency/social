@@ -270,44 +270,36 @@ Plazo para responder: 72 horas.
 
 ## 7. Capa 1: inscripción de métodos
 
-**Actor:** el dispositivo del usuario (o el teléfono lector, en `chip`).
+**Actor:** el dispositivo del usuario (o el teléfono lector, en `chip`). No hay registro que firme: cualquier nodo comprueba la inscripción y los testigos la confirman (ADR-028, ADR-030). El formato exacto está en `06` §11.
 
-1. El usuario genera en su dispositivo un **secreto de identidad** (§11) y calcula su **compromiso de identidad** `C` (formato Semaphore v4).
-2. Pide al registro un reto de un solo uso.
-3. Ejecuta el método elegido. El resultado es una prueba que afirma lo propio del método, entrega el nullifier del método y está ligada a `C` y al reto. Para `chip`, la prueba afirma además que el documento es de un emisor aceptado, está vigente y su titular tiene 18 años o más.
-4. El registro verifica, comprueba que el nullifier de ese método no existe, y guarda `HMAC(clave_KMS, método ‖ nullifier) → C`.
-5. El registro recalcula el nivel de `C` y lo encola para el **grupo** de ese nivel.
-6. Cada 10 minutos se añaden los lotes a los árboles y se publican las raíces en el registro de transparencia.
+1. El usuario genera en su dispositivo un **secreto de identidad** (§11) y calcula su **compromiso de identidad** `C`.
+2. Ejecuta el método elegido. El resultado es una prueba pública que afirma lo propio del método, entrega el código del método y está ligada a `C`. Para `chip`, la prueba afirma además que el documento es de un emisor aceptado, está vigente y su titular tiene 18 años o más.
+3. La app envía la inscripción **por Tor** (ADR-032).
+4. Los testigos comprueban la prueba y que el código no se ha usado, y firman. Con más de dos tercios queda confirmada.
+5. Cada 6 horas se publica un **corte** por grupo: la lista de los compromisos vigentes.
 
-Hay **un grupo Semaphore por nivel** (G1, G2, G3). Una identidad está en el grupo de su nivel y en los inferiores.
+Hay **un grupo por nivel**. Una identidad está en el de su nivel y en los inferiores. Durante la alfa hay otro grupo, el de quienes pueden invitar.
 
-- El registro **nunca** recibe nombre, número, foto, nacionalidad ni fecha de nacimiento. La nacionalidad solo se revela si una decisión legal lo exige (D-07).
-- En la alfa de F1 el único método es `InviteProvider`, que usa el mismo camino.
-- El lote de 10 minutos agrupa a todos los inscritos de la ventana para dificultar la correlación por hora.
+- La inscripción **nunca** lleva nombre, número, foto, nacionalidad ni fecha de nacimiento. La nacionalidad solo se revela si una decisión legal lo exige (D-07).
+- La lista muestra con qué método entró cada compromiso anónimo, pero nunca con qué cuenta se relaciona.
+- **En la alfa el único método es la invitación** (ADR-029): nivel 1, y nivel 2 de prueba durante 60 días. Solo invitan los invitados directos de la llave de arranque y quien tenga un método real.
 
 ## 8. Capa 2: alta de cuenta
 
-**Tecnología:** Semaphore v4, sin modificaciones. Permite probar "soy miembro del grupo" sin decir cuál, y produce un nullifier determinista por **ámbito** que no depende del grupo.
+**Tecnología:** el protocolo Semaphore tal como lo implementa `semaphore-rs` con ProveKit, en la alfa (ADR-030). Permite probar "soy miembro del grupo" sin decir cuál, y produce un código determinista por **ámbito** que no depende del grupo.
 
 1. El cliente genera la llave raíz de la cuenta (Ed25519).
-2. Obtiene su camino de Merkle sin revelar su hoja: descarga el bloque de hojas que la contiene más la parte alta del árbol.
-3. Genera la prueba Semaphore contra el grupo de su nivel con:
-   - raíz: una de las vigentes (últimas 24 horas);
-   - ámbito: `social/v1/acct/0/epoch/<N>`;
-   - mensaje: `hash(llave_pública_de_cuenta ‖ N)`.
-4. Envía prueba y llave pública al registro **por la ruta que oculta la IP**.
-5. El registro verifica, comprueba que el nullifier de ámbito no existe, lo guarda con el nivel y firma la **atestación**:
+2. Descarga el corte entero del grupo de su nivel. Así nunca revela cuál es su lugar. El corte debe tener 20 compromisos o más.
+3. Espera a que haya 5 inscripciones nuevas en el grupo, contando la suya, y después un tiempo al azar. Como mucho, la cuenta sirve 24 horas después de la inscripción.
+4. Genera la prueba para el ámbito `social/v1/acct/0/epoch/<N>`, ligada a toda la entrada, y la firma con la llave de la cuenta.
+5. La envía **por Tor**. Los testigos comprueban que el código no está unido a otra llave y firman.
+6. Cualquiera comprueba el nivel de la cuenta con la entrada y las firmas de los testigos, sin consultar a nadie.
 
-```json
-{ "kind": "account.attest", "account": "<pubkey>", "tier": "base", "level": 2,
-  "epoch": 12, "expires_at": 1790000000, "issuer": "<registry key id>" }
-```
+**Renovar.** La entrada vale 100 días y su nivel 2 o 3, 10 días. La app la renueva al abrirse si han pasado más de 10 días, o más de 5 en los niveles 2 y 3. Una cuenta que pasa entre 90 y 100 días sin abrir la app queda inactiva: conserva historial y seguidores, pero no publica.
 
-6. Pasarelas, indexadores y nodos verifican la atestación con la llave pública del registro, sin consultarle.
+**Subir de nivel.** Tras añadir un método, el cliente presenta una prueba contra el grupo superior con el mismo ámbito. El código es el mismo, así que la cuenta también.
 
-**Subir de nivel.** Tras añadir un método, el cliente presenta una prueba contra el grupo superior con el mismo ámbito. El nullifier es el mismo, así que el registro reconoce la cuenta y emite una atestación con el nivel nuevo.
-
-**Épocas.** Una época dura 180 días. En los 30 días previos al vencimiento, el cliente renueva solo con el ámbito de la época siguiente y una firma de la llave de la cuenta. Las cuentas huérfanas caducan solas.
+**Épocas.** Una época dura 180 días. En los 30 días finales, el cliente usa el código de la siguiente, que solo se admite para la misma cuenta. Así nadie tiene dos cuentas a la vez.
 
 ## 9. Cuentas secundarias de pago
 
@@ -328,7 +320,7 @@ En F4, cada identidad de nivel 3 crea una billetera con el ámbito `social/v1/wa
 
 | Secreto | Dónde vive | Cómo se recupera |
 | :-- | :-- | :-- |
-| Secreto de identidad (Semaphore) | Derivado con HKDF de la salida PRF de una passkey sincronizada, o aleatorio en el almacén seguro si no hay PRF | Passkey sincronizada; frase de recuperación de 24 palabras |
+| Secreto de identidad | Derivado con HKDF de la salida PRF de una passkey sincronizada, o aleatorio en el almacén seguro si no hay PRF | Passkey sincronizada; frase de recuperación de 24 palabras |
 | Llave raíz de cuenta | Almacén seguro del sistema operativo. En web se crea, se respalda y no se guarda en el navegador (ADR-022) | Copia cifrada con una clave derivada del secreto de identidad; frase de recuperación; guardianes (paso 3) |
 | Llave de dispositivo | En cada dispositivo, nunca se copia. En web, no extraíble y atada al navegador: otro navegador es otro dispositivo (ADR-022) | No se recupera: se emite una nueva |
 | Llave de billetera | Igual que la llave raíz | Igual que la llave raíz |
@@ -340,9 +332,9 @@ En F4, cada identidad de nivel 3 crea una billetera con el ámbito `social/v1/wa
 1. **Otro dispositivo propio activo:** autoriza al nuevo con un QR.
 2. **Passkey sincronizada o frase:** se regenera el secreto de identidad y se descifra la copia de la llave raíz.
 3. **Guardianes:** personas de confianza que el usuario eligió (por ejemplo 2 de 3) le ayudan a recuperar la cuenta. El mecanismo, sus salvaguardas y qué se conserva (seguidores, historial, secreto de identidad) se fijan con ADR en F2 (ADR-023, `15` D-21).
-4. **Se perdió todo, también los guardianes:** se repite un método ya usado. El registro reconoce su nullifier, retira el compromiso anterior de los árboles y añade el nuevo con el nivel que ese método otorga. Límite: una vez por época y método. La cuenta anterior caduca al final de su época; la identidad nueva crea una cuenta nueva. Seguidores e historial no se trasladan, porque nada relaciona ambas cuentas.
+4. **Se perdió todo, también los guardianes:** se repite un método ya usado. El registro reconoce su nullifier, retira el compromiso anterior de los árboles y añade el nuevo con el nivel que ese método otorga. **Cerrado en la alfa** hasta D-21 (ADR-030). Límite: una vez por época y método. La cuenta anterior caduca al final de su época; la identidad nueva crea una cuenta nueva. Seguidores e historial no se trasladan, porque nada relaciona ambas cuentas.
 
-**Rotación de llave raíz comprometida:** `account.rotate` firmado por la llave antigua, o autorizado por el registro con una prueba del mismo ámbito y época. Retraso de 72 horas, cancelable por la llave antigua.
+**Rotación de llave raíz comprometida:** `account.rotate` firmado por la llave antigua, y registrado en la lista (`06` §11). La rotación autorizada sin la llave antigua queda cerrada hasta D-21. Retraso de 72 horas, cancelable por la llave antigua.
 
 ## 12. Sanciones y anonimato
 
@@ -365,10 +357,11 @@ Es consecuencia directa del pilar de privacidad (D-06). Las listas de bloqueo an
 | Atestación del sistema operativo burlada (`doc-app`, `dispositivo`) | Por eso son fuerza media y baja. Se vigila la tasa de anomalías. |
 | Anillos de avales | Acotado por cupo. Sin puntos en nivel 2. |
 | Punto presencial corrupto | Cupo, auditoría y retirada de la autorización. |
-| Correlación por hora entre inscripción y alta | Mitigado con lotes y ruta oculta. Débil con pocos usuarios. |
+| Correlación por hora entre inscripción y alta | Mitigado con cortes cada 6 horas, espera y Tor. Débil si entra poca gente (ADR-030). |
 | Dependencia de proveedores (prueba de documento, Apple, Google) | Cada uno aislado tras `HumanityProvider`. Ningún método es obligatorio. |
 | Enumeración de números de documento en `doc-app` | Función seudoaleatoria oblivia con clave en un tercero. A validar en S1. |
-| La descarga del camino de Merkle revela la hoja | Descarga por bloques con muchas hojas. |
+| La descarga del camino de Merkle revela la hoja | La app descarga el corte entero. |
+| Con un solo testigo, si se apaga no hay altas ni renovaciones | Aceptado en la alfa (ADR-030). No puede inventar cuentas. |
 | La insignia de nivel crea usuarios de primera y de segunda | Riesgo de producto. Decisión D-14. |
 | El motor de riesgo penaliza a personas legítimas | Pausa reversible, revisión humana antes de suspender, tasa de falsos positivos publicada. Decisión D-16. |
 | Una granja supera los retos de presencia | Por eso el puntaje nunca sube el nivel. El reto encarece la granja; no la hace imposible. |
@@ -380,9 +373,11 @@ Es consecuencia directa del pilar de privacidad (D-06). Las listas de bloqueo an
 | :-- | :-- |
 | Duración de época | 180 días |
 | Ventana de renovación | 30 días antes del vencimiento |
-| Gracia tras vencimiento | 30 días |
-| Intervalo de lote de los árboles | 10 minutos |
-| Vigencia de raíces | 24 horas |
+| Intervalo de los cortes | 6 horas |
+| Compromisos mínimos de un corte | 20 |
+| Antigüedad máxima de un corte que no es el último | 24 horas |
+| Vigencia de una cuenta | 100 días |
+| Vigencia del nivel 2 o 3 sin renovar | 10 días |
 | Repetición de un método para recuperar | 1 por época y método |
 | Avales que puede dar un humano de nivel 3 | 3 por época |
 | Avales necesarios | 2 |
