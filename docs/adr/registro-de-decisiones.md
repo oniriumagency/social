@@ -500,17 +500,18 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 
 ## ADR-034. Llave de emergencia para nombrar testigos
 
-- **Fecha y estado.** 2026-12-26. El responsable decidió el 2026-12-25 que haya una llave de emergencia aparte y que se apague con cuatro testigos. Los puntos 3, 4 y 5 son propuestas y se aceptan al fusionar este PR. Tarea relacionada: F1-T28. Completa el punto 4 de ADR-030.
+- **Fecha y estado.** 2026-12-26. El responsable decidió el 2026-12-25 que haya una llave de emergencia aparte. Los puntos 3, 4 y 5 son propuestas. El 3 cambia lo que aprobó ese día (que se apagara sola con cuatro testigos) y necesita su confirmación expresa. Tarea relacionada: F1-T28. Completa el punto 4 de ADR-030.
 - **Contexto.** En la alfa hay un solo testigo. Si pierde su llave, nadie confirma altas ni renovaciones, y tampoco se puede nombrar otro, porque el cambio lo firma el conjunto anterior.
 - **Decisión.**
   1. **Una llave aparte,** que el responsable crea y guarda fuera de línea. Su parte pública va en el software, junto al primer conjunto de testigos.
   2. **Solo nombra testigos,** con una clase propia, `witness_set.emergency`. No confirma inscripciones, cuentas ni cortes.
-  3. **Se apaga sola y para siempre** cuando un conjunto llega a cuatro testigos: desde ahí la red aguanta perder uno. Que luego queden menos no la revive.
-  4. **Gana a un cambio normal con el mismo número.** Si el equipo del testigo no se dañó, sino que lo robaron, el ladrón también puede firmar un cambio. Entre dos de emergencia queda el de identificador menor, para que todos los nodos elijan el mismo.
-  5. **Al llegar a cuatro testigos,** se publica una versión que parte de ese conjunto y ya no trae la llave, y el responsable la destruye. Sin ese paso, quien la robara después podría engañar a un nodo nuevo o apagado desde antes, que no sabe que ya hubo cuatro.
+  3. **Se retira con una versión nueva,** no sola. Cuando haya cuatro testigos en equipos y manos distintos, la red aguanta perder uno: se publica una versión que parte de ese conjunto y ya no trae la llave, y el responsable la destruye. Si la apagara el número de testigos, quien robe el equipo del único testigo la anularía nombrando cuatro llaves suyas.
+  4. **Gana a un cambio normal con el mismo número.** Si el equipo del testigo no se dañó, sino que lo robaron, el ladrón también puede firmar un cambio. Gana aunque el sustituido, o alguno posterior, tenga cuatro testigos o más. Entre dos de emergencia queda el de identificador menor, para que todos los nodos elijan el mismo.
+  5. **Solo sirve sobre un conjunto pequeño.** No puede nombrar el conjunto que sigue a uno de cuatro testigos o más: `check_entry` rechaza la entrada si algún conjunto anterior a su número los tuvo. Es una barrera más, no lo que la retira: la llave todavía puede sustituir un conjunto anterior.
 - **Descartado.** Una copia de la llave del testigo: dos equipos con ella podrían contradecirse, y quien robe la copia firma como testigo. No guardar nada: obligaría a instalar otra versión en todos los nodos para recuperarse.
 - **Consecuencias.**
-  - Hasta que haya cuatro testigos, quien tenga esa llave decide quién confirma. No puede inventar cuentas: cada una necesita su prueba.
+  - Hasta que se retire, quien tenga esa llave decide quién confirma, y puede deshacer lo confirmado después del conjunto que sustituya. No puede inventar cuentas: cada una necesita su prueba.
+  - Si la roban antes, la carrera entre el ladrón y el dueño no tiene ganador claro: cualquiera de los dos puede buscar un identificador menor. Se resuelve con una versión nueva del software.
   - Lo confirmado que no conozca quien haga el cambio de emergencia deja de valer, y la app lo reenvía. Conviene hacerlo desde el nodo más al día.
   - Cambiar la llave de emergencia pide una versión nueva del software.
   - Falta la herramienta para crearla y usarla sin conexión. Va con el servicio de F1-T28.

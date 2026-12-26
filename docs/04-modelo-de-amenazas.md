@@ -101,7 +101,7 @@ El rendimiento por cuenta falsa se limita con tres frenos: los puntos exigen niv
 | Lista | Más de dos tercios de testigos aceptan dos veces un código | Posible. Quedan dos entradas firmadas que los delatan. |
 | Lista | El único testigo se apaga o censura | Aceptado en la alfa. |
 | Lista | El único testigo pierde su llave, o le roban el equipo | La llave de emergencia, guardada fuera de línea, nombra otro testigo y gana a cualquier cambio que firme la llave perdida (ADR-034). |
-| Lista | Roban la llave de emergencia | Quien la tenga puede poner su propio testigo: frenar altas, elegir a quién confirma y descartar lo confirmado que no incluya. No puede inventar cuentas sin prueba. Deja de valer con cuatro testigos. Mientras tanto se corrige con una versión nueva del software. |
+| Lista | Roban la llave de emergencia | Quien la tenga puede poner su propio testigo: frenar altas, elegir a quién confirma y descartar lo confirmado que no incluya. No puede inventar cuentas sin prueba. El riesgo dura hasta publicar la versión sin la llave; si ocurre antes, se corrige con una versión nueva del software. |
 | Lista | Un corte pequeño o pocas altas permiten adivinar de quién es una cuenta | Mínimo de 20 compromisos, espera hasta 5 inscripciones nuevas o el plazo máximo. Riesgo abierto cuando entra poca gente. |
 | Lista | Quien roba la llave de una cuenta la cambia con una fecha antigua para que no dé tiempo a cancelar | Las 72 horas cuentan desde que llega a los testigos. |
 | Lista | Quien roba la llave de una cuenta cancela cada cambio que pide su dueño | **Abierto.** La misma llave rota y cancela, así que dueño y ladrón se bloquean entre sí. Se resuelve con D-21. |

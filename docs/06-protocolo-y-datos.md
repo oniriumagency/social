@@ -319,7 +319,7 @@ Quién puede tener cuenta y con qué nivel sale de una lista pública que replic
 - **`account`:** los plazos son exactos, no los elige el cliente (`E_ENTRY_WINDOW`): `valid_until` es el menor entre `valid_from` + 100 días y el fin de la época; `level_until`, solo en los niveles 2 y 3, el menor entre `valid_from` + 10 días y `valid_until`. La época `N` va de `N` × 180 días a `(N + 1)` × 180 días de tiempo Unix. Un código de `N` se admite desde 30 días antes de que empiece.
 - **`rotate`:** el evento cumple §3 y §4 y lo firma la raíz que se retira. Firmado por el registro se rechaza (`E_SIGNER_ROLE`) hasta D-21. `effective_at` es una hora fija.
 - **`rotate.cancel`:** `at` es la última hora fija al llegar a los testigos. Vale si `rotate` es de la misma cuenta y `at` es anterior a su `effective_at`. Cualquier nodo lo comprueba después sin conocer la hora de llegada.
-- **`witness_set`:** `number` empieza en 2, porque el conjunto 1 va en el software. Lo confirma el conjunto `number - 1`. `confirmed_digest = SHA-256(JCS(["social/confirmed/v1", ids]))`, con los identificadores confirmados hasta entonces, en orden y sin repetir.
+- **`witness_set`:** `number` empieza en 2, porque el conjunto 1 va en el software. Lo confirma el conjunto `number - 1`. `confirmed_digest = SHA-256(JCS(["social/confirmed/v1", ids]))`, con los identificadores confirmados hasta entonces por conjuntos anteriores a `number`, en orden y sin repetir. No cuentan los propios cambios de testigos.
 - **`witness_set.emergency`:** nombra testigos nuevos cuando se pierde la llave de los actuales (ADR-034). No admite `confirmation`: vale con la firma de la llave de emergencia, que va en el software junto al conjunto 1. Exige conocer el conjunto `number - 1` (`E_WITNESS_SET_UNKNOWN`) y que ningún conjunto anterior haya tenido 4 testigos o más (`E_WITNESS_SET_SUCCESSOR`).
 
 ### 11.3 Qué demuestra la prueba
@@ -351,7 +351,7 @@ Todo nodo aplica, en este orden: tamaño; JSON canónico; envoltura y clase; cam
 
 **Conjuntos retirados.** Una confirmación de un conjunto que ya tiene sucesor solo vale si la entrada está en el `confirmed_digest` de ese sucesor (ADR-030, punto 4). Lo aplica todo nodo, no solo los testigos.
 
-**Dos cambios de testigos con el mismo número.** Uno de emergencia sustituye a uno normal; entre dos de emergencia queda el de `id` menor. Al sustituirlo, el nodo descarta los conjuntos posteriores que dependían de él y lo que confirmaron, salvo lo que esté en el `confirmed_digest` del que queda. Un nodo que ya tiene un conjunto de 4 testigos o más ignora todo cambio de emergencia que no tuviera, sea cual sea su número.
+**Dos cambios de testigos con el mismo número.** Uno de emergencia sustituye a uno normal; entre dos de emergencia queda el de `id` menor. Al sustituirlo, el nodo descarta ese conjunto, los posteriores y todo lo que confirmaron. Vale aunque el sustituido o alguno posterior tenga 4 testigos o más: si no, quien robe el equipo del testigo podría anular la emergencia nombrando cuatro llaves suyas.
 
 Los puntos 3 a 6, la regla de los conjuntos retirados y la de los cambios con el mismo número necesitan la lista entera y los aplica el servicio de F1-T28; `check_entry` no los comprueba.
 

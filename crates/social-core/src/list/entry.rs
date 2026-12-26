@@ -685,8 +685,9 @@ fn check_sigs(
     }
 }
 
-/// La llave de emergencia vale mientras ningún conjunto anterior haya tenido cuatro
-/// testigos: desde ahí la red aguanta perder uno (ADR-034).
+/// La llave de emergencia vale si ningún conjunto **anterior** a `number` tuvo cuatro
+/// testigos. El que sustituye sí puede tenerlos: si no, quien robe el equipo del testigo la
+/// anularía nombrando cuatro llaves suyas (ADR-034).
 fn check_emergency_allowed(number: i64, ctx: &dyn ListContext) -> Result<(), CoreError> {
     let mut previous = number - 1;
     let mut set = ctx.witness_set(previous).ok_or_else(|| {
