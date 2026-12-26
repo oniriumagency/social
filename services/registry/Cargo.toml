@@ -11,6 +11,8 @@ license = "AGPL-3.0-only"
 workspace = true
 
 [dependencies]
+# La entrada de la app (ADR-042). Aprobada por el responsable el 2026-12-26.
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 hex = "0.4.3"
 social-core = { path = "../../crates/social-core" }
 # I-8: la firma del testigo y las pruebas de pertenencia (ADR-041) pasan por social-crypto.

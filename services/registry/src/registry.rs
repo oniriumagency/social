@@ -454,6 +454,15 @@ impl Registry {
         store::raw_entry(&mut conn, id).await
     }
 
+    /// Identificador del último corte confirmado de un grupo.
+    ///
+    /// # Errors
+    /// Un fallo de la base de datos.
+    pub async fn last_cut(&self, group: Group) -> Result<Option<[u8; 32]>, RegistryError> {
+        let mut conn = self.pool.acquire().await?;
+        store::cut_id(&mut conn, group, None).await
+    }
+
     /// Bytes de los cambios de testigos vigentes, en orden.
     ///
     /// # Errors

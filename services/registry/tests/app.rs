@@ -95,11 +95,16 @@ async fn it_starts_as_one_and_says_how_it_is(_: PgPoolOptions, options: PgConnec
     let mut home = Home::new("one", &options);
     home.vars
         .push(("SOCIAL_NODE_DOOR", door().to_str().unwrap().to_owned()));
+    let entrance = free_addr();
+    home.vars
+        .push(("SOCIAL_NODE_ENTRANCE", entrance.to_string()));
     let (ok, text) = home.run(&["status"]);
     assert!(!ok && text.contains("apagado"));
 
     let node = home.start();
     home.until("encendido", |ok, _| ok).await;
+    // La app ya puede entrar.
+    assert!(std::net::TcpStream::connect(entrance).is_ok());
     // La pasarela ya tiene cómo preguntar, y otro nodo no puede usar la misma carpeta.
     assert_eq!(std::fs::read(home.dir.join("levels")).unwrap().len(), 66);
     let (ok, text) = home.run(&[]);

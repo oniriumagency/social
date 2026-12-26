@@ -22,7 +22,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 - **Invariantes y amenazas.** Qué invariante o punto de `04` toca, si toca alguno.
 ```
 
-**Estado.** ADR-001 a ADR-015 salen de la auditoría del 2026-11-23 y el responsable los confirmó en la compuerta G0 el 2026-12-11, con dos notas: ADR-003 queda ligado a D-23 (el proveedor de documento candidato no tiene auditoría pública) y ADR-005 a D-20 (la llave del nodo de libp2p). ADR-016 a ADR-019 son decisiones del responsable del proyecto. ADR-020 y ADR-021 salen de F0-T06 y F0-T07 y los aceptó el responsable el 2026-11-24. ADR-022 y ADR-023 son decisiones del responsable del 2026-12-11 (D-19 y D-21). ADR-024 es una decisión del responsable del 2026-12-11 (D-22). ADR-025 sale de F1-T02 y lo aprobó el responsable el 2026-12-12. ADR-026 sale de F1-T03: el responsable aprobó el plan el 2026-12-12 y acepta al fusionar lo que el PR añadió. ADR-027 es una decisión del responsable del 2026-12-13 (D-25). ADR-028 y ADR-029 son decisiones del responsable del 2026-12-16; ADR-028 sustituye en parte a ADR-012 y amplía ADR-001. ADR-030, ADR-031 y ADR-032 salen de F1-T04: recogen decisiones del responsable del 2026-12-22 y añaden propuestas que cada uno señala; se aceptaron al fusionar su PR el 2026-12-23. ADR-033 sale de F1-T04 y se aceptó al fusionar su PR el 2026-12-26. ADR-034 sale de F1-T28: recoge una decisión del responsable del 2026-12-25 y se aceptó al fusionar su PR el 2026-12-26. ADR-035 sale de F1-T28 y se aceptó al fusionar su PR el 2026-12-26. ADR-036 a ADR-039 salen de F1-T28 y se aceptaron al fusionar sus PR el 2026-12-26. ADR-040 sale de F1-T18: recoge una decisión del responsable del 2026-12-26 y se aceptó al fusionar su PR ese día. ADR-041 sale de F1-T29 y se acepta al fusionar su PR.
+**Estado.** ADR-001 a ADR-015 salen de la auditoría del 2026-11-23 y el responsable los confirmó en la compuerta G0 el 2026-12-11, con dos notas: ADR-003 queda ligado a D-23 (el proveedor de documento candidato no tiene auditoría pública) y ADR-005 a D-20 (la llave del nodo de libp2p). ADR-016 a ADR-019 son decisiones del responsable del proyecto. ADR-020 y ADR-021 salen de F0-T06 y F0-T07 y los aceptó el responsable el 2026-11-24. ADR-022 y ADR-023 son decisiones del responsable del 2026-12-11 (D-19 y D-21). ADR-024 es una decisión del responsable del 2026-12-11 (D-22). ADR-025 sale de F1-T02 y lo aprobó el responsable el 2026-12-12. ADR-026 sale de F1-T03: el responsable aprobó el plan el 2026-12-12 y acepta al fusionar lo que el PR añadió. ADR-027 es una decisión del responsable del 2026-12-13 (D-25). ADR-028 y ADR-029 son decisiones del responsable del 2026-12-16; ADR-028 sustituye en parte a ADR-012 y amplía ADR-001. ADR-030, ADR-031 y ADR-032 salen de F1-T04: recogen decisiones del responsable del 2026-12-22 y añaden propuestas que cada uno señala; se aceptaron al fusionar su PR el 2026-12-23. ADR-033 sale de F1-T04 y se aceptó al fusionar su PR el 2026-12-26. ADR-034 sale de F1-T28: recoge una decisión del responsable del 2026-12-25 y se aceptó al fusionar su PR el 2026-12-26. ADR-035 sale de F1-T28 y se aceptó al fusionar su PR el 2026-12-26. ADR-036 a ADR-039 salen de F1-T28 y se aceptaron al fusionar sus PR el 2026-12-26. ADR-040 sale de F1-T18: recoge una decisión del responsable del 2026-12-26 y se aceptó al fusionar su PR ese día. ADR-041 sale de F1-T29 y se aceptó al fusionar su PR el 2026-12-26. ADR-042 sale de F1-T29 y se acepta al fusionar su PR.
 
 | ADR | Decisión |
 | :-- | :-- |
@@ -677,3 +677,23 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
   - El circuito acepta el mensaje o su opuesto en el campo. No afecta: el mensaje sale de un hash y su opuesto no corresponde a ninguna entrada.
   - En Chromium, crear una prueba tarda 0,25 a 0,4 s y comprobarla 0,1 s; con la CPU frenada 4 veces, 1,2 s y 0,3 s. El módulo ocupa 1,9 MB comprimido y la prueba, unos 200 KB.
 - **Invariantes y amenazas.** I-3 e I-8. `04`, filas del registro y del alta.
+
+## ADR-042. La entrada de la app a la lista está en el nodo y solo escucha en su equipo
+
+- **Fecha y estado.** 2026-12-26. El responsable aprobó ese día el plan, con una entrada por internet para las altas, y después la dependencia `axum`. Los demás detalles son propuestas y se aceptan al fusionar este PR. Tarea relacionada: F1-T29.
+- **Contexto.** La app tiene que bajar un corte para hacer su prueba y entregar el alta. Quien reciba esa petición no debe poder unirla con la persona (I-4, I-5), y ADR-032 decide que viaje por Tor.
+- **Decisión.**
+  1. **La atiende `social-node`, no la pasarela.** La pasarela ve la publicación de cada cuenta y su dirección; si recibiera también el alta, podría unirlas.
+  2. **Solo escucha en el mismo equipo.** El programa no arranca con otra dirección. Desde fuera se llega por el servicio de Tor del nodo (F1-T34), así que no hay forma de abrirla por error a la red sin cifrar ni de ver direcciones de personas. Hasta F1-T34, nadie de fuera puede darse de alta.
+  3. **Dos operaciones** (`06` §11.10): bajar un corte entero y entregar una entrada. Son las mismas comprobaciones que entre nodos: no hay un camino más corto.
+  4. **Topes para todos por igual,** porque por Tor no se distingue a quien abusa: número de conexiones, duración de cada una y entradas a la vez. La prueba se comprueba antes de poner el candado de la lista, para que las falsas retrasen lo menos posible a las buenas.
+- **Dependencia nueva en `services/registry`:** `axum` 0.8, la misma que usa la pasarela, sin JSON ni trazas.
+- **Descartado.**
+  - Añadir las rutas a la pasarela: por el punto 1, y porque los servicios no se importan entre sí.
+  - Escribir HTTP a mano: es más fácil equivocarse al leer lo que llega de fuera.
+  - Dejar elegir cualquier dirección y advertirlo en el manual.
+- **Consecuencias.**
+  - Quien quiera puede ocupar las 256 conexiones y retrasar las altas. Los límites del servicio de Tor van en F1-T34.
+  - El nodo reparte cada entrada en cuanto la confirma. Publicar por grupos y sin hora exacta (ADR-032, punto 4) también es de F1-T34.
+  - La descripción de estas dos rutas no está en OpenAPI: el cuerpo son entradas de la lista, que ya tienen sus esquemas en `spec/schemas/list/`.
+- **Invariantes y amenazas.** I-4, I-5 e I-9. `04`, filas del registro y del alta.

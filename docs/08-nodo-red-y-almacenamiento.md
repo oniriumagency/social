@@ -147,6 +147,7 @@ A las peticiones 5 y 7 se contesta 10 `Missing` si no se tiene. A todas menos `H
 
 - **Si el portero se cierra,** se vuelve a abrir, con una espera de 1 s que se dobla hasta 60 s. La lista sigue funcionando mientras tanto.
 - **Estado.** Deja escrito en su carpeta si la lista responde, si el portero vive y escucha, cuántos nodos hay conectados y si está al día, sin direcciones ni llaves. Se escribe al cambiar y cada 10 s; con más de 30 s sin novedades, el nodo está apagado.
+- **Entrada de la app.** Dos operaciones por HTTP, solo desde el mismo equipo (`06` §11.10, ADR-042).
 - **Carpeta privada.** Guarda la llave del nodo, el estado y el archivo de niveles. No admite dos nodos a la vez.
 - **Llaves de la red.** Van en el software cuando el responsable las cree. Hasta entonces, `SOCIAL_NODE_NETWORK` da un archivo.
 

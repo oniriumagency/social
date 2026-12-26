@@ -14,6 +14,7 @@
 //! [`Membership`] comprueba las pruebas anónimas. Con [`NoProofs`] se rechaza todo.
 
 pub mod app;
+mod entrance;
 mod error;
 mod levels;
 pub mod node;
@@ -24,6 +25,7 @@ mod rules;
 mod store;
 mod sync;
 
+pub use entrance::{CurrentNode, serve_entrance};
 pub use error::{RegistryError, RuleCode};
 pub use levels::serve_levels;
 pub use proofs::{Membership, NoProofs, ProofSystem};
