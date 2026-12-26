@@ -81,7 +81,8 @@ async fn run_server(config: Config, pool: sqlx::PgPool) -> ExitCode {
             registry: config.registry_keys.clone(),
             operator: config.operator_keys.clone(),
         },
-    );
+    )
+    .with_levels(config.registry_levels);
     let result = serve(listener, state, shutdown_signal(), config.shutdown_grace).await;
     maintenance.abort();
     pool.close().await;

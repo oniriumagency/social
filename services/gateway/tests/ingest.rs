@@ -645,3 +645,63 @@ async fn overlapping_attestations_use_the_most_recent(pool: PgPool) {
     let (status, body) = post(&state.with_clock(move || at), profile(at)).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
 }
+
+/// Hace de servicio de la lista: comprueba la pregunta y contesta siempre lo mismo.
+async fn list_service(answer: u8, account: [u8; 32], at: i64) -> std::net::SocketAddr {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        loop {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut question = [0u8; 40];
+            stream.read_exact(&mut question).await.unwrap();
+            assert_eq!(question[..32], account);
+            assert_eq!(question[32..], at.to_be_bytes());
+            stream.write_all(&[answer]).await.unwrap();
+        }
+    });
+    addr
+}
+
+/// El nivel sale de la lista pública; si no contesta, no se rechaza para siempre a nadie.
+#[sqlx::test]
+async fn the_level_comes_from_the_public_list(pool: PgPool) {
+    let s = suite("validation.json");
+    let vector = list(&s, "valid")
+        .iter()
+        .find(|v| field(v, "event").contains("\"kind\":\"post.create\""))
+        .unwrap();
+    let raw = field(vector, "event").to_owned();
+    let l = Lookup::from_bytes(raw.as_bytes()).unwrap();
+    let state = vector_state(&pool, l.created_at).await;
+    sqlx::query("DELETE FROM attestations")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let (status, body) = post(&state, raw.clone()).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"]["code"], "E_ATTESTATION_MISSING");
+
+    for (answer, want, code) in [
+        (0, StatusCode::BAD_REQUEST, "E_ATTESTATION_MISSING"),
+        (255, StatusCode::SERVICE_UNAVAILABLE, "E_LEVEL_UNAVAILABLE"),
+        (9, StatusCode::SERVICE_UNAVAILABLE, "E_LEVEL_UNAVAILABLE"),
+    ] {
+        let service = list_service(answer, l.account, l.created_at).await;
+        let state = state.clone().with_levels(Some(service));
+        let (status, body) = post(&state, raw.clone()).await;
+        assert_eq!((status, &body["error"]["code"]), (want, &code.into()));
+    }
+    let closed = {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.local_addr().unwrap()
+    };
+    let (status, _) = post(&state.clone().with_levels(Some(closed)), raw.clone()).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+
+    let service = list_service(3, l.account, l.created_at).await;
+    let (status, _) = post(&state.with_levels(Some(service)), raw).await;
+    assert_eq!(status, StatusCode::CREATED);
+}

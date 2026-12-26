@@ -12,9 +12,11 @@ use axum::body::{Body, to_bytes};
 use axum::extract::State;
 use axum::http::StatusCode;
 use serde::Serialize;
-use social_core::{ErrorCode, MAX_EVENT_BYTES, validate_event};
+use social_core::vectors::MemoryContext;
+use social_core::{Attestation, ErrorCode, MAX_EVENT_BYTES, validate_event};
 
 use crate::error::{ApiCode, ApiError};
+use crate::levels;
 use crate::state::AppState;
 use crate::store::{self, Lookup};
 
@@ -51,10 +53,20 @@ pub async fn post_event(
         Ok(event) => event,
         Err(err) if needs_state(err.code) => {
             let lookup = Lookup::from_bytes(&bytes);
-            let ctx = store::context(&state.pool, &state.keys, lookup)
+            let mut ctx = store::context(&state.pool, &state.keys, lookup)
                 .await
                 .map_err(|err| internal(&err))?;
-            let event = validate_event(&bytes, &ctx)?;
+            let known = add_level(&state, lookup, &mut ctx).await;
+            let event = validate_event(&bytes, &ctx).map_err(|err| match err.code {
+                // Sin la lista no se sabe si de verdad le falta nivel.
+                ErrorCode::AttestationMissing | ErrorCode::LevelInsufficient if !known => {
+                    ApiError::new(
+                        ApiCode::LevelUnavailable,
+                        "no se pudo consultar el nivel de la cuenta",
+                    )
+                }
+                _ => err.into(),
+            })?;
             // Defensa: el estado cargado es el de este evento.
             if lookup
                 != Some(Lookup {
@@ -103,6 +115,35 @@ pub async fn post_event(
             id: hex::encode(event.id()),
         }),
     ))
+}
+
+/// Pone en el contexto el nivel que da la lista pública, que manda sobre `account.attest`.
+/// Falso si no se pudo consultar.
+async fn add_level(state: &AppState, lookup: Option<Lookup>, ctx: &mut MemoryContext) -> bool {
+    let (Some(service), Some(l)) = (state.levels, lookup) else {
+        return true;
+    };
+    match levels::level(service, &l.account, l.created_at).await {
+        Ok(Some(level)) => {
+            // La lista contesta para ese instante, no por un plazo.
+            let attestation = Attestation {
+                level,
+                valid_from: l.created_at,
+                expires_at: l.created_at.saturating_add(1),
+            };
+            ctx.attestations.insert(l.account, vec![attestation]);
+            true
+        }
+        Ok(None) => true,
+        Err(err) => {
+            tracing::error!(
+                code = "E_LEVEL_UNAVAILABLE",
+                error = %err.kind(),
+                "cannot ask the public list for a level"
+            );
+            false
+        }
+    }
 }
 
 fn internal(err: &crate::DbError) -> ApiError {

@@ -8,11 +8,13 @@
 //! - [`Registry::import`]: una entrada ya confirmada llega de otro nodo.
 //! - [`Registry::apply_witness_set`]: cambio de testigos, normal o de emergencia.
 //! - [`Registry::summary`], [`Registry::stage`] y [`Registry::settle`]: ponerse al día.
-//! - [`Registry::level`]: nivel de una cuenta en un instante.
+//! - [`Registry::level`]: nivel de una cuenta en un instante. [`serve_levels`] se lo da a
+//!   la pasarela.
 //!
 //! Mientras no haya sistema de pruebas (F1-T29), [`NoProofs`] hace que se rechace todo.
 
 mod error;
+mod levels;
 pub mod node;
 mod proofs;
 mod registry;
@@ -21,6 +23,7 @@ mod store;
 mod sync;
 
 pub use error::{RegistryError, RuleCode};
+pub use levels::serve_levels;
 pub use proofs::{NoProofs, ProofSystem};
 pub use registry::{Genesis, Outcome, Registry};
 pub use sync::{Pending, Summary};

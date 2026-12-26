@@ -26,6 +26,8 @@ pub enum ApiCode {
     ClockSkew,
     /// Tipo válido que no se guarda ni se reenvía (`auth.request`).
     KindNotAccepted,
+    /// No se pudo consultar el nivel de la cuenta. Vale reintentar con el mismo evento.
+    LevelUnavailable,
 }
 
 impl ApiCode {
@@ -36,6 +38,7 @@ impl ApiCode {
         Self::Internal,
         Self::ClockSkew,
         Self::KindNotAccepted,
+        Self::LevelUnavailable,
     ];
 
     /// Código estable en el cable.
@@ -47,6 +50,7 @@ impl ApiCode {
             Self::Internal => "E_INTERNAL",
             Self::ClockSkew => "E_CLOCK_SKEW",
             Self::KindNotAccepted => "E_KIND_NOT_ACCEPTED",
+            Self::LevelUnavailable => "E_LEVEL_UNAVAILABLE",
         }
     }
 
@@ -59,6 +63,7 @@ impl ApiCode {
             Self::MethodNotAllowed => StatusCode::METHOD_NOT_ALLOWED,
             Self::Internal => StatusCode::INTERNAL_SERVER_ERROR,
             Self::ClockSkew | Self::KindNotAccepted => StatusCode::BAD_REQUEST,
+            Self::LevelUnavailable => StatusCode::SERVICE_UNAVAILABLE,
         }
     }
 }
