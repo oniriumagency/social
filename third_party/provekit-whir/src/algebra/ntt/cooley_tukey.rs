@@ -3,32 +3,34 @@
 //! Implements the √N Cooley-Tukey six-step algorithm to achieve parallelism with good locality.
 //! A global cache is used for twiddle factors.
 
-use std::{
-    any::{Any, TypeId},
-    collections::HashMap,
-    sync::{Arc, LazyLock, Mutex, RwLock, RwLockReadGuard},
-};
+use std::sync::{RwLock, RwLockReadGuard};
 
 use ark_ff::{FftField, Field};
+#[cfg(feature = "tracing")]
+use tracing::instrument;
 #[cfg(feature = "parallel")]
 use {crate::utils::workload_size, rayon::prelude::*, std::cmp::max};
 
 use super::{
     transpose,
     utils::{lcm, sqrt_factor},
+    PolynomialSegment, Polynomials, ReedSolomon,
+};
+use crate::{
+    algebra::ntt::{transpose::transpose_permute, utils::divisors},
+    buffer::{Buffer, BufferOps},
 };
 
-/// Global cache for NTT engines, indexed by field.
-// TODO: Skip `LazyLock` when `HashMap::with_hasher` becomes const.
-// see https://github.com/rust-lang/rust/issues/102575
-static ENGINE_CACHE: LazyLock<Mutex<HashMap<TypeId, Arc<dyn Any + Send + Sync>>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+// Supported primes
+const PRIMES: [usize; 2] = [2, 3];
 
-/// Enginge for computing NTTs over arbitrary fields.
+/// Engine for computing NTTs over arbitrary fields.
 /// Assumes the field has large two-adicity.
+#[derive(Debug)]
 pub struct NttEngine<F: Field> {
-    order: usize,   // order of omega_orger
-    omega_order: F, // primitive order'th root.
+    order: usize,         // order of omega_orger
+    divisors: Vec<usize>, // divisors of the order.
+    omega_order: F,       // primitive order'th root.
 
     // Roots of small order (zero if unavailable). The naming convention is that omega_foo has order foo.
     half_omega_3_1_plus_2: F, // ½(ω₃ + ω₃²)
@@ -44,70 +46,88 @@ pub struct NttEngine<F: Field> {
     roots: RwLock<Vec<F>>,
 }
 
-/// Returns the root-of-unity used for a domain of size `size`.
-pub fn generator<F: FftField>(size: usize) -> Option<F> {
-    NttEngine::<F>::new_from_cache().checked_root(size)
+struct SegmentRows<'segment, 'buffer, F> {
+    segment: &'segment PolynomialSegment<'buffer, F>,
+    buffer_index: usize,
+    row_index: usize,
+    source: Option<&'buffer [F]>,
 }
 
-/// Compute the NTT of a slice of field elements using a cached engine.
-pub fn ntt<F: FftField>(values: &mut [F]) {
-    NttEngine::<F>::new_from_cache().ntt(values);
-}
-
-/// Compute the many NTTs of size `size` using a cached engine.
-pub fn ntt_batch<F: FftField>(values: &mut [F], size: usize) {
-    NttEngine::<F>::new_from_cache().ntt_batch(values, size);
-}
-
-/// Compute the inverse NTT of a slice of field element without the 1/n scaling factor, using a cached engine.
-pub fn intt<F: FftField>(values: &mut [F]) {
-    NttEngine::<F>::new_from_cache().intt(values);
-}
-
-/// Compute the inverse NTT of multiple slice of field elements, each of size `size`, without the 1/n scaling factor and using a cached engine.
-pub fn intt_batch<F: FftField>(values: &mut [F], size: usize) {
-    NttEngine::<F>::new_from_cache().intt_batch(values, size);
-}
-
-impl<F: FftField> NttEngine<F> {
-    /// Get or create a cached engine for the field `F`.
-    pub fn new_from_cache() -> Arc<Self> {
-        let mut cache = ENGINE_CACHE.lock().unwrap();
-        let type_id = TypeId::of::<F>();
-        #[allow(clippy::option_if_let_else)]
-        if let Some(engine) = cache.get(&type_id) {
-            engine.clone().downcast::<Self>().unwrap()
-        } else {
-            let engine = Arc::new(Self::new_from_fftfield());
-            cache.insert(type_id, engine.clone());
-            engine
+impl<'segment, 'buffer, F: Copy> SegmentRows<'segment, 'buffer, F> {
+    const fn new(segment: &'segment PolynomialSegment<'buffer, F>) -> Self {
+        Self {
+            segment,
+            buffer_index: 0,
+            row_index: 0,
+            source: None,
         }
     }
 
-    /// Construct a new engine from the field's `FftField` trait.
-    pub(crate) fn new_from_fftfield() -> Self {
-        // TODO: Support SMALL_SUBGROUP
-        if F::TWO_ADICITY <= 63 {
-            Self::new(1 << F::TWO_ADICITY, F::TWO_ADIC_ROOT_OF_UNITY)
-        } else {
-            let mut generator = F::TWO_ADIC_ROOT_OF_UNITY;
-            for _ in 0..(F::TWO_ADICITY - 63) {
-                generator = generator.square();
-            }
-            Self::new(1 << 63, generator)
+    fn next_row(&mut self) -> &'buffer [F] {
+        if self.source.is_none() {
+            self.source = Some(self.segment.buffer(self.buffer_index).to_slice());
         }
+
+        let source = self.source.expect("Polynomial segment has no buffer.");
+        let row_width = self.segment.row_width();
+        let start = self.row_index * row_width;
+        let row = &source[start..start + row_width];
+
+        self.row_index += 1;
+        if self.row_index == self.segment.rows_per_buffer() {
+            self.row_index = 0;
+            self.buffer_index += 1;
+            self.source = None;
+        }
+        row
+    }
+}
+
+impl<F: FftField> NttEngine<F> {
+    /// Construct a new engine from the field's `FftField` trait.
+    pub fn new_from_fftfield() -> Self {
+        let (mut omega, mut order) = if let (Some(mut omega), Some(b), Some(k)) = (
+            F::LARGE_SUBGROUP_ROOT_OF_UNITY,
+            F::SMALL_SUBGROUP_BASE,
+            F::SMALL_SUBGROUP_BASE_ADICITY,
+        ) {
+            // Extract supported subgroup q from small group b.
+            let mut order = 1;
+            let mut remaining = (b as usize).checked_pow(k).expect("Small group too large.");
+            for p in PRIMES {
+                while remaining.is_multiple_of(p) {
+                    order *= p;
+                    remaining /= p;
+                }
+            }
+            omega = omega.pow([remaining as u64]);
+            (omega, order)
+        } else {
+            (F::TWO_ADIC_ROOT_OF_UNITY, 1)
+        };
+        let twos = F::TWO_ADICITY.min(order.leading_zeros()) as usize;
+        for _ in 0..(F::TWO_ADICITY as usize - twos) {
+            omega.square_in_place();
+        }
+        order <<= twos;
+        Self::new(order, omega)
     }
 }
 
 /// Creates a new NttEngine. `omega_order` must be a primitive root of unity of even order `omega`.
 impl<F: Field> NttEngine<F> {
     pub fn new(order: usize, omega_order: F) -> Self {
-        assert!(order.trailing_zeros() > 0, "Order must be a multiple of 2.");
-        // TODO: Assert that omega factors into 2s and 3s.
+        // Make sure `omega_order` is a primitive root of unity.
         assert_eq!(omega_order.pow([order as u64]), F::ONE);
-        assert_ne!(omega_order.pow([order as u64 / 2]), F::ONE);
+        for prime in PRIMES {
+            if order.is_multiple_of(prime) {
+                assert_ne!(omega_order.pow([(order / prime) as u64]), F::ONE);
+            }
+        }
+
         let mut res = Self {
             order,
+            divisors: divisors(order, &PRIMES),
             omega_order,
             half_omega_3_1_plus_2: F::ZERO,
             half_omega_3_1_min_2: F::ZERO,
@@ -147,19 +167,28 @@ impl<F: Field> NttEngine<F> {
 
     pub fn ntt_batch(&self, values: &mut [F], size: usize) {
         assert!(values.len().is_multiple_of(size));
+        if size <= 1 {
+            return;
+        }
         let roots = self.roots_table(size);
         self.ntt_dispatch(values, &roots, size);
     }
 
-    /// Inverse NTT. Does not aply 1/n scaling factor.
+    /// Inverse NTT. Does not apply 1/n scaling factor.
     pub fn intt(&self, values: &mut [F]) {
+        if values.len() <= 1 {
+            return;
+        }
         values[1..].reverse();
         self.ntt(values);
     }
 
-    /// Inverse batch NTT. Does not aply 1/n scaling factor.
+    /// Inverse batch NTT. Does not apply 1/n scaling factor.
     pub fn intt_batch(&self, values: &mut [F], size: usize) {
         assert!(values.len().is_multiple_of(size));
+        if size <= 1 {
+            return;
+        }
 
         #[cfg(not(feature = "parallel"))]
         values.chunks_exact_mut(size).for_each(|values| {
@@ -175,6 +204,9 @@ impl<F: Field> NttEngine<F> {
     }
 
     pub fn checked_root(&self, order: usize) -> Option<F> {
+        if order == 0 {
+            return Some(F::ONE);
+        }
         self.order
             .is_multiple_of(order)
             .then(|| self.omega_order.pow([(self.order / order) as u64]))
@@ -187,6 +219,11 @@ impl<F: Field> NttEngine<F> {
 
     /// Returns a cached table of roots of unity of the given order.
     fn roots_table(&self, order: usize) -> RwLockReadGuard<'_, Vec<F>> {
+        assert!(
+            self.order.is_multiple_of(order),
+            "No subgroup of order {order}."
+        );
+
         // Precompute more roots of unity if requested.
         let roots = self.roots.read().unwrap();
         if roots.is_empty() || !roots.len().is_multiple_of(order) {
@@ -237,7 +274,7 @@ impl<F: Field> NttEngine<F> {
     /// Recurses using the sqrt(N) Cooley-Tukey Six step NTT algorithm.
     fn ntt_recurse(&self, values: &mut [F], roots: &[F], size: usize) {
         debug_assert_eq!(values.len() % size, 0);
-        let n1 = sqrt_factor(size);
+        let n1 = sqrt_factor(size); // TODO: Replace with divisors search.
         let n2 = size / n1;
 
         transpose(values, n1, n2);
@@ -265,12 +302,12 @@ impl<F: Field> NttEngine<F> {
         match size {
             0 | 1 => {}
             2 => {
-                for v in values.chunks_exact_mut(2) {
+                for v in values.as_chunks_mut::<2>().0 {
                     (v[0], v[1]) = (v[0] + v[1], v[0] - v[1]);
                 }
             }
             3 => {
-                for v in values.chunks_exact_mut(3) {
+                for v in values.as_chunks_mut::<3>().0 {
                     // Rader NTT to reduce 3 to 2.
                     let v0 = v[0];
                     (v[1], v[2]) = (v[1] + v[2], v[1] - v[2]);
@@ -282,7 +319,7 @@ impl<F: Field> NttEngine<F> {
                 }
             }
             4 => {
-                for v in values.chunks_exact_mut(4) {
+                for v in values.as_chunks_mut::<4>().0 {
                     (v[0], v[2]) = (v[0] + v[2], v[0] - v[2]);
                     (v[1], v[3]) = (v[1] + v[3], v[1] - v[3]);
                     v[3] *= self.omega_4_1;
@@ -292,7 +329,7 @@ impl<F: Field> NttEngine<F> {
                 }
             }
             8 => {
-                for v in values.chunks_exact_mut(8) {
+                for v in values.as_chunks_mut::<8>().0 {
                     // Cooley-Tukey with v as 2x4 matrix.
                     (v[0], v[4]) = (v[0] + v[4], v[0] - v[4]);
                     (v[1], v[5]) = (v[1] + v[5], v[1] - v[5]);
@@ -316,7 +353,7 @@ impl<F: Field> NttEngine<F> {
                 }
             }
             16 => {
-                for v in values.chunks_exact_mut(16) {
+                for v in values.as_chunks_mut::<16>().0 {
                     // Cooley-Tukey with v as 4x4 matrix.
                     for i in 0..4 {
                         let v = &mut v[i..];
@@ -355,6 +392,153 @@ impl<F: Field> NttEngine<F> {
             }
             size => self.ntt_recurse(values, roots, size),
         }
+    }
+}
+
+impl<F: Field> ReedSolomon<F> for NttEngine<F> {
+    fn next_order(&self, size: usize) -> Option<usize> {
+        match self.divisors.binary_search(&size) {
+            Ok(index) | Err(index) => self.divisors.get(index).copied(),
+        }
+    }
+
+    fn generator(&self, codeword_length: usize) -> F {
+        self.omega_order
+            .pow([(self.order / codeword_length) as u64])
+    }
+
+    fn evaluation_points(
+        &self,
+        poly_length: usize,
+        codeword_length: usize,
+        indices: &[usize],
+    ) -> Vec<F> {
+        assert!(poly_length <= codeword_length);
+        assert!(self.order.is_multiple_of(codeword_length));
+        let mut result = Vec::new();
+        let generator = self.generator(codeword_length);
+
+        // Coset transformation
+        let mut coset_size = self.next_order(poly_length).unwrap();
+        while !codeword_length.is_multiple_of(coset_size) {
+            coset_size = self.next_order(coset_size + 1).unwrap();
+        }
+        let num_cosets = codeword_length / coset_size;
+
+        for &index in indices {
+            assert!(index < codeword_length);
+
+            let index = transpose_permute(index, num_cosets, coset_size);
+            result.push(generator.pow([index as u64]));
+        }
+        result
+    }
+
+    #[cfg_attr(feature = "tracing", instrument(skip(self, polynomials), fields(
+        num_polys = polynomials.len(),
+        poly_length = polynomials.polynomial_length(),
+        codeword_length = codeword_length,
+    )))]
+    fn interleaved_encode(
+        &self,
+        polynomials: Polynomials<'_, F>,
+        codeword_length: usize,
+    ) -> Buffer<F> {
+        assert!(self.order.is_multiple_of(codeword_length));
+        let num_polys = polynomials.len();
+        let poly_length = polynomials.polynomial_length();
+        assert!(poly_length <= codeword_length);
+        if num_polys == 0 {
+            return Buffer::from(Vec::new());
+        }
+
+        // Coset-NTT: instead of doing one codeword-length NTT on mostly zeros,
+        // do `num_cosets` many `coset_size`-point NTTs on twisted coefficient
+        // vectors. For coset `c`, we evaluate on points
+        //
+        //     ω_N^{c + j * num_cosets} = ω_N^c · (ω_N^{num_cosets})^j
+        //
+        // so the coefficient of X^i must be multiplied by (ω_N^c)^i.
+        //
+        // You can also see this as applying a first round of Cooley-Tukey with
+        // N = coset_size × num_cosets, and solving it directly by observing that
+        // only the first coset is non-zero.
+        let mut coset_size = self.next_order(poly_length).unwrap();
+        while !codeword_length.is_multiple_of(coset_size) {
+            coset_size = self.next_order(coset_size + 1).unwrap();
+        }
+        let num_cosets = codeword_length / coset_size;
+        let coset_padding = coset_size - poly_length;
+
+        // Lay out twisted coefficients in contiguous coset blocks of length
+        // `coset_size`, zero-padding each block as needed.
+        let output_length = num_polys
+            .checked_mul(codeword_length)
+            .expect("Encoded polynomial length overflow.");
+        let mut result = Vec::with_capacity(output_length);
+        match polynomials.segments() {
+            [] => {
+                for _ in 0..num_polys * num_cosets {
+                    result.resize(result.len() + coset_size, F::ZERO);
+                }
+            }
+            [segment] => {
+                let mut rows = SegmentRows::new(segment);
+                for _ in 0..num_polys {
+                    let polynomial = rows.next_row();
+                    // FFT[a 0 0 0] = [a a a a], so replicate the input
+                    // in the coset dimension.
+                    for _ in 0..num_cosets {
+                        result.extend_from_slice(polynomial);
+                        result.resize(result.len() + coset_padding, F::ZERO);
+                    }
+                }
+            }
+            [first, second] => {
+                let mut first_rows = SegmentRows::new(first);
+                let mut second_rows = SegmentRows::new(second);
+                for _ in 0..num_polys {
+                    let first = first_rows.next_row();
+                    let second = second_rows.next_row();
+                    for _ in 0..num_cosets {
+                        result.extend_from_slice(first);
+                        result.extend_from_slice(second);
+                        result.resize(result.len() + coset_padding, F::ZERO);
+                    }
+                }
+            }
+            segments => {
+                let mut segments = segments.iter().map(SegmentRows::new).collect::<Vec<_>>();
+                let mut rows = Vec::with_capacity(segments.len());
+                for _ in 0..num_polys {
+                    rows.clear();
+                    rows.extend(segments.iter_mut().map(SegmentRows::next_row));
+                    for _ in 0..num_cosets {
+                        for row in &rows {
+                            result.extend_from_slice(row);
+                        }
+                        result.resize(result.len() + coset_padding, F::ZERO);
+                    }
+                }
+            }
+        }
+        assert_eq!(result.len(), output_length);
+
+        // NTT each coset block, then transpose each codeword block from
+        // coset-major `(num_cosets × coset_size)` layout into standard codeword
+        // order `(coset_size × num_cosets)`, where global index is
+        // `c + j * num_cosets`.
+        apply_twiddles(
+            &mut result,
+            self.roots_table(codeword_length).as_slice(),
+            num_cosets,
+            coset_size,
+        );
+        self.ntt_batch(&mut result, coset_size);
+
+        // Transpose to row-major order with vectors stacked horizontally.
+        transpose(&mut result, num_polys, codeword_length);
+        Buffer::from(result)
     }
 }
 
@@ -466,13 +650,13 @@ mod tests {
         let engine = NttEngine::<Field64>::new_from_fftfield();
 
         // Verify that the order of the engine is correctly set
-        assert!(engine.order.is_power_of_two());
+        assert_eq!(engine.order, 3 << 32);
 
         // Verify that the root of unity is correctly initialized
-        let expected_root = Field64::TWO_ADIC_ROOT_OF_UNITY;
-        let computed_root = engine.root(engine.order);
-        assert_eq!(computed_root.pow([engine.order as u64]), Field64::ONE);
-        assert_eq!(computed_root, expected_root);
+        assert_eq!(
+            engine.omega_order,
+            Field64::GENERATOR.pow([(18_446_744_069_414_584_320 / engine.order) as u64])
+        );
     }
 
     #[test]
@@ -718,22 +902,6 @@ mod tests {
                 idx += 2 * row;
             }
         }
-    }
-
-    #[test]
-    fn test_new_from_cache_singleton() {
-        // Retrieve two instances of the engine
-        let engine1 = NttEngine::<Field64>::new_from_cache();
-        let engine2 = NttEngine::<Field64>::new_from_cache();
-
-        // Both instances should point to the same object in memory
-        assert!(Arc::ptr_eq(&engine1, &engine2));
-
-        // Verify that the cached instance has the expected properties
-        assert!(engine1.order.is_power_of_two());
-
-        let expected_root = Field64::TWO_ADIC_ROOT_OF_UNITY;
-        assert_eq!(engine1.root(engine1.order), expected_root);
     }
 
     #[test]

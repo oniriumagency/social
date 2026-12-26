@@ -338,7 +338,7 @@ Quién puede tener cuenta y con qué nivel sale de una lista pública que replic
 - `campo(x)` es Keccak-256 de los bytes `x` sin su último byte, leído como entero. El ámbito entra como `campo` de su texto UTF-8 y el mensaje como `campo` de sus 32 bytes.
 - La identidad son los dos elementos que `semaphore-rs` deriva del secreto de identidad de 32 bytes. El compromiso es `Poseidon(Poseidon(nullifier, trapdoor))` y el código, `Poseidon(campo(ámbito), nullifier)`.
 - `root` es la raíz de un árbol binario de Poseidon de profundidad 30, con los compromisos en su orden a partir de la primera hoja y ceros en las demás.
-- `proof` son los bytes CBOR de la prueba de ProveKit 1.0.3, unos 288 KB. Los datos públicos que lleva dentro se ignoran: se comprueba contra los de la entrada. Por eso una misma prueba admite varias escrituras: sus bytes no identifican nada, y el `id` de la entrada no los cubre.
+- `proof` son los bytes CBOR de la prueba de ProveKit 1.2.1, unos 200 KB, hecha con los datos del circuito de `third_party/semaphore-rs/assets/30` (ADR-041). Los datos públicos que lleva dentro se ignoran: se comprueba contra los de la entrada. Por eso una misma prueba admite varias escrituras: sus bytes no identifican nada, y el `id` de la entrada no los cubre.
 
 La comprobación de la prueba y de `root` llega con F1-T29. Hasta entonces `social-core` solo comprueba la forma y expone este enunciado (`proof_statement`), y ningún servicio acepta entradas.
 

@@ -11,9 +11,9 @@
 
 [package]
 edition = "2021"
-rust-version = "1.87.0"
+rust-version = "1.88"
 name = "provekit-whir"
-version = "0.2.0"
+version = "0.3.0"
 build = false
 autolib = false
 autobins = false
@@ -39,12 +39,24 @@ name = "whir"
 path = "src/lib.rs"
 
 [[bin]]
-name = "benchmark"
-path = "src/bin/benchmark.rs"
-
-[[bin]]
 name = "main"
 path = "src/bin/main.rs"
+
+[[test]]
+name = "config"
+path = "tests/config.rs"
+
+[[test]]
+name = "joint_opening"
+path = "tests/joint_opening.rs"
+
+[[test]]
+name = "joint_opening_rows"
+path = "tests/joint_opening_rows.rs"
+
+[[test]]
+name = "joint_opening_selector"
+path = "tests/joint_opening_selector.rs"
 
 [[bench]]
 name = "expand_from_coeff"
@@ -52,12 +64,19 @@ path = "benches/expand_from_coeff.rs"
 harness = false
 
 [[bench]]
+name = "goldilocks"
+path = "benches/goldilocks.rs"
+harness = false
+
+[[bench]]
+name = "joint_opening_bench"
+path = "benches/joint_opening_bench.rs"
+harness = false
+
+[[bench]]
 name = "sumcheck"
 path = "benches/sumcheck.rs"
 harness = false
-
-[dependencies.approx]
-version = "0.5.1"
 
 [dependencies.ark-ff]
 version = "0.6"
@@ -77,11 +96,7 @@ features = ["std"]
 version = "0.7.6"
 
 [dependencies.blake3]
-version = "=1.8.3"
-features = [
-    "digest",
-    "traits-preview",
-]
+version = "1.5"
 
 [dependencies.ciborium]
 version = "0.2"
@@ -107,8 +122,9 @@ version = "0.4"
 [dependencies.hex-literal]
 version = "0.4.1"
 
-[dependencies.itertools]
-version = "0.14"
+[dependencies.num-bigint]
+version = "0.4"
+default-features = false
 
 [dependencies.ordered-float]
 version = "5.1.0"
@@ -122,12 +138,9 @@ optional = true
 version = "1.0"
 features = ["derive"]
 
-[dependencies.serde_json]
-version = "1.0"
-
 [dependencies.sha2]
-# Changed by Social (ADR-041): without "asm", which does not build with MSVC.
 version = "0.10.9"
+# Changed by Social (ADR-041): without "asm", which does not build with MSVC.
 features = ["oid"]
 
 [dependencies.sha3]
@@ -138,12 +151,13 @@ features = [
 ]
 
 [dependencies.spongefish]
-version = "0.2.0"
-features = ["ark-ff"]
-package = "provekit-spongefish"
+version = "0.9.0"
 
 [dependencies.static_assertions]
 version = "1.1.0"
+
+[dependencies.thiserror]
+version = "2.0"
 
 [dependencies.tracing]
 version = "0.1"
@@ -154,7 +168,7 @@ optional = true
 version = "0.8.33"
 
 [dependencies.zeroize]
-version = "1"
+version = "1.8"
 features = ["zeroize_derive"]
 
 [dev-dependencies.divan]
@@ -164,8 +178,17 @@ package = "codspeed-divan-compat"
 [dev-dependencies.proptest]
 version = "1.0"
 
+[dev-dependencies.rand]
+version = "0.8"
+features = ["std"]
+
 [dev-dependencies.serde_json]
 version = "1.0"
+features = ["float_roundtrip"]
+
+[dev-dependencies.spongefish]
+version = "0.9.0"
+features = ["yolocrypto"]
 
 [dev-dependencies.tracing-subscriber]
 version = "0.3.22"
@@ -176,6 +199,7 @@ cast_possible_truncation = "allow"
 cast_precision_loss = "allow"
 default_trait_access = "allow"
 doc_markdown = "allow"
+empty_enums = "allow"
 many_single_char_names = "allow"
 missing_errors_doc = "allow"
 missing_panics_doc = "allow"

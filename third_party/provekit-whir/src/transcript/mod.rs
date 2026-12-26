@@ -5,23 +5,25 @@
 
 pub mod codecs;
 mod mock_sponge;
+mod rng;
 
-#[cfg(debug_assertions)]
+#[cfg(feature = "verifier_panics")]
 use std::any::type_name;
 use std::fmt::Debug;
 
-use ark_serialize::{CanonicalDeserialize, CanonicalSerialize};
-use ark_std::rand::{rngs::StdRng, CryptoRng, RngCore};
 use serde::{Deserialize, Serialize};
 use sha3::{Digest, Sha3_256, Sha3_512};
-use spongefish::StdHash;
-pub use spongefish::{
-    Codec, Decoding, DuplexSpongeInterface, Encoding, NargDeserialize, NargSerialize,
-    VerificationError, VerificationResult,
-};
+use spongefish::{derive_session_id, LengthPrefixed, NargReader, PrivateRng, SessionId};
+pub use spongefish::{DefaultHash, DuplexSpongeInit, DuplexSpongeInterface, VerificationError};
 
 #[cfg(test)]
 pub use self::mock_sponge::MockSponge;
+pub use self::{
+    codecs::{Codec, Encoding, FromNarg, FromUniform, ProverMessage},
+    rng::ProverRng,
+};
+
+pub type VerificationResult<T> = Result<T, VerificationError>;
 
 #[macro_export]
 macro_rules! verify {
@@ -37,25 +39,17 @@ macro_rules! verify {
     };
 }
 
-/// Marker trait for types that can be used as prover messages.
-///
-/// Like [`spongefish::Codec`], but without the [`Encoding<T>`] requirement.
-pub trait ProverMessage<U = [u8]>: NargDeserialize + NargSerialize + Encoding<U>
-where
-    U: ?Sized,
-{
-}
-
 #[derive(Clone, Copy, Debug)]
 pub struct DomainSeparator<'a, I> {
-    protocol_id: [u8; 64],
-    session_id: [u8; 32],
+    pub protocol_id: [u8; 64],
+    pub session_id: [u8; 32],
     instance: &'a I,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Debug)]
 pub enum Interaction {
     ProverMessage(String),
+    PublicMessage(String),
     VerifierMessage(String),
     Hint(String),
 }
@@ -65,43 +59,45 @@ pub struct Proof {
     pub narg_string: Vec<u8>,
     pub hints: Vec<u8>,
 
-    #[cfg(debug_assertions)]
+    #[cfg(feature = "verifier_panics")]
     pub pattern: Vec<Interaction>,
 }
 
-pub struct ProverState<H = StdHash, R = StdRng>
+/// The prover's transcript.
+///
+/// `H` is the transcript sponge. `R` is the sponge behind the prover's
+/// private RNG.
+pub struct ProverState<H = DefaultHash, R = DefaultHash>
 where
-    H: DuplexSpongeInterface,
-    R: RngCore + CryptoRng,
+    H: DuplexSpongeInterface<U = u8>,
+    R: DuplexSpongeInit<U = u8>,
 {
     inner: spongefish::ProverState<H, R>,
     hints: Vec<u8>,
 
-    #[cfg(debug_assertions)]
+    #[cfg(feature = "verifier_panics")]
     pattern: Vec<Interaction>,
 }
 
-pub struct VerifierState<'a, H = StdHash>
+pub struct VerifierState<'a, H = DefaultHash>
 where
-    H: DuplexSpongeInterface,
+    H: DuplexSpongeInterface<U = u8>,
 {
     inner: spongefish::VerifierState<'a, H>,
-    hints: &'a [u8],
+    hints: NargReader<'a>,
 
-    #[cfg(debug_assertions)]
+    #[cfg(feature = "verifier_panics")]
     pattern: &'a [Interaction],
 }
 
 pub trait VerifierMessage {
-    type U;
-
     fn verifier_message<T>(&mut self) -> T
     where
-        T: Decoding<[Self::U]>;
+        T: FromUniform;
 
     fn verifier_message_vec<T>(&mut self, count: usize) -> Vec<T>
     where
-        T: Decoding<[Self::U]>,
+        T: FromUniform,
     {
         (0..count).map(|_| self.verifier_message()).collect()
     }
@@ -137,102 +133,139 @@ impl DomainSeparator<'static, ()> {
     }
 }
 
-impl<T, U> ProverMessage<U> for T
-where
-    T: NargSerialize + NargDeserialize + Encoding<U>,
-    U: ?Sized,
-{
-}
-
-impl<H> ProverState<H, StdRng>
-where
-    H: DuplexSpongeInterface,
-{
-    /// Construct a new prover state with a custom duplex hash function.
-    ///
-    /// **Note.** The `spongefish` API currently does not allow creating an
-    /// instance with a non-standard random number generator.
-    pub fn new<I>(ds: &DomainSeparator<'_, I>, duplex: H) -> Self
-    where
-        u8: Encoding<[H::U]>,
-        I: Encoding<[H::U]>,
-    {
-        Self {
-            inner: spongefish::DomainSeparator::new(ds.protocol_id)
-                .session(ds.session_id)
-                .instance(ds.instance)
-                .to_prover(duplex),
-            hints: Vec::new(),
-
-            #[cfg(debug_assertions)]
-            pattern: Vec::new(),
-        }
-    }
-}
-
-impl ProverState<StdHash, StdRng> {
-    /// Construct a new prover state with the standard duplex hash function.
-    pub fn new_std<I>(ds: &DomainSeparator<'_, I>) -> Self
-    where
-        I: Encoding<[u8]>,
-    {
-        Self::new(ds, StdHash::default())
+impl<I: Encoding> DomainSeparator<'_, I> {
+    /// The spongefish session identifier: `DeriveSessionID(protocol_id ‖ session_id)`.
+    fn spongefish_session_id<H: DuplexSpongeInit<U = u8>>(&self) -> SessionId {
+        let mut tag = [0; 96];
+        tag[..64].copy_from_slice(&self.protocol_id);
+        tag[64..].copy_from_slice(&self.session_id);
+        derive_session_id::<H>(&tag)
     }
 }
 
 impl<H, R> ProverState<H, R>
 where
-    H: DuplexSpongeInterface,
-    R: RngCore + CryptoRng,
+    H: DuplexSpongeInit<U = u8>,
+    R: DuplexSpongeInit<U = u8>,
 {
-    /// Access the prover's private transcript-bound RNG.
-    pub fn rng(&mut self) -> &mut (impl RngCore + CryptoRng) {
-        self.inner.rng()
+    /// Construct a new prover state.
+    ///
+    /// The private RNG is seeded from the operating system's entropy source.
+    pub fn new<I: Encoding>(ds: &DomainSeparator<'_, I>) -> Self {
+        // The `u32` length prefix keeps the absorbed instance prefix-free and non-empty.
+        let instance = ds.instance.encode();
+        Self::from_inner(spongefish::ProverState::from_parts(
+            &ds.spongefish_session_id::<H>(),
+            &LengthPrefixed(instance.as_ref()),
+            PrivateRng::from_os_entropy(),
+        ))
+    }
+}
+
+impl ProverState {
+    /// Construct a new prover state with the default duplex hash function.
+    pub fn new_std<I: Encoding>(ds: &DomainSeparator<'_, I>) -> Self {
+        Self::new(ds)
+    }
+}
+
+#[cfg(test)]
+impl<H: DuplexSpongeInterface<U = u8>> ProverState<H> {
+    /// Construct a prover state around a prepared sponge.
+    ///
+    /// Skips the session identifier and the instance.
+    pub fn from_sponge(sponge: H) -> Self {
+        Self::from_inner(spongefish::ProverState::from(sponge))
+    }
+}
+
+impl<H, R> ProverState<H, R>
+where
+    H: DuplexSpongeInterface<U = u8>,
+    R: DuplexSpongeInit<U = u8>,
+{
+    const fn from_inner(inner: spongefish::ProverState<H, R>) -> Self {
+        Self {
+            inner,
+            hints: Vec::new(),
+
+            #[cfg(feature = "verifier_panics")]
+            pattern: Vec::new(),
+        }
+    }
+
+    /// Access the prover's private RNG.
+    pub const fn rng(&mut self) -> ProverRng<'_, R> {
+        ProverRng(self.inner.rng())
     }
 
     #[cfg_attr(test, track_caller)]
     pub fn prover_message<T>(&mut self, message: &T)
     where
-        T: Encoding<[H::U]> + NargSerialize + ?Sized,
+        T: Encoding + ?Sized,
     {
-        #[cfg(debug_assertions)]
+        #[cfg(feature = "verifier_panics")]
         self.push(Interaction::ProverMessage(type_name::<T>().to_owned()));
-        self.inner.prover_message(message);
+        let encoded = message.encode();
+        self.inner.prover_message_with(
+            encoded.as_ref(),
+            |bytes| bytes,
+            |bytes, narg_string| narg_string.extend_from_slice(bytes),
+        );
+    }
+
+    #[cfg_attr(test, track_caller)]
+    pub fn prover_messages<T>(&mut self, messages: &[T])
+    where
+        T: Encoding,
+    {
+        for message in messages {
+            self.prover_message(message);
+        }
+    }
+
+    /// Absorb a message the verifier already holds. Nothing goes into the proof.
+    #[cfg_attr(test, track_caller)]
+    pub fn public_message<T>(&mut self, message: &T)
+    where
+        T: Encoding + ?Sized,
+    {
+        #[cfg(feature = "verifier_panics")]
+        self.push(Interaction::PublicMessage(type_name::<T>().to_owned()));
+        message.encode_into(&mut |bytes| self.inner.public_message_as(bytes, |b| b));
     }
 
     #[cfg_attr(test, track_caller)]
     pub fn prover_hint<T>(&mut self, hint: &T)
     where
-        T: NargSerialize,
+        T: Encoding,
     {
-        #[cfg(debug_assertions)]
+        #[cfg(feature = "verifier_panics")]
         self.push(Interaction::Hint(type_name::<T>().to_owned()));
-        hint.serialize_into_narg(&mut self.hints);
+        self.hints.extend_from_slice(hint.encode().as_ref());
     }
 
     #[cfg_attr(test, track_caller)]
-    pub fn prover_hint_ark<T>(&mut self, value: &T)
+    pub fn prover_hints<T>(&mut self, hints: &[T])
     where
-        T: CanonicalSerialize + ?Sized,
+        T: Encoding,
     {
-        #[cfg(debug_assertions)]
-        self.push(Interaction::Hint(type_name::<T>().to_owned()));
-        value
-            .serialize_compressed(&mut self.hints)
-            .expect("Failed to serialize hint");
+        for hint in hints {
+            self.prover_hint(hint);
+        }
     }
 
     pub fn proof(self) -> Proof {
         Proof {
-            narg_string: self.inner.narg_string().to_owned(),
+            narg_string: self.inner.into_narg_string(),
             hints: self.hints,
 
-            #[cfg(debug_assertions)]
+            #[cfg(feature = "verifier_panics")]
             pattern: self.pattern,
         }
     }
 
-    #[cfg(debug_assertions)]
+    #[cfg(feature = "verifier_panics")]
     fn push(&mut self, interaction: Interaction) {
         self.pattern.push(interaction);
     }
@@ -240,39 +273,66 @@ where
 
 impl<H, R> VerifierMessage for ProverState<H, R>
 where
-    H: DuplexSpongeInterface,
-    R: RngCore + CryptoRng,
+    H: DuplexSpongeInterface<U = u8>,
+    R: DuplexSpongeInit<U = u8>,
 {
-    type U = H::U;
-
     #[cfg_attr(test, track_caller)]
     fn verifier_message<T>(&mut self) -> T
     where
-        T: Decoding<[H::U]>,
+        T: FromUniform,
     {
-        #[cfg(debug_assertions)]
+        #[cfg(feature = "verifier_panics")]
         self.push(Interaction::VerifierMessage(type_name::<T>().to_owned()));
-        self.inner.verifier_message()
+        self.inner
+            .verifier_message_as(T::UNIFORM_LEN, T::from_uniform)
     }
 }
 
 impl<'a, H> VerifierState<'a, H>
 where
-    H: DuplexSpongeInterface,
+    H: DuplexSpongeInit<U = u8>,
 {
-    pub fn new<'b, I>(ds: &DomainSeparator<'b, I>, proof: &'a Proof, duplex: H) -> Self
-    where
-        u8: Encoding<[H::U]>,
-        I: Encoding<[H::U]>,
-    {
+    pub fn new<I: Encoding>(ds: &DomainSeparator<'_, I>, proof: &'a Proof) -> Self {
+        let instance = ds.instance.encode();
+        Self::from_inner(
+            spongefish::VerifierState::new(
+                &ds.spongefish_session_id::<H>(),
+                &LengthPrefixed(instance.as_ref()),
+                &proof.narg_string,
+            ),
+            proof,
+        )
+    }
+}
+
+impl<'a> VerifierState<'a> {
+    /// Construct a new verifier state with the default duplex hash function.
+    pub fn new_std<I: Encoding>(ds: &DomainSeparator<'_, I>, proof: &'a Proof) -> Self {
+        Self::new(ds, proof)
+    }
+}
+
+impl<'a, H> VerifierState<'a, H>
+where
+    H: DuplexSpongeInterface<U = u8>,
+{
+    /// Construct a verifier state around a prepared sponge.
+    ///
+    /// Skips the session identifier and the instance.
+    #[cfg(test)]
+    pub fn from_sponge(proof: &'a Proof, sponge: H) -> Self {
+        Self::from_inner(
+            spongefish::VerifierState::from_parts(sponge, &proof.narg_string),
+            proof,
+        )
+    }
+
+    const fn from_inner(inner: spongefish::VerifierState<'a, H>, proof: &'a Proof) -> Self {
         Self {
-            inner: spongefish::DomainSeparator::new(ds.protocol_id)
-                .session(ds.session_id)
-                .instance(ds.instance)
-                .to_verifier(duplex, &proof.narg_string),
-            hints: &proof.hints,
-            #[cfg(debug_assertions)]
-            pattern: &proof.pattern,
+            inner,
+            hints: NargReader::new(proof.hints.as_slice()),
+            #[cfg(feature = "verifier_panics")]
+            pattern: proof.pattern.as_slice(),
         }
     }
 
@@ -280,10 +340,10 @@ where
         &mut self.inner
     }
 
-    #[cfg_attr(debug_assertions, track_caller)]
+    #[cfg_attr(feature = "verifier_panics", track_caller)]
     pub fn check_eof(self) -> VerificationResult<()> {
-        #[cfg(debug_assertions)]
-        assert!(self.pattern.is_empty());
+        #[cfg(feature = "verifier_panics")]
+        assert_eq!(self.pattern, []);
         verify!(self.inner.check_eof().is_ok());
         verify!(self.hints.is_empty());
         Ok(())
@@ -292,45 +352,55 @@ where
     #[cfg_attr(test, track_caller)]
     pub fn prover_message<T>(&mut self) -> VerificationResult<T>
     where
-        T: Encoding<[H::U]> + NargDeserialize,
+        T: ProverMessage,
     {
-        #[cfg(debug_assertions)]
+        #[cfg(feature = "verifier_panics")]
         self.pop_pattern(&Interaction::ProverMessage(type_name::<T>().to_owned()));
-        self.inner.prover_message()
+        self.inner
+            .prover_message_with(|reader| reader.read_with(T::from_narg), T::encode)
     }
 
     #[cfg_attr(test, track_caller)]
     pub fn prover_messages_vec<T>(&mut self, len: usize) -> VerificationResult<Vec<T>>
     where
-        T: Encoding<[H::U]> + NargDeserialize,
+        T: ProverMessage,
     {
         (0..len).map(|_| self.prover_message()).collect()
+    }
+
+    /// Absorb a message the prover absorbed with [`ProverState::public_message`].
+    #[cfg_attr(test, track_caller)]
+    pub fn public_message<T>(&mut self, message: &T)
+    where
+        T: Encoding + ?Sized,
+    {
+        #[cfg(feature = "verifier_panics")]
+        self.pop_pattern(&Interaction::PublicMessage(type_name::<T>().to_owned()));
+        message.encode_into(&mut |bytes| self.inner.public_message_as(bytes, |b| b));
     }
 
     #[cfg_attr(test, track_caller)]
     pub fn prover_hint<T>(&mut self) -> VerificationResult<T>
     where
-        T: NargDeserialize,
+        T: FromNarg,
     {
-        #[cfg(debug_assertions)]
+        #[cfg(feature = "verifier_panics")]
         self.pop_pattern(&Interaction::Hint(type_name::<T>().to_owned()));
-        T::deserialize_from_narg(&mut self.hints)
+        self.hints.read_with(T::from_narg)
     }
 
     #[cfg_attr(test, track_caller)]
-    pub fn prover_hint_ark<T>(&mut self) -> VerificationResult<T>
+    pub fn prover_hints_vec<T>(&mut self, len: usize) -> VerificationResult<Vec<T>>
     where
-        T: CanonicalDeserialize,
+        T: FromNarg,
     {
-        #[cfg(debug_assertions)]
-        self.pop_pattern(&Interaction::Hint(type_name::<T>().to_owned()));
-        T::deserialize_compressed(&mut self.hints).map_err(|_| VerificationError)
+        (0..len).map(|_| self.prover_hint()).collect()
     }
 
-    #[cfg(debug_assertions)]
+    #[cfg(feature = "verifier_panics")]
     #[track_caller]
     fn pop_pattern(&mut self, interaction: &Interaction) {
-        assert!(!self.pattern.is_empty());
+        assert_ne!(self.pattern, []);
         let (expected, tail) = self.pattern.split_first().unwrap();
         assert_eq!(
             interaction, expected,
@@ -340,29 +410,115 @@ where
     }
 }
 
-impl<'a> VerifierState<'a, StdHash> {
-    /// Construct a new verifier state with the standard duplex hash function.
-    pub fn new_std<'b, I>(ds: &DomainSeparator<'b, I>, proof: &'a Proof) -> Self
-    where
-        I: Encoding<[u8]>,
-    {
-        Self::new(ds, proof, StdHash::default())
-    }
-}
-
 impl<H> VerifierMessage for VerifierState<'_, H>
 where
-    H: DuplexSpongeInterface,
+    H: DuplexSpongeInterface<U = u8>,
 {
-    type U = H::U;
-
     #[cfg_attr(test, track_caller)]
     fn verifier_message<T>(&mut self) -> T
     where
-        T: Decoding<[H::U]>,
+        T: FromUniform,
     {
-        #[cfg(debug_assertions)]
+        #[cfg(feature = "verifier_panics")]
         self.pop_pattern(&Interaction::VerifierMessage(type_name::<T>().to_owned()));
-        self.inner.verifier_message()
+        self.inner
+            .verifier_message_as(T::UNIFORM_LEN, T::from_uniform)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::panic::catch_unwind;
+
+    use super::{
+        codecs::{Empty, U64},
+        *,
+    };
+    use crate::algebra::fields::Field64;
+
+    /// Sends a field element and a hint, then samples a challenge.
+    fn prove<I: Encoding>(ds: &DomainSeparator<'_, I>, message: Field64) -> (Proof, Field64) {
+        let mut ps = ProverState::new_std(ds);
+        ps.prover_message(&message);
+        ps.prover_hint(&U64(7));
+        let challenge = ps.verifier_message();
+        (ps.proof(), challenge)
+    }
+
+    fn verify<I: Encoding>(
+        ds: &DomainSeparator<'_, I>,
+        proof: &Proof,
+    ) -> VerificationResult<(Field64, Field64)> {
+        let mut vs = VerifierState::new_std(ds, proof);
+        let message = vs.prover_message()?;
+        let U64(hint) = vs.prover_hint()?;
+        verify!(hint == 7);
+        let challenge = vs.verifier_message();
+        vs.check_eof()?;
+        Ok((message, challenge))
+    }
+
+    /// Rejection is an error, or a panic under `verifier_panics`.
+    fn rejects(ds: &DomainSeparator<'_, Empty>, proof: &Proof) -> bool {
+        catch_unwind(|| verify(ds, proof)).map_or(true, |result| result.is_err())
+    }
+
+    #[test]
+    fn round_trip_with_empty_instance() {
+        let ds = DomainSeparator::protocol(&"transcript-test").instance(&Empty);
+        let message = Field64::from(5);
+        let (proof, challenge) = prove(&ds, message);
+        assert_eq!(verify(&ds, &proof).unwrap(), (message, challenge));
+    }
+
+    #[test]
+    fn challenge_binds_protocol_session_and_instance() {
+        let base = DomainSeparator::protocol(&"transcript-test");
+        let message = Field64::from(5);
+        let (_, challenge) = prove(&base.instance(&Empty), message);
+        let (_, other_protocol) = prove(
+            &DomainSeparator::protocol(&"other").instance(&Empty),
+            message,
+        );
+        let (_, other_session) = prove(&base.session(&"other").instance(&Empty), message);
+        let (_, other_instance) = prove(&base.instance(&U64(0)), message);
+        for other in [other_protocol, other_session, other_instance] {
+            assert_ne!(other, challenge);
+        }
+    }
+
+    #[test]
+    fn rejects_trailing_bytes() {
+        let ds = DomainSeparator::protocol(&"transcript-test").instance(&Empty);
+        let (proof, _) = prove(&ds, Field64::from(5));
+
+        let mut trailing_narg = proof.clone();
+        trailing_narg.narg_string.push(0);
+        assert!(rejects(&ds, &trailing_narg));
+
+        let mut trailing_hint = proof;
+        trailing_hint.hints.push(0);
+        assert!(rejects(&ds, &trailing_hint));
+    }
+
+    #[test]
+    fn diverged_hint_count_returns_error_without_verifier_panics() {
+        let ds = DomainSeparator::protocol(&"transcript-test").instance(&Empty);
+        let (proof, _) = prove(&ds, Field64::from(5));
+
+        let run = || -> VerificationResult<()> {
+            let mut vs = VerifierState::new_std(&ds, &proof);
+            let _: Field64 = vs.prover_message()?;
+            let _ = vs.prover_hint::<U64>()?;
+            // Reading an extra hint diverges from the prover's interaction sequence.
+            let _ = vs.prover_hint::<U64>()?;
+            Ok(())
+        };
+
+        let result = catch_unwind(run);
+        #[cfg(feature = "verifier_panics")]
+        assert!(result.is_err());
+        #[cfg(not(feature = "verifier_panics"))]
+        assert!(matches!(result, Ok(Err(_))));
     }
 }

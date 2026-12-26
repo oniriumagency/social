@@ -5,18 +5,18 @@
 
 use std::{fmt, mem::swap};
 
-use ark_std::rand::{CryptoRng, RngCore};
 use serde::{Deserialize, Serialize};
 #[cfg(feature = "tracing")]
 use tracing::{instrument, span, Level};
 use zerocopy::IntoBytes;
 
 use crate::{
+    buffer::{Buffer, BufferOps},
     engines::EngineId,
     hash::{self, Hash, HashEngine, ENGINES},
     transcript::{
-        DuplexSpongeInterface, ProverMessage, ProverState, VerificationError, VerificationResult,
-        VerifierState,
+        DuplexSpongeInit, DuplexSpongeInterface, ProverState, VerificationError,
+        VerificationResult, VerifierState,
     },
     utils::zip_strict,
     verify,
@@ -58,7 +58,7 @@ pub struct Commitment {
 #[must_use]
 pub struct Witness {
     /// The nodes in the Merkle tree, starting with the leaf hash layer.
-    nodes: Vec<Hash>,
+    nodes: Buffer<Hash>,
 }
 
 impl Config {
@@ -75,16 +75,26 @@ impl Config {
     }
 
     pub const fn num_nodes(&self) -> usize {
+        assert!(
+            self.layers.len() < usize::BITS as usize - 1,
+            "Merkle tree too deep"
+        );
         (1 << (self.layers.len() + 1)) - 1
     }
 
-    #[cfg_attr(feature = "tracing", instrument(skip(prover_state, leaves), fields(self = %self)))]
-    pub fn commit<H, R>(&self, prover_state: &mut ProverState<H, R>, leaves: Vec<Hash>) -> Witness
-    where
-        H: DuplexSpongeInterface,
-        R: RngCore + CryptoRng,
-        Hash: ProverMessage<[H::U]>,
-    {
+    /// Build the full node array from leaf hashes, without touching the transcript.
+    ///
+    /// The returned vector holds the leaf layer first and the root last (at `num_nodes() - 1`).
+    ///
+    /// # Caller obligation
+    ///
+    /// This does **not** commit to anything: the caller must send the root
+    /// (`nodes[num_nodes() - 1]`) to the transcript before using the tree as
+    /// a commitment. In production this is funneled through
+    /// [`matrix_commit::Config::commit`](crate::protocols::matrix_commit::Config::commit),
+    /// which sends the root returned by `merklize`. A tree whose root was
+    /// never sent is not bound by the proof.
+    pub fn build_nodes(&self, leaves: Vec<Hash>) -> Vec<Hash> {
         assert_eq!(
             leaves.len(),
             self.num_leaves,
@@ -93,8 +103,11 @@ impl Config {
             leaves.len()
         );
 
-        // Allocate nodes and fill with leaf layer. This implicitely pads the first layer.
+        // Allocate nodes and fill with leaf layer. This implicitly pads the first layer.
         let mut nodes = leaves;
+        nodes
+            .try_reserve_exact(self.num_nodes().saturating_sub(nodes.len()))
+            .expect("Merkle tree too large");
         nodes.resize(self.num_nodes(), Hash::default());
         let (mut previous, mut remaining) = nodes.split_at_mut(1 << self.layers.len());
 
@@ -120,10 +133,7 @@ impl Config {
             remaining = next_remaining;
         }
 
-        // Commit to the root hash.
-        prover_state.prover_message(&previous[0]);
-
-        Witness { nodes }
+        nodes
     }
 
     pub fn receive_commitment<H>(
@@ -131,8 +141,7 @@ impl Config {
         verifier_state: &mut VerifierState<H>,
     ) -> VerificationResult<Commitment>
     where
-        H: DuplexSpongeInterface,
-        Hash: ProverMessage<[H::U]>,
+        H: DuplexSpongeInterface<U = u8>,
     {
         let hash = verifier_state.prover_message()?;
         Ok(Commitment { hash })
@@ -148,40 +157,15 @@ impl Config {
         witness: &Witness,
         indices: &[usize],
     ) where
-        H: DuplexSpongeInterface,
-        R: RngCore + CryptoRng,
-        Hash: ProverMessage<[H::U]>,
+        H: DuplexSpongeInterface<U = u8>,
+        R: DuplexSpongeInit<U = u8>,
     {
         assert_eq!(witness.nodes.len(), self.num_nodes());
         assert!(indices.iter().all(|&i| i < self.num_leaves));
 
-        // Abstract execution of verify algorithm wrting required hashes.
-        let mut indices = indices.to_vec();
-        indices.sort_unstable();
-        indices.dedup();
-        let (mut layer, mut remaining) = witness.nodes.split_at(1 << self.layers.len());
-        while layer.len() > 1 {
-            let mut next_indices = Vec::with_capacity(indices.len());
-            let mut iter = indices.iter().copied().peekable();
-            loop {
-                match (iter.next(), iter.peek()) {
-                    (Some(a), Some(&b)) if b == a ^ 1 => {
-                        // Neighboring indices, merging branches.
-                        next_indices.push(a >> 1);
-                        iter.next(); // Skip the next index.
-                    }
-                    (Some(a), _) => {
-                        // Single index, pushing the neighbor hash.
-                        prover_state.prover_hint(&layer[a ^ 1]);
-                        next_indices.push(a >> 1);
-                    }
-                    (None, _) => break,
-                }
-            }
-            indices = next_indices;
-            let (next_layer, next_remaining) = remaining.split_at(layer.len() / 2);
-            layer = next_layer;
-            remaining = next_remaining;
+        let node_indices = opening_sibling_indices(self.num_leaves, self.layers.len(), indices);
+        for hint in witness.nodes.gather_at_indices(&node_indices) {
+            prover_state.prover_hint(&hint);
         }
     }
 
@@ -193,8 +177,7 @@ impl Config {
         leaf_hashes: &[Hash],
     ) -> VerificationResult<()>
     where
-        H: DuplexSpongeInterface,
-        Hash: ProverMessage<[H::U]>,
+        H: DuplexSpongeInterface<U = u8>,
     {
         // Validate indices.
         verify!(indices.len() == leaf_hashes.len());
@@ -273,13 +256,18 @@ impl Config {
 }
 
 impl Witness {
-    pub const fn num_nodes(&self) -> usize {
+    /// Wrap a fully built node buffer (leaf layer first, root last) as a witness.
+    pub const fn new(nodes: Buffer<Hash>) -> Self {
+        Self { nodes }
+    }
+
+    pub fn num_nodes(&self) -> usize {
         self.nodes.len()
     }
 }
 
 pub const fn layers_for_size(size: usize) -> usize {
-    size.next_power_of_two().ilog2() as usize
+    (usize::BITS - size.saturating_sub(1).leading_zeros()) as usize
 }
 
 #[cfg(not(feature = "parallel"))]
@@ -303,6 +291,40 @@ fn parallel_hash(engine: &dyn HashEngine, size: usize, input: &[u8], output: &mu
     }
 }
 
+/// Flat node indices of sibling hashes required to open at `indices`.
+pub fn opening_sibling_indices(num_leaves: usize, layers: usize, indices: &[usize]) -> Vec<usize> {
+    debug_assert!(indices.iter().all(|&i| i < num_leaves));
+
+    let mut indices = indices.to_vec();
+    indices.sort_unstable();
+    indices.dedup();
+
+    let mut node_indices = Vec::new();
+    let mut layer_offset = 0usize;
+    let mut layer_len = 1usize << layers;
+    while layer_len > 1 {
+        let mut next_indices = Vec::with_capacity(indices.len());
+        let mut iter = indices.iter().copied().peekable();
+        loop {
+            match (iter.next(), iter.peek()) {
+                (Some(a), Some(&b)) if b == a ^ 1 => {
+                    next_indices.push(a >> 1);
+                    iter.next();
+                }
+                (Some(a), _) => {
+                    node_indices.push(layer_offset + (a ^ 1));
+                    next_indices.push(a >> 1);
+                }
+                (None, _) => break,
+            }
+        }
+        indices = next_indices;
+        layer_offset += layer_len;
+        layer_len /= 2;
+    }
+    node_indices
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use proptest::{collection::vec, prelude::Strategy};
@@ -324,7 +346,7 @@ pub(crate) mod tests {
 
     #[test]
     fn test_merkle_tree() {
-        crate::tests::init();
+        crate::test_utils::init();
         let config = Config {
             num_leaves: 256,
             layers: vec![LayerConfig { hash_id: BLAKE3 }; 8],
@@ -340,8 +362,10 @@ pub(crate) mod tests {
 
         // Prover
         let mut prover_state = ProverState::new_std(&ds);
-        let tree = config.commit(&mut prover_state, leaves);
-        config.open(&mut prover_state, &tree, &[13, 42]);
+        let nodes = config.build_nodes(leaves);
+        prover_state.prover_message(&nodes[config.num_nodes() - 1]);
+        let witness = Witness::new(Buffer::from(nodes));
+        config.open(&mut prover_state, &witness, &[13, 42]);
         let proof = prover_state.proof();
 
         // Verifier

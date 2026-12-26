@@ -711,19 +711,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "arrayref"
-version = "0.3.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "76a2e8124351fda1ef8aaaa3bbd7ebbcb486bbcd4225aca0aa0d84bb2db8fecb"
-
-[[package]]
 name = "arrayvec"
 version = "0.7.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d3fb67a6e08acf24fdeccbac2cb6ac4305825bd1f117462e0e6f2f193345ad56"
-dependencies = [
- "zeroize",
-]
 
 [[package]]
 name = "as-slice"
@@ -958,18 +949,15 @@ dependencies = [
 
 [[package]]
 name = "blake3"
-version = "1.8.3"
+version = "1.8.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2468ef7d57b3fb7e16b576e8377cdbde2320c60e1491e961d11da40fc4f02a2d"
+checksum = "6d9e454fc11f76977dc803893aff6304ed33d6a26efae8696573bea74baa27ae"
 dependencies = [
- "arrayref",
  "arrayvec",
  "cc",
  "cfg-if",
  "constant_time_eq",
- "cpufeatures 0.2.17",
- "digest 0.10.7",
- "zeroize",
+ "cpufeatures 0.3.1",
 ]
 
 [[package]]
@@ -1309,7 +1297,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dec64a10a1f3012c9950a1759c99e09444a61087441a9b1ced0039c21365f859"
 dependencies = [
  "cfg-if",
- "cpufeatures 0.3.1",
+ "cpufeatures 0.2.17",
  "proptest",
  "serde_core",
 ]
@@ -2012,7 +2000,7 @@ checksum = "5e139bc46ca777eb5efaf62df0ab8cc5fd400866427e56c68b22e414e53bd3be"
 dependencies = [
  "futures-core",
  "futures-sink",
- "spin 0.9.9",
+ "spin",
 ]
 
 [[package]]
@@ -2403,7 +2391,7 @@ dependencies = [
  "hash32 0.2.1",
  "rustc_version 0.4.1",
  "serde",
- "spin 0.9.9",
+ "spin",
  "stable_deref_trait",
 ]
 
@@ -3516,156 +3504,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "p3-challenger"
-version = "0.4.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a7d2d45f5a51dc3f965e8d6da60a6c26c807e88657863d56da275eaa05ad36f1"
-dependencies = [
- "p3-field",
- "p3-maybe-rayon",
- "p3-monty-31",
- "p3-symmetric",
- "p3-util",
- "tracing",
-]
-
-[[package]]
-name = "p3-dft"
-version = "0.4.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "beabb40bc8ac7f5f95870f271fb844c7e2e1ebb7f0761a8eebb2614b56c6b1c1"
-dependencies = [
- "itertools 0.14.0",
- "p3-field",
- "p3-matrix",
- "p3-maybe-rayon",
- "p3-util",
- "spin 0.10.1",
- "tracing",
-]
-
-[[package]]
-name = "p3-field"
-version = "0.4.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4819a3e4c1882431a63d4847ffa10d110017aee4cb9cf4319ca6dca191930969"
-dependencies = [
- "itertools 0.14.0",
- "num-bigint 0.4.8",
- "p3-maybe-rayon",
- "p3-util",
- "paste",
- "rand 0.9.5",
- "serde",
- "tracing",
-]
-
-[[package]]
-name = "p3-koala-bear"
-version = "0.4.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cfb02789fca0950e246123d652bd78e75a76e3b90a651fd88dbb215cd3e81f5a"
-dependencies = [
- "p3-challenger",
- "p3-field",
- "p3-monty-31",
- "p3-poseidon2",
- "p3-symmetric",
- "rand 0.9.5",
-]
-
-[[package]]
-name = "p3-matrix"
-version = "0.4.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e6fde449bd2963d394284ec46db8c647e6a5602d90601117b76752072ab54168"
-dependencies = [
- "itertools 0.14.0",
- "p3-field",
- "p3-maybe-rayon",
- "p3-util",
- "rand 0.9.5",
- "serde",
- "tracing",
-]
-
-[[package]]
-name = "p3-maybe-rayon"
-version = "0.4.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "54afab3883d8a14676b492709d6c4e9fa535c36718b737db0817aacfaaaa11f6"
-
-[[package]]
-name = "p3-mds"
-version = "0.4.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3895055d735ac96d010747b3aaabd4c2645b9fd80226960550318db2e25afb75"
-dependencies = [
- "p3-dft",
- "p3-field",
- "p3-symmetric",
- "p3-util",
- "rand 0.9.5",
-]
-
-[[package]]
-name = "p3-monty-31"
-version = "0.4.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c9fe0be661891af1f703ceaf57334fcbd540804988984dc2b500dd99740e7c81"
-dependencies = [
- "itertools 0.14.0",
- "num-bigint 0.4.8",
- "p3-dft",
- "p3-field",
- "p3-matrix",
- "p3-maybe-rayon",
- "p3-mds",
- "p3-poseidon2",
- "p3-symmetric",
- "p3-util",
- "paste",
- "rand 0.9.5",
- "serde",
- "spin 0.10.1",
- "tracing",
-]
-
-[[package]]
-name = "p3-poseidon2"
-version = "0.4.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2c6fc2368447576283f8b3849a36095017f25addf06eab9e33b0ce7f96b0b99d"
-dependencies = [
- "p3-field",
- "p3-mds",
- "p3-symmetric",
- "p3-util",
- "rand 0.9.5",
-]
-
-[[package]]
-name = "p3-symmetric"
-version = "0.4.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a14456a42a7d9e65f13999706f1bca2832175935169b3a54286e18331cf1d82f"
-dependencies = [
- "itertools 0.14.0",
- "p3-field",
- "serde",
-]
-
-[[package]]
-name = "p3-util"
-version = "0.4.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "911154accf66034b0eec4452956c088f92a200b37a8225c1caed74cfbd38cc8d"
-dependencies = [
- "serde",
- "transpose",
-]
-
-[[package]]
 name = "parity-scale-codec"
 version = "3.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3973,9 +3811,9 @@ dependencies = [
 
 [[package]]
 name = "provekit-common"
-version = "1.0.3"
+version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0d2f3f4d4fb6a6d5d538ac77201a63c5fa2d661cc9a2fd67c0f1614f0492df93"
+checksum = "9733a635654d9b5a3c6f1cd36cd5c4f013ba160da96b3c59ca74576d1524c7c0"
 dependencies = [
  "anyhow",
  "ark-bn254",
@@ -3989,8 +3827,6 @@ dependencies = [
  "hex",
  "itertools 0.14.0",
  "postcard",
- "provekit-spongefish",
- "provekit-spongefish-pow",
  "provekit-whir",
  "provekit_acir",
  "provekit_noirc_abi",
@@ -3998,19 +3834,19 @@ dependencies = [
  "ruint",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.1",
  "sha3 0.10.9",
+ "spongefish",
  "tracing",
  "xz2",
- "zerocopy",
  "zstd",
 ]
 
 [[package]]
 name = "provekit-prover"
-version = "1.0.3"
+version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6dd07328955323503b43aeb38b546f913426d8b80aeba3dfcde1210b86bdd943"
+checksum = "7d00e3a12548f398961ea5ff506760de55a6de44eaed2603534de1d5f32fc3a4"
 dependencies = [
  "anyhow",
  "ark-ff 0.6.0",
@@ -4025,40 +3861,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "provekit-spongefish"
-version = "0.2.1"
-dependencies = [
- "ark-ff 0.6.0",
- "ark-serialize 0.6.0",
- "blake3",
- "digest 0.10.7",
- "keccak 0.1.6",
- "p3-koala-bear",
- "rand 0.8.8",
- "sha2 0.10.9",
- "sha3 0.10.9",
- "zeroize",
-]
-
-[[package]]
-name = "provekit-spongefish-pow"
-version = "0.2.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7384b4cf746f295cd570ad42586ef09d3e992dbe7a713ca259ecc9c0067ac510"
-dependencies = [
- "blake3",
- "bytemuck",
- "keccak 0.1.6",
- "provekit-spongefish",
- "rand 0.8.8",
- "rayon",
-]
-
-[[package]]
 name = "provekit-verifier"
-version = "1.0.3"
+version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "724e15964dbd7fd94d2592643ae077f3106562e3f02d1fafb03432693146f0ca"
+checksum = "2dcb2a8a3b77fedd0e42f9331810eb1171428d309d640356a09dacd711cca643"
 dependencies = [
  "anyhow",
  "ark-std 0.6.0",
@@ -4070,9 +3876,8 @@ dependencies = [
 
 [[package]]
 name = "provekit-whir"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
- "approx",
  "ark-ff 0.6.0",
  "ark-serialize 0.6.0",
  "ark-std 0.6.0",
@@ -4085,15 +3890,15 @@ dependencies = [
  "digest 0.10.7",
  "hex",
  "hex-literal",
- "itertools 0.14.0",
+ "num-bigint 0.4.8",
  "ordered-float",
- "provekit-spongefish",
  "rayon",
  "serde",
- "serde_json",
  "sha2 0.10.9",
  "sha3 0.10.9",
+ "spongefish",
  "static_assertions",
+ "thiserror 2.0.21",
  "tracing",
  "zerocopy",
  "zeroize",
@@ -4101,9 +3906,9 @@ dependencies = [
 
 [[package]]
 name = "provekit_acir"
-version = "1.0.0-beta.26"
+version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "739c4d35db884b4d4b3e4235350d2ae4accc485833e1fe1c902fd6289bacdef2"
+checksum = "2e97f14a7215c81245adc08dba38554f6767822ad7c3882b84c829627c7cc39c"
 dependencies = [
  "acir_field",
  "base64 0.23.1",
@@ -4123,9 +3928,9 @@ dependencies = [
 
 [[package]]
 name = "provekit_acvm"
-version = "1.0.0-beta.26"
+version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6ce556acdc97954383bb920a5c8dea7c6bc79770728a3da1231acc1915c2865f"
+checksum = "ff3f7bf967ec4de2d96670dd81e4190dc2581ba9d368a718d3ec285bce378d66"
 dependencies = [
  "indexmap 2.14.2",
  "itertools 0.15.0",
@@ -4140,14 +3945,15 @@ dependencies = [
 
 [[package]]
 name = "provekit_acvm_blackbox_solver"
-version = "1.0.0-beta.26"
+version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "eaf5adde013ceac9f37a48896e8c49d340744fef3ddf2b1ece567e793a8e5022"
+checksum = "51216c42c90c7acddec394799b6c0e99cbcf1673f7f7d440e92bfb85fbf8bece"
 dependencies = [
  "aes",
  "blake2 0.11.0",
  "blake3",
  "cbc",
+ "ecdsa",
  "k256",
  "keccak 0.2.2",
  "log",
@@ -4159,9 +3965,9 @@ dependencies = [
 
 [[package]]
 name = "provekit_bn254_blackbox_solver"
-version = "1.0.0-beta.26"
+version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "55e4292f84581cf12b5f9a0a8a6715080bd025bdda91ed51c7787b691ee8ea6a"
+checksum = "eb78a826626628b9cdeac5ed94cbfdd14a2d98164dc86f9e7cb9ce89478d46d3"
 dependencies = [
  "ark-bn254",
  "ark-ec",
@@ -4175,9 +3981,9 @@ dependencies = [
 
 [[package]]
 name = "provekit_brillig_vm"
-version = "1.0.0-beta.26"
+version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "14d2b3878a5d57f49dd32c5e2b04df377e103343be349bcaeede69bcb9a90f33"
+checksum = "cdd139339e5cc00ec4b269ea33b0c028f58dc67cf0ab097bf2da4887e7015547"
 dependencies = [
  "itertools 0.15.0",
  "num-bigint 0.5.1",
@@ -4189,15 +3995,15 @@ dependencies = [
 
 [[package]]
 name = "provekit_iter-extended"
-version = "1.0.0-beta.26"
+version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "61023ebb630a67f78e78866fe6a960f1c9d9b8e33b604861cc4f3118bc129cb5"
+checksum = "dc5c2d2db3e050a77713548164d468c7ed61dc2ba006e7f21f95a6e5ad246ecf"
 
 [[package]]
 name = "provekit_noirc_abi"
-version = "1.0.0-beta.26"
+version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bb3578f45aa033a70cae84f550c58967dec42aaf6cb48b5ba98180c79b7baad2"
+checksum = "b5e858f1678a92c3a9ba28369f56b6d5b7cd130a63291fae50c7114337fafd93"
 dependencies = [
  "itertools 0.15.0",
  "num-bigint 0.5.1",
@@ -4213,9 +4019,9 @@ dependencies = [
 
 [[package]]
 name = "provekit_noirc_printable_type"
-version = "1.0.0-beta.26"
+version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3dbd74db544d25e1949f4f9c690784b1a57048d23952a935d29cbebb80c0c3b8"
+checksum = "9f3a2b23d1fbdd07b1048ae22d0d123f59385d2a8ecd458f93e6c923820f024a"
 dependencies = [
  "itertools 0.15.0",
  "provekit_acvm",
@@ -5183,6 +4989,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "shake"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "09057cb2149ad4cbd2da1e26b351f9a4c354219421229c69c3063e6f61947c4a"
+dependencies = [
+ "digest 0.11.3",
+ "keccak 0.2.2",
+ "sponge-cursor",
+]
+
+[[package]]
 name = "sharded-slab"
 version = "0.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5370,15 +5187,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "spin"
-version = "0.10.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "023a211cb3138dbc438680b32560ad89f699977624c9f8dbb95a47d5b4c07dd3"
-dependencies = [
- "lock_api",
-]
-
-[[package]]
 name = "spki"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5386,6 +5194,28 @@ checksum = "7ef958a98b9d5da290cfc78946e9f3e61e1e62a18db0d92cac0b83cc161491a9"
 dependencies = [
  "base64ct",
  "der",
+]
+
+[[package]]
+name = "sponge-cursor"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3a0219bd7d979d58245a4f41f695e1ac9f8befdffadd7f61f1bae9e39abc6620"
+dependencies = [
+ "zeroize",
+]
+
+[[package]]
+name = "spongefish"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "06eeb04b73f24a722226c9375e111cc3f3a4ea4ee7383c5b0e05ace654672d4f"
+dependencies = [
+ "digest 0.11.3",
+ "getrandom 0.4.3",
+ "shake",
+ "turboshake",
+ "zeroize",
 ]
 
 [[package]]
@@ -5602,12 +5432,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 
 [[package]]
-name = "strength_reduce"
-version = "0.2.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fe895eb47f22e2ddd4dabc02bce419d2e643c8e3b585c78158b349195bc24d82"
-
-[[package]]
 name = "stringprep"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5751,7 +5575,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.3",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
@@ -6094,13 +5918,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "transpose"
-version = "0.2.3"
+name = "turboshake"
+version = "0.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1ad61aed86bc3faea4300c7aee358b4c6d0c8d6ccc36524c96e4c92ccf26e77e"
+checksum = "f892c6904b0bd5a9241eac848347abcbbbd2b9f3892bad23ac3e6efab8d6f06a"
 dependencies = [
- "num-integer",
- "strength_reduce",
+ "digest 0.11.3",
+ "keccak 0.2.2",
+ "sponge-cursor",
 ]
 
 [[package]]

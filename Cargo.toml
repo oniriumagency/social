@@ -29,24 +29,15 @@ print_stdout = "warn"
 lto = "thin"
 codegen-units = 1
 
-# ProveKit compilado con aserciones de depuración solo acepta pruebas hechas en el mismo
-# proceso: exige un dato que no viaja en la prueba. Así las pruebas miden lo mismo que en
-# producción. La aritmética va optimizada: si no, cada prueba tarda minutos.
+# El sistema de pruebas va optimizado también al desarrollar: si no, cada prueba tarda minutos.
 [profile.dev.package.provekit-common]
 opt-level = 2
-debug-assertions = false
 [profile.dev.package.provekit-prover]
 opt-level = 2
-debug-assertions = false
 [profile.dev.package.provekit-verifier]
 opt-level = 2
-debug-assertions = false
 [profile.dev.package.provekit-whir]
 opt-level = 2
-debug-assertions = false
-[profile.dev.package.provekit-spongefish]
-opt-level = 2
-debug-assertions = false
 [profile.dev.package."ark-ff@0.6.0"]
 opt-level = 2
 [profile.dev.package."ark-poly@0.6.0"]
@@ -62,10 +53,9 @@ opt-level = 2
 [profile.dev.package."semaphore-rs-trees"]
 opt-level = 2
 
-# semaphore-rs 0.6.2 no compila para la web, y los otros dos piden un ensamblador que no
-# compila en Windows. Las copias cambian solo eso (ADR-041), y
+# semaphore-rs 0.6.2 no compila para la web y usa ProveKit 1.0.3; provekit-whir 0.3.0 pide un
+# ensamblador que no compila en Windows. Las copias cambian solo eso (ADR-041), y
 # `scripts/check-third-party.mjs` comprueba el resto contra lo publicado.
 [patch.crates-io]
 semaphore-rs = { path = "third_party/semaphore-rs" }
-provekit-spongefish = { path = "third_party/provekit-spongefish" }
 provekit-whir = { path = "third_party/provekit-whir" }

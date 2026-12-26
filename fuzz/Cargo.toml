@@ -68,19 +68,6 @@ test = false
 doc = false
 bench = false
 
-# Lo mismo que en el workspace principal.
-[profile.dev.package.provekit-common]
-debug-assertions = false
-[profile.dev.package.provekit-prover]
-debug-assertions = false
-[profile.dev.package.provekit-verifier]
-debug-assertions = false
-[profile.dev.package.provekit-whir]
-debug-assertions = false
-[profile.dev.package.provekit-spongefish]
-debug-assertions = false
-
 [patch.crates-io]
 semaphore-rs = { path = "../third_party/semaphore-rs" }
-provekit-spongefish = { path = "../third_party/provekit-spongefish" }
 provekit-whir = { path = "../third_party/provekit-whir" }

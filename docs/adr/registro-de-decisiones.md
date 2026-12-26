@@ -646,32 +646,34 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 
 ## ADR-041. El sistema de pruebas dentro de `social-crypto`
 
-- **Fecha y estado.** 2026-12-26. El responsable aprobó el plan ese día, con las dependencias, sus excepciones y la copia de la biblioteca. Los detalles son propuestas y se aceptan al fusionar este PR. Tarea relacionada: F1-T29. Aplica el punto 1 de ADR-030.
+- **Fecha y estado.** 2026-12-26. El responsable aprobó el plan ese día, con las dependencias, sus excepciones y la copia de la biblioteca. También eligió ese día usar ya ProveKit 1.2.1, aunque obligue a cambiar más código ajeno. Los demás detalles son propuestas y se aceptan al fusionar este PR. Tarea relacionada: F1-T29. Aplica el punto 1 de ADR-030.
 - **Contexto.** ADR-030 eligió `semaphore-rs` con ProveKit para la alfa. Trae unos 300 paquetes, entre ellos criptografía que `deny.toml` prohíbe fuera de `social-crypto`, y tal como se publica no compila para la web.
 - **Decisión.**
   1. **Entra por `social-crypto`, con la característica `membership`,** apagada por defecto. Solo la activan el servicio de la lista y el módulo de alta de la web. Ni la pasarela ni el portero llevan esos paquetes.
-  2. **Una copia en `third_party/semaphore-rs`,** igual a la 0.6.2 publicada salvo tres archivos. `src/provekit/circuit.rs` lee en la web los datos del circuito sin comprimir; `build.rs` los descomprime al compilar; `Cargo.toml` añade las tres dependencias que eso necesita, que el grafo ya tenía. El circuito, sus datos y la verificación no cambian. No se copian los datos de árboles de otra profundidad.
-  3. **Otras dos copias, `provekit-spongefish` 0.2.1 y `provekit-whir` 0.2.0,** en las que solo cambia `Cargo.toml`: dejan de pedir la versión en ensamblador de SHA-256 (`sha2-asm`), que no compila con el compilador de Windows. El cálculo es el mismo, en Rust o con las instrucciones del procesador.
-  4. **`pnpm check:supply` compara las tres copias con lo publicado:** cargo descarga cada paquete y comprueba su suma, y `scripts/check-third-party.mjs` compara el resto byte a byte.
+  2. **Una copia en `third_party/semaphore-rs`,** la 0.6.2 publicada con cinco archivos cambiados:
+     - `Cargo.toml` pide ProveKit 1.2.1 en vez de la 1.0.3, y añade las tres dependencias que necesita la web, que el grafo ya tenía.
+     - `assets/30/semaphore.pkp` y `semaphore.pkv`, los datos del circuito, generados de nuevo para esa versión. El circuito (`noir/semaphore`) es el publicado.
+     - `src/provekit/circuit.rs` lee en la web esos datos sin comprimir, y `build.rs` los descomprime al compilar.
+
+     No se copian los datos de árboles de otra profundidad. Los comentarios y el `README` de la copia siguen nombrando la versión anterior: no se tocan, para cambiar lo mínimo.
+  3. **Otra copia, `provekit-whir` 0.3.0,** en la que solo cambia `Cargo.toml`: deja de pedir la versión en ensamblador de SHA-256 (`sha2-asm`), que no compila con el compilador de Windows. El cálculo es el mismo, en Rust o con las instrucciones del procesador.
+  4. **`pnpm check:supply` compara las dos copias con lo publicado:** cargo descarga cada paquete y comprueba su suma, y `scripts/check-third-party.mjs` compara el resto byte a byte y fija el contenido de los archivos cambiados.
   5. **La interfaz son cuatro operaciones:** compromiso, código, crear prueba y comprobar prueba, más la raíz de un corte. Los valores exactos están en `06` §11.3.
   6. **Una prueba que haga fallar a la biblioteca es una prueba falsa.** La comprobación recoge sus pánicos: un mensaje de la red no debe tumbar un nodo. No cubre la falta de memoria ni el desbordamiento de pila, que busca el objetivo de fuzzing, ni la web, donde un pánico aborta el módulo. Hoy la web solo crea pruebas.
 - **Descartado.**
   - Usar ProveKit sin `semaphore-rs`: obligaría a escribir nosotros la preparación de la prueba (I-8).
   - Un crate aparte: rompe la regla de un solo acceso a criptografía.
-  - ProveKit 1.2, por ahora: la última `semaphore-rs` publicada (0.6.2) fija la 1.0.3, y subir obliga a adaptar su código y a generar de nuevo los datos del circuito. Ver «ProveKit 1.0.3 frente a 1.2.1».
-- **ProveKit 1.0.3 frente a 1.2.1** (revisado el 2026-12-26 en el código y el historial públicos de [ProveKit](https://github.com/worldfnd/provekit) y [WHIR](https://github.com/worldfnd/whir)). **La 1.2 sí trae arreglos de seguridad.** No encontramos ninguno que alcance a nuestro circuito:
-  - [Aviso #517](https://github.com/worldfnd/provekit/issues/517), arreglado en la 1.2.0: con cero datos públicos, la constante 1 queda sin ligar, y la cantidad de datos se tomaba de la prueba. Nuestro circuito tiene cuatro, `semaphore-rs` pone los de la entrada y no los de la prueba, y la 1.0.3 ya comprueba la cantidad.
-  - La 1.2 exige además que los datos públicos quepan en el primer compromiso. En nuestra llave son 4 de 10.726 posiciones.
-  - WHIR 0.3 liga las afirmaciones al historial de la prueba antes de sortear los retos ([#305](https://github.com/worldfnd/whir/pull/305)); la 0.2 se lo deja a quien la llama. ProveKit 1.0.3 lo hace: envía antes los valores, y las formas salen de retos anteriores y del circuito, cuyo hash inicia el historial.
-  - Un control del compilador se saltaba el primer dato público, que en el nuestro es la raíz. En nuestra llave está en su sitio, y los cuatro datos aparecen en las restricciones.
-  - El resto de lo que miramos toca código que la 0.2 no tiene, entradas que no vienen de la red, rendimiento o pruebas escritas de varias formas, que §11.1 ya admite.
-  - No hay avisos de RustSec sobre estos paquetes. **Es una lectura nuestra, no una auditoría.** Pasar a la 1.2 antes de abrir la alfa es una propuesta que decide el responsable.
+  - ProveKit 1.0.3, la que fija la última `semaphore-rs` publicada (0.6.2): le faltan los arreglos de seguridad de la 1.2.
+- **Por qué ProveKit 1.2.1** (revisado el 2026-12-26 en el código y el historial públicos de [ProveKit](https://github.com/worldfnd/provekit) y [WHIR](https://github.com/worldfnd/whir)). La 1.2 trae arreglos de seguridad. No encontramos ninguno que alcanzara a nuestro circuito con la 1.0.3, pero **es una lectura nuestra, no una auditoría**, y es mejor no depender de ella:
+  - [Aviso #517](https://github.com/worldfnd/provekit/issues/517): con cero datos públicos, la constante 1 quedaba sin ligar. Lo arregla el cambio #524 (commit `890bbf98`), incluido desde la 1.2.0. Nuestro circuito tiene cuatro datos públicos.
+  - WHIR 0.3 liga las afirmaciones al historial de la prueba antes de sortear los retos ([#305](https://github.com/worldfnd/whir/pull/305)); la 0.2 se lo dejaba a quien la llama.
+  - El compilador se saltaba el primer dato público en uno de sus controles, que en el nuestro es la raíz.
+- **Cómo se generaron los datos del circuito.** Con las bibliotecas publicadas del compilador de Noir 1.0.0 (`provekit_nargo` y `provekit_noirc_driver`) y `provekit-r1cs-compiler` 1.2.1, sobre `noir/semaphore` sin cambios y `poseidon` v0.4.0 (commit `e105cdd5`), con los avisos tratados como errores. Dos ejecuciones dan los mismos bytes. En la llave, los cuatro datos públicos ocupan las posiciones 1 a 4 en el orden del circuito y todos aparecen en las restricciones. La seguridad configurada es de 128 bits.
 - **Excepciones en `deny.toml`.** Los paquetes de ProveKit y arkworks figuran como envoltorios de las bibliotecas criptográficas que usan. Tres avisos de paquetes sin mantenimiento, sin fallo conocido: `derivative` y `paste` solo generan código al compilar, y `atomic-polyfill` no se compila en nuestros destinos.
 - **Consecuencias.**
   - **No se leyó el código de esos 300 paquetes.** El control automático no encuentra vulnerabilidades conocidas ni licencias incompatibles. Sigue en pie la condición de ADR-030: se audita o se cambia antes de G2.
-  - **`blake3` baja de 1.8.7 a 1.8.3** en todo el proyecto: `provekit-spongefish` exige esa versión exacta y el grafo solo admite una. Entre las dos cambian la lectura de archivos por `mmap`, que no usamos, y la forma del código, no el cálculo; los vectores dorados lo confirman.
-  - Compilado con aserciones de depuración, ProveKit solo acepta pruebas hechas en el mismo proceso. Se apagan para esos paquetes en el perfil de desarrollo.
+  - **La copia es más nuestra que antes:** nadie más publica `semaphore-rs` con ProveKit 1.2.1. Cuando World la publique, se vuelve a la suya. Si cambian los datos del circuito, cambian qué pruebas se aceptan: en la alfa exigiría una versión nueva de todos los nodos.
   - La biblioteca no borra de memoria sus copias del secreto de identidad al crear una prueba.
   - El circuito acepta el mensaje o su opuesto en el campo. No afecta: el mensaje sale de un hash y su opuesto no corresponde a ninguna entrada.
-  - En Chromium, crear una prueba tarda 0,5 a 0,7 s y comprobarla 0,1 s; con la CPU frenada 4 veces, 2 a 3 s y 0,4 s. El módulo ocupa 1,9 MB comprimido y la prueba, 288 KB.
+  - En Chromium, crear una prueba tarda 0,25 a 0,4 s y comprobarla 0,1 s; con la CPU frenada 4 veces, 1,2 s y 0,3 s. El módulo ocupa 1,9 MB comprimido y la prueba, unos 200 KB.
 - **Invariantes y amenazas.** I-3 e I-8. `04`, filas del registro y del alta.

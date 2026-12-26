@@ -20,7 +20,10 @@ const COPIES = [
     // La misma que publica el índice de crates.io.
     sha256: "4c9e72af268b9388daf82fb043fa63c386e7f0e88d6ec770ec0287d86cdb69a6",
     changed: {
-      "Cargo.toml": "c0a38c1930a2b2801d24d281031fa6f30a54d9ec",
+      "Cargo.toml": "7f9ca33eb6f39c1c6d843f92cfdbd811aa89f6d0",
+      // Generados de nuevo para ProveKit 1.2.1.
+      "assets/30/semaphore.pkp": "18d2bd3949484cd2c646b8c72557a8eb1a70b771",
+      "assets/30/semaphore.pkv": "11cd2e92b23660dbf3d97a51e6d8dd890afa4495",
       "build.rs": "145a52c2f17f843d601b3f2a091f84cd4e5b38f4",
       "src/provekit/circuit.rs": "71161ef8f02d77b106805f1f9cca6a0a230baae7",
     },
@@ -28,17 +31,10 @@ const COPIES = [
     omitted: ["assets/16/", "assets/20/", "graphs/16/", "graphs/20/"],
   },
   {
-    name: "provekit-spongefish",
-    version: "0.2.1",
-    sha256: "041f618ad7143f0fd2485c96ce492bbfd740e91b2b2cfe9ba61f742468988838",
-    changed: { "Cargo.toml": "d61ec6c1f0cd797a5d2223a33db8d7740f09bf08" },
-    omitted: [],
-  },
-  {
     name: "provekit-whir",
-    version: "0.2.0",
-    sha256: "e79f9438fb42671b8437826b5d03233b0584154a300e648de38b0dae6725db6b",
-    changed: { "Cargo.toml": "e2e1d7e1c8576b12af745c93aabf543fc6685e23" },
+    version: "0.3.0",
+    sha256: "aa307557f74f40d83a3bf638f83a1a779ba6a5384eb6d3dad4220f3509f21e80",
+    changed: { "Cargo.toml": "d8423e6539d5cf074bbe4d2f894aaf3edc4442da" },
     omitted: [],
   },
 ];

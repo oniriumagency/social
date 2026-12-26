@@ -1,3 +1,5 @@
+//! In-place and out-of-place matrix transposes used by the six-step NTT, and the matching index permutation.
+
 use std::mem::swap;
 
 use super::MatrixMut;
@@ -6,19 +8,27 @@ use crate::utils::workload_size;
 // NOTE: The assumption that rows and cols are a power of two are actually only relevant for the square matrix case.
 // (This is because the algorithm recurses into 4 sub-matrices of half dimension; we assume those to be square matrices as well, which only works for powers of two).
 
+/// Compute the row-major index permutation for a transposition.
+pub fn transpose_permute(index: usize, rows: usize, cols: usize) -> usize {
+    debug_assert!(index < rows * cols);
+    let (row, col) = (index / cols, index % cols);
+    row + col * rows
+}
+
 /// Transposes a matrix in-place.
 ///
 /// This function processes a batch of matrices if the slice length is a multiple of `rows * cols`.
 /// Assumes that both `rows` and `cols` are powers of two.
 pub fn transpose<F: Sized + Copy + Send>(matrix: &mut [F], rows: usize, cols: usize) {
-    assert!(matrix.len().is_multiple_of(rows * cols));
+    let size = rows.checked_mul(cols).expect("Matrix dimensions overflow.");
+    assert!(matrix.len().is_multiple_of(size));
+    if matrix.is_empty() {
+        return;
+    }
     if !rows.is_power_of_two() || !cols.is_power_of_two() {
         // Fall back to non-recursive.
-        if matrix.is_empty() {
-            return;
-        }
-        let mut buffer = vec![matrix[0]; rows * cols];
-        for matrix in matrix.chunks_exact_mut(rows * cols) {
+        let mut buffer = vec![matrix[0]; size];
+        for matrix in matrix.chunks_exact_mut(size) {
             transpose_copy(
                 MatrixMut::from_mut_slice(matrix, rows, cols),
                 MatrixMut::from_mut_slice(buffer.as_mut_slice(), cols, rows),
@@ -31,15 +41,15 @@ pub fn transpose<F: Sized + Copy + Send>(matrix: &mut [F], rows: usize, cols: us
     debug_assert!(rows.is_power_of_two());
     debug_assert!(cols.is_power_of_two());
     if rows == cols {
-        for matrix in matrix.chunks_exact_mut(rows * cols) {
+        for matrix in matrix.chunks_exact_mut(size) {
             let matrix = MatrixMut::from_mut_slice(matrix, rows, cols);
             transpose_square(matrix);
         }
     } else {
         // TODO: Special case for rows = 2 * cols and cols = 2 * rows.
         // TODO: Special case for very wide matrices (e.g. n x 16).
-        let mut scratch = Vec::with_capacity(rows * cols);
-        for matrix in matrix.chunks_exact_mut(rows * cols) {
+        let mut scratch = Vec::with_capacity(size);
+        for matrix in matrix.chunks_exact_mut(size) {
             scratch.clear();
             scratch.extend_from_slice(matrix);
             let src = MatrixMut::from_mut_slice(scratch.as_mut_slice(), rows, cols);
@@ -56,8 +66,9 @@ fn transpose_copy<F: Sized + Copy + Send>(src: MatrixMut<'_, F>, mut dst: Matrix
 
     let (rows, cols) = (src.rows(), src.cols());
 
-    // Direct element-wise transposition for small matrices (avoids recursion overhead)
-    if rows * cols * 2 <= workload_size::<F>() {
+    // Direct element-wise transposition for small matrices (avoids recursion overhead).
+    // A single element is always a base case, even when `F` outgrows the workload.
+    if rows * cols <= (workload_size::<F>() / 2).max(1) {
         unsafe {
             for i in 0..rows {
                 for j in 0..cols {
@@ -103,7 +114,7 @@ fn transpose_square<F: Sized + Send>(mut m: MatrixMut<F>) {
     debug_assert!(m.rows().is_power_of_two());
     let size = m.rows();
 
-    if size * size > workload_size::<F>() {
+    if size * size > workload_size::<F>().max(1) {
         // Recurse into quadrants.
         // This results in a cache-oblivious algorithm.
         let n = size / 2;
@@ -138,7 +149,6 @@ fn transpose_square_swap<F: Sized + Send>(mut a: MatrixMut<'_, F>, mut b: Matrix
     debug_assert_eq!(a.rows(), b.cols());
     debug_assert_eq!(a.cols(), b.rows());
     debug_assert!(a.rows().is_power_of_two());
-    debug_assert!(workload_size::<F>() >= 2);
 
     let size = a.rows();
 
@@ -159,31 +169,31 @@ fn transpose_square_swap<F: Sized + Send>(mut a: MatrixMut<'_, F>, mut b: Matrix
     // - Enables parallel execution
     if 2 * size * size > workload_size::<F>() {
         let n = size / 2;
-        let (aa, ab, ac, ad) = a.split_quadrants(n, n);
-        let (ba, bb, bc, bd) = b.split_quadrants(n, n);
+        let (a_tl, a_tr, a_bl, a_br) = a.split_quadrants(n, n);
+        let (b_tl, b_tr, b_bl, b_br) = b.split_quadrants(n, n);
 
         #[cfg(feature = "parallel")]
         rayon::join(
             || {
                 rayon::join(
-                    || transpose_square_swap(aa, ba),
-                    || transpose_square_swap(ab, bc),
+                    || transpose_square_swap(a_tl, b_tl),
+                    || transpose_square_swap(a_tr, b_bl),
                 )
             },
             || {
                 rayon::join(
-                    || transpose_square_swap(ac, bb),
-                    || transpose_square_swap(ad, bd),
+                    || transpose_square_swap(a_bl, b_tr),
+                    || transpose_square_swap(a_br, b_br),
                 )
             },
         );
 
         #[cfg(not(feature = "parallel"))]
         {
-            transpose_square_swap(aa, ba);
-            transpose_square_swap(ab, bc);
-            transpose_square_swap(ac, bb);
-            transpose_square_swap(ad, bd);
+            transpose_square_swap(a_tl, b_tl);
+            transpose_square_swap(a_tr, b_bl);
+            transpose_square_swap(a_bl, b_tr);
+            transpose_square_swap(a_br, b_br);
         }
     } else {
         // Optimized 2×2 loop unrolling for larger blocks
@@ -208,6 +218,15 @@ mod tests {
 
     type Pair = (usize, usize);
     type Triple = (usize, usize, usize);
+
+    /// Dimensions whose product wraps `usize` must be rejected, not accepted as
+    /// a small matrix (V12 F-28: out-of-bounds writes in `transpose_copy`).
+    #[test]
+    #[should_panic(expected = "Matrix dimensions overflow.")]
+    fn transpose_rejects_overflowing_dimensions() {
+        let rows = (1 << (usize::BITS - 1)) + 1;
+        transpose(&mut [0_u8; 2], rows, 2);
+    }
 
     /// Creates a `rows x columns` matrix stored as a flat vector.
     /// Each element `(i, j)` represents its row and column position.
@@ -371,11 +390,14 @@ mod tests {
         }
     }
 
+    fn arb_pow2() -> impl Strategy<Value = usize> {
+        (0..=8).prop_map(|log2_size| 1_usize << log2_size)
+    }
+
     /// Generates random square matrices with sizes that are powers of two.
     #[allow(clippy::cast_sign_loss)]
     fn arb_square_matrix() -> impl Strategy<Value = (Vec<usize>, usize)> {
-        (2usize..=64)
-            .prop_filter("Must be power of two", |&size| size.is_power_of_two())
+        arb_pow2()
             .prop_map(|size| size * size)
             .prop_flat_map(|matrix_size| {
                 prop::collection::vec(0usize..1000, matrix_size)
@@ -385,14 +407,10 @@ mod tests {
 
     /// Generates random rectangular matrices where rows and columns are powers of two.
     fn arb_rect_matrix() -> impl Strategy<Value = (Vec<usize>, usize, usize)> {
-        (2usize..=64, 2usize..=64)
-            .prop_filter("Rows and columns must be power of two", |&(r, c)| {
-                r.is_power_of_two() && c.is_power_of_two()
-            })
-            .prop_flat_map(|(rows, cols)| {
-                prop::collection::vec(0usize..1000, rows * cols)
-                    .prop_map(move |matrix| (matrix, rows, cols))
-            })
+        (arb_pow2(), arb_pow2()).prop_flat_map(|(rows, cols)| {
+            prop::collection::vec(0usize..1000, rows * cols)
+                .prop_map(move |matrix| (matrix, rows, cols))
+        })
     }
 
     proptest! {

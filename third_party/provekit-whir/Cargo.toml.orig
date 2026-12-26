@@ -1,13 +1,13 @@
 [package]
 name = "provekit-whir"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 description = "An implementation of the WHIR polynomial commitment scheme"
 license = "MIT"
 repository = "https://github.com/worldfnd/whir"
 
 default-run = "main"
-rust-version = "1.87.0"
+rust-version = "1.88"
 
 [lib]
 name = "whir"
@@ -37,19 +37,19 @@ should_panic_without_expect = "allow"
 suboptimal_flops = "allow"
 similar_names = "allow"
 redundant_closure_for_method_calls = "allow"
+# zerocopy derive expansions
+empty_enums = "allow"
 
 [dependencies]
 ark-std = { version = "0.6", features = ["std"] }
 ark-ff = { version = "0.6", features = ["asm", "std"] }
 ark-serialize = "0.6"
-blake3 = { version = "=1.8.3", features = ["digest", "traits-preview"] }
+blake3 = "1.5"
 sha3 = { version = "0.10.7", features = ["asm", "oid"] }
 clap = { version = "4.4", features = ["derive"] }
 serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
-spongefish = { package = "provekit-spongefish", version = "0.2.0", features = ["ark-ff"] }
+spongefish = "0.9.0"
 rayon = { version = "1.10", optional = true }
-itertools = "0.14"
 tracing = { version = "0.1", features = ["attributes"], optional = true }
 hex = "0.4"
 static_assertions = "1.1.0"
@@ -57,17 +57,20 @@ ciborium = "0.2"
 digest = { version = "0.10.7", features = ["oid"] }
 sha2 = { version = "0.10.9", features = ["oid", "asm"] }
 zerocopy = "0.8.33"
-zeroize = { version = "1", features = ["zeroize_derive"] }
 hex-literal = "0.4.1"
 const-oid = "0.9.6"
 arrayvec = "0.7.6"
 derive-where = { version = "1.6.0", features = ["safe"] }
-approx = "0.5.1"
 ordered-float = { version = "5.1.0", features = ["serde"] }
+thiserror = "2.0"
+zeroize = { version = "1.8", features = ["zeroize_derive"] }
+num-bigint = { version = "0.4", default-features = false }
 
 [dev-dependencies]
+rand = { version = "0.8", features = ["std"] }
+spongefish = { version = "0.9.0", features = ["yolocrypto"] }
 proptest = "1.0"
-serde_json = "1.0"
+serde_json = { version = "1.0", features = ["float_roundtrip"] }
 divan = { version = "4.2", package = "codspeed-divan-compat" }
 tracing-subscriber = { version = "0.3.22", features = ["env-filter"] }
 
@@ -92,11 +95,6 @@ harness = false
 name = "sumcheck"
 harness = false
 
-# Disable untill fixed.
-# [[bench]]
-# name = "zk_whir"
-# harness = false
-
 [profile.dev]
 debug = 1
 opt-level = 1
@@ -110,3 +108,11 @@ lto = "thin" # LTO breaks line attribution.
 # Enable a large amount of optimization in the dev profile for dependencies.
 [profile.dev.package."*"]
 opt-level = 3
+
+[[bench]]
+name = "joint_opening_bench"
+harness = false
+
+[[bench]]
+name = "goldilocks"
+harness = false

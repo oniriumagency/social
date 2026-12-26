@@ -2,52 +2,56 @@
 
 mod cooley_tukey;
 mod matrix;
-
-#[cfg(test)]
-pub(crate) mod test_utils;
-
 mod transpose;
+pub mod type_map;
 mod utils;
 mod wavelet;
 
 use std::{
     fmt::Debug,
-    marker::PhantomData,
     sync::{Arc, LazyLock},
 };
 
-use ark_ff::{FftField, Field};
+use ark_ff::Field;
 use static_assertions::assert_obj_safe;
-#[cfg(feature = "tracing")]
-use tracing::instrument;
 
-use self::matrix::MatrixMut;
 pub use self::{
-    cooley_tukey::{generator, intt, intt_batch, ntt, ntt_batch},
+    cooley_tukey::NttEngine,
     transpose::transpose,
     wavelet::{inverse_wavelet_transform, wavelet_transform},
 };
+use self::{matrix::MatrixMut, type_map::TypeMap};
 use crate::{
     algebra::fields,
-    type_map::{self, TypeMap},
+    buffer::{Buffer, BufferOps, DefaultRs},
 };
 
 pub static NTT: LazyLock<TypeMap<NttFamily>> = LazyLock::new(|| {
     let map = TypeMap::new();
-    map.insert(Arc::new(ArkNtt::<fields::Field64>::default()) as Arc<dyn ReedSolomon<_>>);
-    map.insert(Arc::new(ArkNtt::<fields::Field128>::default()) as Arc<dyn ReedSolomon<_>>);
-    map.insert(Arc::new(ArkNtt::<fields::Field192>::default()) as Arc<dyn ReedSolomon<_>>);
-    map.insert(Arc::new(ArkNtt::<fields::Field256>::default()) as Arc<dyn ReedSolomon<_>>);
-    map.insert(Arc::new(ArkNtt::<fields::Field64_2>::default()) as Arc<dyn ReedSolomon<_>>);
-    map.insert(Arc::new(ArkNtt::<fields::Field64_3>::default()) as Arc<dyn ReedSolomon<_>>);
     map.insert(
-        Arc::new(ArkNtt::<<fields::Field64_2 as Field>::BasePrimeField>::default())
-            as Arc<dyn ReedSolomon<_>>,
+        Arc::new(DefaultRs::<fields::Field64>::new_from_fftfield()) as Arc<dyn ReedSolomon<_>>
     );
     map.insert(
-        Arc::new(ArkNtt::<<fields::Field64_3 as Field>::BasePrimeField>::default())
-            as Arc<dyn ReedSolomon<_>>,
+        Arc::new(DefaultRs::<fields::Field128>::new_from_fftfield()) as Arc<dyn ReedSolomon<_>>
     );
+    map.insert(
+        Arc::new(DefaultRs::<fields::Field192>::new_from_fftfield()) as Arc<dyn ReedSolomon<_>>
+    );
+    map.insert(
+        Arc::new(DefaultRs::<fields::Field256>::new_from_fftfield()) as Arc<dyn ReedSolomon<_>>
+    );
+    map.insert(
+        Arc::new(DefaultRs::<fields::Field64_2>::new_from_fftfield()) as Arc<dyn ReedSolomon<_>>,
+    );
+    map.insert(
+        Arc::new(DefaultRs::<fields::Field64_3>::new_from_fftfield()) as Arc<dyn ReedSolomon<_>>,
+    );
+    map.insert(Arc::new(
+        DefaultRs::<<fields::Field64_2 as Field>::BasePrimeField>::new_from_fftfield(),
+    ) as Arc<dyn ReedSolomon<_>>);
+    map.insert(Arc::new(
+        DefaultRs::<<fields::Field64_3 as Field>::BasePrimeField>::new_from_fftfield(),
+    ) as Arc<dyn ReedSolomon<_>>);
     map
 });
 
@@ -58,296 +62,422 @@ impl type_map::Family for NttFamily {
     type Dyn<F: 'static> = dyn ReedSolomon<F>;
 }
 
-/// Trait for a Reed-Solomon encoder implementation for a given field `F`.
+/// One coefficient segment from every logical polynomial.
+///
+/// Each buffer stores `rows_per_buffer` consecutive polynomial rows. Every
+/// row contains `row_width` coefficients. Buffer order defines polynomial
+/// order, and segment order defines coefficient order.
+pub struct PolynomialSegment<'a, F> {
+    buffers: &'a [&'a Buffer<F>],
+    rows_per_buffer: usize,
+    row_width: usize,
+}
+
+impl<'a, F: Copy> PolynomialSegment<'a, F> {
+    /// Create a segment from a contiguous slice of buffer references.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `rows_per_buffer * row_width` overflows or does not equal
+    /// every buffer length.
+    pub fn new(buffers: &'a [&'a Buffer<F>], rows_per_buffer: usize, row_width: usize) -> Self {
+        let buffer_length = rows_per_buffer
+            .checked_mul(row_width)
+            .expect("Polynomial segment length overflow.");
+        assert!(
+            buffers.iter().all(|buffer| buffer.len() == buffer_length),
+            "Polynomial segment buffer has the wrong length."
+        );
+        Self {
+            buffers,
+            rows_per_buffer,
+            row_width,
+        }
+    }
+
+    /// Create a segment and infer its row width from the buffer length.
+    ///
+    /// Empty buffer lists and zero-row buffers have an inferred width of zero.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the first buffer length is not divisible by
+    /// `rows_per_buffer`, or if buffer lengths differ.
+    pub fn from_rows(buffers: &'a [&'a Buffer<F>], rows_per_buffer: usize) -> Self {
+        let buffer_length = buffers.first().map_or(0, |buffer| buffer.len());
+        let row_width = if rows_per_buffer == 0 {
+            assert_eq!(
+                buffer_length, 0,
+                "A zero-row polynomial segment must contain empty buffers."
+            );
+            0
+        } else {
+            assert!(
+                buffer_length.is_multiple_of(rows_per_buffer),
+                "Polynomial segment buffer length is not divisible by its row count."
+            );
+            buffer_length / rows_per_buffer
+        };
+        Self::new(buffers, rows_per_buffer, row_width)
+    }
+}
+
+impl<'a, F> PolynomialSegment<'a, F> {
+    /// Number of physical buffers in this segment.
+    pub const fn buffer_count(&self) -> usize {
+        self.buffers.len()
+    }
+
+    /// Physical buffer at `index`.
+    pub const fn buffer(&self, index: usize) -> &'a Buffer<F> {
+        self.buffers[index]
+    }
+
+    /// Number of consecutive polynomial rows in every physical buffer.
+    pub const fn rows_per_buffer(&self) -> usize {
+        self.rows_per_buffer
+    }
+
+    /// Number of coefficients contributed to every polynomial.
+    pub const fn row_width(&self) -> usize {
+        self.row_width
+    }
+
+    /// Number of logical polynomials covered by this segment.
+    pub const fn polynomial_count(&self) -> usize {
+        self.buffer_count()
+            .checked_mul(self.rows_per_buffer())
+            .expect("Polynomial segment row count overflow.")
+    }
+}
+
+/// Complete logical polynomials stored across backend-resident buffers.
+///
+/// Every segment covers all polynomials. Concatenating one row from each
+/// segment produces one complete polynomial.
+pub struct Polynomials<'a, F> {
+    segments: &'a [PolynomialSegment<'a, F>],
+    polynomial_count: usize,
+    polynomial_length: usize,
+}
+
+impl<'a, F> Polynomials<'a, F> {
+    /// Create a validated view from coefficient segments.
+    ///
+    /// The first segment determines the polynomial count. An empty segment
+    /// list represents no polynomials. Zero-width edge segments are removed.
+    ///
+    /// # Panics
+    ///
+    /// Panics if any segment has a different polynomial count or the total
+    /// polynomial length overflows.
+    pub fn from_segments(segments: &'a [PolynomialSegment<'a, F>]) -> Self {
+        let polynomial_count = segments
+            .first()
+            .map_or(0, PolynomialSegment::polynomial_count);
+        let mut polynomial_length = 0usize;
+        for segment in segments {
+            assert_eq!(
+                segment.polynomial_count(),
+                polynomial_count,
+                "Polynomial segment has the wrong row count."
+            );
+            polynomial_length = polynomial_length
+                .checked_add(segment.row_width())
+                .expect("Polynomial length overflow.");
+        }
+
+        let first = segments
+            .iter()
+            .position(|segment| segment.row_width() != 0)
+            .unwrap_or(segments.len());
+        let last = segments
+            .iter()
+            .rposition(|segment| segment.row_width() != 0)
+            .map_or(first, |last| last + 1);
+        let segments = &segments[first..last];
+
+        Self {
+            segments,
+            polynomial_count,
+            polynomial_length,
+        }
+    }
+
+    /// Number of logical polynomials.
+    pub const fn len(&self) -> usize {
+        self.polynomial_count
+    }
+
+    /// Whether this view contains no logical polynomials.
+    pub const fn is_empty(&self) -> bool {
+        self.polynomial_count == 0
+    }
+
+    /// Number of coefficients in every logical polynomial.
+    pub const fn polynomial_length(&self) -> usize {
+        self.polynomial_length
+    }
+
+    /// Ordered coefficient segments for every logical polynomial.
+    pub const fn segments(&self) -> &'a [PolynomialSegment<'a, F>] {
+        self.segments
+    }
+}
+
+/// Reed-Solomon encoder for a given field `F`.
+///
+/// Pure-NTT abstraction: encodes complete logical polynomials and knows
+/// nothing about how callers construct them. The polynomial view remains
+/// buffer-native, so each backend can materialize its preferred layout without
+/// forcing a host transfer.
 pub trait ReedSolomon<F>: Debug + Send + Sync {
+    /// Smallest supported codeword length `>= size`, or `None` if `size`
+    /// exceeds the engine's maximum order. The returned length is always
+    /// NTT-smooth for this engine.
+    fn next_order(&self, size: usize) -> Option<usize>;
+
+    /// Generator of the multiplicative subgroup of order `codeword_length`.
+    fn generator(&self, codeword_length: usize) -> F;
+
+    /// Evaluation points for the requested codeword positions.
+    ///
+    /// `result[i]` is the field point at which `codeword[indices[i]]` lives.
+    /// `poly_length` is the length of the polynomial whose codeword is being
+    /// queried — some engines (e.g. cooley_tukey) derive their internal coset
+    /// structure from it, so the same codeword index can map to different
+    /// points depending on `poly_length`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if any index is `>= codeword_length` or `codeword_length` is
+    /// not supported.
+    fn evaluation_points(
+        &self,
+        poly_length: usize,
+        codeword_length: usize,
+        indices: &[usize],
+    ) -> Vec<F>;
+
+    /// Batch-encode polynomials in parallel.
+    ///
+    /// Output is a flat buffer in row-major `(eval_index, polynomial)` layout.
+    ///
+    /// `codeword_length` must be NTT-smooth for this engine and at least the
+    /// polynomial length.
     fn interleaved_encode(
         &self,
-        interleaved_coeffs: &[&[F]],
+        polynomials: Polynomials<'_, F>,
         codeword_length: usize,
-        interleaving_depth: usize,
-    ) -> Vec<F>;
+    ) -> Buffer<F>;
 }
 
 assert_obj_safe!(ReedSolomon<crate::algebra::fields::Field256>);
 
-#[derive(Clone, Copy, Debug, Default)]
-pub struct ArkNtt<F: FftField>(PhantomData<F>);
+pub fn next_order<F: 'static>(size: usize) -> Option<usize> {
+    NTT.get::<F>()
+        .expect("Unsupported NTT field.")
+        .next_order(size)
+}
 
-impl<F: FftField> ReedSolomon<F> for ArkNtt<F> {
-    fn interleaved_encode(
-        &self,
-        interleaved_coeffs: &[&[F]],
-        codeword_length: usize,
-        interleaving_depth: usize,
-    ) -> Vec<F> {
-        ark_ntt(interleaved_coeffs, codeword_length, interleaving_depth)
-    }
+pub fn evaluation_points<F: 'static>(
+    poly_length: usize,
+    codeword_length: usize,
+    indices: &[usize],
+) -> Vec<F> {
+    NTT.get::<F>()
+        .expect("Unsupported NTT field.")
+        .evaluation_points(poly_length, codeword_length, indices)
 }
 
 pub fn interleaved_rs_encode<F: 'static>(
-    interleaved_coeffs: &[&[F]],
+    polynomials: Polynomials<'_, F>,
     codeword_length: usize,
-    interleaving_depth: usize,
-) -> Vec<F> {
-    let engine = NTT.get::<F>().expect("Unsupported field");
-    engine.interleaved_encode(interleaved_coeffs, codeword_length, interleaving_depth)
-}
-
-///
-/// RS encode coefficients grouped in `interleaving_depth` contiguous blocks
-/// at the rate 1/`expansion`, then interleave the evaluations per point.
-///
-/// This function computes the RS-code for each interleaved message and
-/// outputs the interleaved alphabets in the same order as the input.
-///
-#[cfg_attr(feature = "tracing", instrument(level = "debug", skip(coeffs), fields(size = coeffs.len())))]
-fn ark_ntt<F: FftField>(
-    coeffs: &[&[F]],
-    codeword_length: usize,
-    interleaving_depth: usize,
-) -> Vec<F> {
-    if coeffs.is_empty() {
-        return Vec::new();
-    }
-    let poly_size = coeffs[0].len();
-    for poly in coeffs {
-        assert_eq!(poly.len(), poly_size);
-    }
-    assert!(poly_size.is_multiple_of(interleaving_depth));
-    let message_length = poly_size / interleaving_depth;
-    let per_poly_size = codeword_length * interleaving_depth;
-    let total_size = per_poly_size * coeffs.len();
-
-    assert!(codeword_length.is_multiple_of(message_length));
-
-    // Lay out coefficients in contiguous blocks and zero-pad each block.
-    let mut result = vec![F::ZERO; total_size];
-    for (poly_index, poly) in coeffs.iter().enumerate() {
-        for (block_index, block) in poly.chunks_exact(message_length).enumerate() {
-            let dst = poly_index * per_poly_size + block_index * codeword_length;
-            result[dst..dst + message_length].copy_from_slice(block);
-        }
-    }
-
-    // NTT each block, then transpose to row-major order with vectorss
-    // stacked horizontally.
-    ntt_batch(&mut result, codeword_length);
-    transpose(
-        &mut result,
-        coeffs.len() * interleaving_depth,
-        codeword_length,
-    );
-    result
+) -> Buffer<F> {
+    NTT.get::<F>()
+        .expect("Unsupported NTT field.")
+        .interleaved_encode(polynomials, codeword_length)
 }
 
 #[cfg(test)]
 mod tests {
-    use ark_ff::Field;
+    use std::iter;
+
+    use ark_ff::AdditiveGroup;
+    use ark_std::rand::{
+        distributions::Standard, prelude::Distribution, rngs::StdRng, SeedableRng,
+    };
+    use proptest::{collection, prelude::Just, proptest, sample::select, strategy::Strategy};
 
     use super::*;
-    use crate::algebra::{fields::Field64, ntt::cooley_tukey::NttEngine};
+    use crate::{
+        algebra::univariate_evaluate,
+        buffer::{BufferMath, BufferOps},
+        utils::zip_strict,
+    };
 
-    #[test]
-    fn test_expand_from_coeff_size_2() {
-        let engine = NttEngine::<Field64>::new_from_fftfield();
+    fn valid_codeword_lengths<F: 'static>(size: usize, count: usize) -> Vec<usize> {
+        let ntt = NTT.get::<F>().expect("No NTT engine for field.");
+        iter::successors(ntt.next_order(size), |size| ntt.next_order(*size + 1))
+            .take(count)
+            .collect()
+    }
 
-        let c0 = Field64::from(1);
-        let c1 = Field64::from(2);
-        let coeffs = vec![c0, c1];
-        let expansion = 2;
+    fn test<F: Field>(ntt: &dyn ReedSolomon<F>)
+    where
+        Standard: Distribution<F>,
+    {
+        let cases = (
+            0_usize..10,
+            0_usize..(1 << 10),
+            0_usize..(1 << 10),
+            1_usize..=32,
+        )
+            .prop_flat_map(|(num_messages, message_length, mask_length, sample_size)| {
+                let valid_codeword_lengths =
+                    valid_codeword_lengths::<F>(message_length + mask_length, 6);
+                select(valid_codeword_lengths).prop_flat_map(move |codeword_length| {
+                    let sample_size = sample_size.min(codeword_length.max(1));
+                    (
+                        Just(num_messages),
+                        Just(message_length),
+                        Just(mask_length),
+                        Just(codeword_length),
+                        collection::vec(0..codeword_length, sample_size),
+                    )
+                })
+            });
+        proptest!(|(
+            seed: u64,
+            (num_messages, message_length, mask_length, codeword_length, sampled_indices) in cases
+        )| {
+            let mut rng = StdRng::seed_from_u64(seed);
+            let messages = (0..num_messages)
+                .map(|_| Buffer::random(&mut rng, message_length))
+                .collect::<Vec<_>>();
+            let masks = Buffer::random(&mut rng, mask_length * num_messages);
+            let message_refs = messages.iter().collect::<Vec<_>>();
+            let mask_refs = [&masks];
+            let segments = [
+                PolynomialSegment::new(&message_refs, 1, message_length),
+                PolynomialSegment::new(&mask_refs, num_messages, mask_length),
+            ];
+            let polynomials = Polynomials::from_segments(&segments);
+            let codeword = ntt.interleaved_encode(polynomials, codeword_length);
 
-        let omega = engine.root(4);
+            // Output must be the right size.
+            assert_eq!(codeword.len(), codeword_length * num_messages);
 
-        // Expansion of the coefficient vector
-        //
-        // The expansion factor is 2, so we extend the original coefficients as follows:
-        //
-        //   f0 = c0
-        //   f1 = c1
-        //   f2 = c0 * ω⁰ = c0
-        //   f3 = c1 * ω¹ = c1 * ω
-        //
-        // Using c0 = 1, c1 = 2, and ω as the generator:
+            // Output values are polynomial evaluations in the evaluation points.
+            let mut evaluation_points = ntt.evaluation_points(message_length + mask_length, codeword_length, &sampled_indices);
+            let codeword = codeword.to_slice();
+            for (&index, &evaluation_point) in zip_strict(&sampled_indices, &evaluation_points) {
+                let evaluations = &codeword[index * num_messages.. (index + 1) * num_messages];
+                for (poly_index, (message, value)) in zip_strict(&messages, evaluations).enumerate() {
+                    let mask = &masks.to_slice()[poly_index * mask_length..(poly_index + 1) * mask_length];
+                    assert_eq!(*value,
+                        univariate_evaluate(message.to_slice(), evaluation_point)
+                        + evaluation_point.pow([message_length as u64])
+                        * univariate_evaluate(mask, evaluation_point));
+                }
+            }
 
-        let f0 = c0;
-        let f1 = c1;
-        let f2 = c0 * omega.pow([0]);
-        let f3 = c1 * omega.pow([1]);
-
-        // Compute the expected NTT
-        //
-        // The NTT for a size-2 batch follows:
-        //
-        //   F(0) = f0 + f1
-        //   F(1) = f0 - f1
-        //
-        // We apply this to both pairs (f0, f1) and (f2, f3):
-        //
-        //   F(0) = f0 + f1
-        //   F(1) = f0 - f1
-        //
-        //   F(2) = f2 + f3
-        //   F(3) = f2 - f3
-        //
-        // Now using the omega-based approach:
-
-        let expected_f0 = f0 + f1;
-        let expected_f1 = f0 - f1;
-        let expected_f2 = f2 + f3;
-        let expected_f3 = f2 - f3;
-
-        // The expected NTT result should be in transposed order:
-        let expected_values_transposed = vec![expected_f0, expected_f2, expected_f1, expected_f3];
-
-        let computed_values = test_utils::expand_from_coeff(&coeffs, expansion);
-        assert_eq!(computed_values, expected_values_transposed);
+            // Evaluation points are unique.
+            let mut sample_indices = sampled_indices;
+            sample_indices.sort_unstable();
+            sample_indices.dedup();
+            evaluation_points.sort_unstable();
+            evaluation_points.dedup();
+            assert_eq!(sample_indices.len(), evaluation_points.len());
+        });
     }
 
     #[test]
-    fn test_expand_from_coeff_size_4() {
-        let engine = NttEngine::<Field64>::new_from_fftfield();
+    fn test_field64_1() {
+        test::<fields::Field64>(NTT.get().unwrap().as_ref());
+    }
 
-        let c0 = Field64::from(1);
-        let c1 = Field64::from(2);
-        let c2 = Field64::from(3);
-        let c3 = Field64::from(4);
-        let coeffs = vec![c0, c1, c2, c3];
-        let expansion = 4;
+    #[test]
+    fn segmented_polynomials_match_contiguous_polynomials() {
+        type F = fields::Field64;
 
-        let omega = engine.root(16);
-
-        // Manual expansion of the coefficient vector
-        //
-        // The expansion factor is 4, so we extend the original coefficients into 16 values:
-        //
-        //   f0  = c0
-        //   f1  = c1
-        //   f2  = c2
-        //   f3  = c3
-        //   f4  = c0 * ω⁰  = c0
-        //   f5  = c1 * ω¹  = c1 * ω
-        //   f6  = c2 * ω²  = c2 * ω²
-        //   f7  = c3 * ω³  = c3 * ω³
-        //   f8  = c0 * ω⁰  = c0
-        //   f9  = c1 * ω²  = c1 * ω²
-        //   f10 = c2 * ω⁴  = c2 * ω⁴
-        //   f11 = c3 * ω⁶  = c3 * ω⁶
-        //   f12 = c0 * ω⁰  = c0
-        //   f13 = c1 * ω³  = c1 * ω³
-        //   f14 = c2 * ω⁶  = c2 * ω⁶
-        //   f15 = c3 * ω⁹  = c3 * ω⁹
-        //
-        // With c0 = 1, c1 = 2, c2 = 3, c3 = 4, and ω as the generator:
-
-        let f0 = c0;
-        let f1 = c1;
-        let f2 = c2;
-        let f3 = c3;
-
-        let f4 = c0 * omega.pow([1]).pow([0]);
-        let f5 = c1 * omega.pow([1]).pow([1]);
-        let f6 = c2 * omega.pow([1]).pow([2]);
-        let f7 = c3 * omega.pow([1]).pow([3]);
-
-        let f8 = c0 * omega.pow([2]).pow([0]);
-        let f9 = c1 * omega.pow([2]).pow([1]);
-        let f10 = c2 * omega.pow([2]).pow([2]);
-        let f11 = c3 * omega.pow([2]).pow([3]);
-
-        let f12 = c0 * omega.pow([3]).pow([0]);
-        let f13 = c1 * omega.pow([3]).pow([1]);
-        let f14 = c2 * omega.pow([3]).pow([2]);
-        let f15 = c3 * omega.pow([3]).pow([3]);
-
-        // Compute the expected NTT manually using omega powers
-        //
-        // We process the values in **four chunks of four elements**, following the radix-2
-        // butterfly structure.
-
-        let omega = engine.root(4);
-
-        let omega1 = omega; // ω
-        let omega2 = omega * omega; // ω²
-        let omega3 = omega * omega2; // ω³
-        let omega4 = omega * omega3; // ω⁴
-
-        // Chunk 1 (f0 to f3)
-        let expected_f0 = f0 + f1 + f2 + f3;
-        let expected_f1 = f0 + f1 * omega1 + f2 * omega2 + f3 * omega3;
-        let expected_f2 = f0 + f1 * omega2 + f2 * omega4 + f3 * omega2;
-        let expected_f3 = f0 + f1 * omega3 + f2 * omega2 + f3 * omega1;
-
-        // Chunk 2 (f4 to f7)
-        let expected_f4 = f4 + f5 + f6 + f7;
-        let expected_f5 = f4 + f5 * omega1 + f6 * omega2 + f7 * omega3;
-        let expected_f6 = f4 + f5 * omega2 + f6 * omega4 + f7 * omega2;
-        let expected_f7 = f4 + f5 * omega3 + f6 * omega2 + f7 * omega1;
-
-        // Chunk 3 (f8 to f11)
-        let expected_f8 = f8 + f9 + f10 + f11;
-        let expected_f9 = f8 + f9 * omega1 + f10 * omega2 + f11 * omega3;
-        let expected_f10 = f8 + f9 * omega2 + f10 * omega4 + f11 * omega2;
-        let expected_f11 = f8 + f9 * omega3 + f10 * omega2 + f11 * omega1;
-
-        // Chunk 4 (f12 to f15)
-        let expected_f12 = f12 + f13 + f14 + f15;
-        let expected_f13 = f12 + f13 * omega1 + f14 * omega2 + f15 * omega3;
-        let expected_f14 = f12 + f13 * omega2 + f14 * omega4 + f15 * omega2;
-        let expected_f15 = f12 + f13 * omega3 + f14 * omega2 + f15 * omega1;
-
-        // Ensure correct NTT ordering
-        let expected_values_transposed = vec![
-            expected_f0,
-            expected_f4,
-            expected_f8,
-            expected_f12,
-            expected_f1,
-            expected_f5,
-            expected_f9,
-            expected_f13,
-            expected_f2,
-            expected_f6,
-            expected_f10,
-            expected_f14,
-            expected_f3,
-            expected_f7,
-            expected_f11,
-            expected_f15,
+        let prefixes = [
+            Buffer::from(vec![F::from(1), F::from(2)]),
+            Buffer::from(vec![F::from(3), F::from(4)]),
+        ];
+        let prefix_refs = [&prefixes[0], &prefixes[1]];
+        let suffix = Buffer::from(vec![F::from(5), F::from(6)]);
+        let suffix_refs = [&suffix];
+        let endings = Buffer::from(vec![F::from(7), F::from(8)]);
+        let ending_refs = [&endings];
+        let empty = Buffer::from(Vec::<F>::new());
+        let empty_refs = [&empty];
+        let segmented = [
+            PolynomialSegment::new(&prefix_refs, 1, 2),
+            PolynomialSegment::new(&suffix_refs, 2, 1),
+            PolynomialSegment::new(&ending_refs, 2, 1),
+            PolynomialSegment::new(&empty_refs, 2, 0),
         ];
 
-        let computed_values = test_utils::expand_from_coeff(&coeffs, expansion);
-        assert_eq!(computed_values, expected_values_transposed);
+        let contiguous_buffers = [
+            Buffer::from(vec![F::from(1), F::from(2), F::from(5), F::from(7)]),
+            Buffer::from(vec![F::from(3), F::from(4), F::from(6), F::from(8)]),
+        ];
+        let contiguous_refs = [&contiguous_buffers[0], &contiguous_buffers[1]];
+        let contiguous = [PolynomialSegment::from_rows(&contiguous_refs, 1)];
+        let ntt = NTT.get::<F>().unwrap();
+        let codeword_length = ntt.next_order(6).unwrap();
+        let segmented =
+            ntt.interleaved_encode(Polynomials::from_segments(&segmented), codeword_length);
+        let contiguous =
+            ntt.interleaved_encode(Polynomials::from_segments(&contiguous), codeword_length);
+        assert_eq!(segmented.to_slice(), contiguous.to_slice());
     }
 
     #[test]
-    fn test_interleaved_rs_encode() {
-        use ark_std::UniformRand;
+    fn empty_segments_encode_zero_length_polynomials() {
+        type F = fields::Field64;
 
-        let mut rng = ark_std::test_rng();
-        let count = 1 << 20;
-        let expansion = 4;
-        let folding_factor = 6;
-        let codeword_length = (count >> folding_factor) * expansion;
+        let buffers = [Buffer::from(Vec::<F>::new())];
+        let buffer_refs = [&buffers[0]];
+        let segments = [PolynomialSegment::from_rows(&buffer_refs, 2)];
+        let ntt = NTT.get::<F>().unwrap();
+        let codeword = ntt.interleaved_encode(Polynomials::from_segments(&segments), 4);
+        assert_eq!(codeword.to_slice(), vec![F::ZERO; 8]);
+    }
 
-        let poly: Vec<_> = (0..count).map(|_| Field64::rand(&mut rng)).collect();
+    #[test]
+    #[should_panic]
+    fn empty_batch_validates_polynomial_length() {
+        type F = fields::Field64;
 
-        // Compute things the old way
-        let block_size = count / (1 << folding_factor);
-        let mut blocks = Vec::with_capacity(1 << folding_factor);
-        for block in poly.chunks_exact(block_size) {
-            blocks.push(test_utils::expand_from_coeff(block, expansion));
-        }
-        let evals_len = block_size * expansion;
-        let mut expected = Vec::with_capacity(count * expansion);
-        for i in 0..evals_len {
-            for block in &blocks {
-                expected.push(block[i]);
-            }
-        }
+        let buffers: [&Buffer<F>; 0] = [];
+        let segments = [PolynomialSegment::new(&buffers, 0, 5)];
+        let ntt = NTT.get::<F>().unwrap();
+        let _ = ntt.interleaved_encode(Polynomials::from_segments(&segments), 4);
+    }
 
-        // Compute things the new way
-        let interleaved_ntt =
-            interleaved_rs_encode(&[poly.as_slice()], codeword_length, 1 << folding_factor);
-        assert_eq!(expected, interleaved_ntt);
+    #[test]
+    #[should_panic(expected = "Polynomial segment buffer has the wrong length.")]
+    fn polynomial_segment_rejects_wrong_buffer_length() {
+        type F = fields::Field64;
+
+        let buffers = [Buffer::from(vec![F::ZERO; 3])];
+        let buffer_refs = [&buffers[0]];
+        let _ = PolynomialSegment::new(&buffer_refs, 2, 2);
+    }
+
+    #[test]
+    #[should_panic(expected = "Polynomial segment has the wrong row count.")]
+    fn polynomials_reject_wrong_segment_row_count() {
+        type F = fields::Field64;
+
+        let buffers = [Buffer::from(vec![F::ZERO; 2])];
+        let buffer_refs = [&buffers[0]];
+        let segments = [
+            PolynomialSegment::new(&buffer_refs, 1, 2),
+            PolynomialSegment::new(&buffer_refs, 2, 1),
+        ];
+        let _ = Polynomials::from_segments(&segments);
     }
 }

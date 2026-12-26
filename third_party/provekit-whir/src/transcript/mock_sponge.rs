@@ -1,3 +1,4 @@
+//! Test-only sponge that replays fixed bytes.
 #![cfg(test)]
 
 use super::DuplexSpongeInterface;
@@ -13,7 +14,7 @@ impl DuplexSpongeInterface for MockSponge<'_> {
 
     fn absorb(&mut self, input: &[Self::U]) -> &mut Self {
         if let Some(absorb) = self.absorb.as_mut() {
-            assert!(&absorb[..input.len()] == input);
+            assert_eq!(&absorb[..input.len()], input);
             *absorb = &absorb[input.len()..];
         }
         self
@@ -22,16 +23,6 @@ impl DuplexSpongeInterface for MockSponge<'_> {
     fn squeeze(&mut self, output: &mut [Self::U]) -> &mut Self {
         output.copy_from_slice(&self.squeeze[..output.len()]);
         self.squeeze = &self.squeeze[output.len()..];
-        self
-    }
-
-    fn ratchet(&mut self) -> &mut Self {
-        if let Some(absorb) = self.absorb.as_mut() {
-            assert!(&absorb[..7] == b"RATCHET");
-            *absorb = &absorb[7..];
-        }
-        assert!(&self.squeeze[..7] == b"RATCHET");
-        self.squeeze = &self.squeeze[7..];
         self
     }
 }

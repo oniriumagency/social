@@ -86,7 +86,7 @@ path = "benches/lazy_merkle_tree.rs"
 harness = false
 
 [dependencies.acvm]
-version = "=1.0.0-beta.26"
+version = "=1.0.0"
 optional = true
 package = "provekit_acvm"
 
@@ -120,7 +120,7 @@ features = ["parallel"]
 default-features = false
 
 [dependencies.bn254-blackbox-solver]
-version = "=1.0.0-beta.26"
+version = "=1.0.0"
 optional = true
 package = "provekit_bn254_blackbox_solver"
 
@@ -151,17 +151,17 @@ default-features = false
 version = "1.8"
 
 [dependencies.provekit-common]
-version = "=1.0.3"
+version = "=1.2.1"
 optional = true
 
 [dependencies.provekit-prover]
-version = "=1.0.3"
+version = "=1.2.1"
 features = ["parallel"]
 optional = true
 default-features = false
 
 [dependencies.provekit-verifier]
-version = "=1.0.3"
+version = "=1.2.1"
 optional = true
 
 [dependencies.rand]
@@ -250,7 +250,7 @@ features = [
 version = "1.0"
 
 [dev-dependencies.provekit-r1cs-compiler]
-version = "=1.0.3"
+version = "=1.2.1"
 
 [dev-dependencies.rand_chacha]
 version = "0.3.1"
