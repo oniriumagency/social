@@ -579,13 +579,16 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 - **Fecha y estado.** 2026-12-26. Propuesta; se acepta al fusionar este PR. Tarea relacionada: F1-T28. Concreta el punto 6 de ADR-028.
 - **Contexto.** La lista y la pasarela son servicios con bases de datos separadas (I-5), y los servicios no se importan entre sí. La pasarela necesita el nivel de una cuenta en el instante de cada evento.
 - **Decisión.**
-  1. **Una pregunta y un byte de respuesta** por TCP local (`06` §11.9), sin dependencias nuevas. Los dos lados rechazan una dirección que no sea del propio equipo.
-  2. **La pasarela no guarda el nivel.** Un cambio en la lista cuenta desde la siguiente pregunta.
-  3. **La lista manda sobre `account.attest`,** que sigue valiendo para quien no esté en ella hasta F1-T29.
-  4. **Si la lista no contesta,** la pasarela pide reintentar (503) en lugar de rechazar.
-- **Descartado.** Leer la base de datos de la lista: rompe I-5. HTTP: añade un servidor y un cliente a dos servicios para un solo byte. Copiar los niveles a la pasarela: hay que mantenerlos iguales tras cada cambio de testigos.
+  1. **Una pregunta y un byte de respuesta** por TCP local (`06` §11.9), sin dependencias nuevas.
+  2. **Cada lado demuestra que puede leer un archivo privado,** con dos claves al azar que cambian en cada arranque. Son contraseñas de un solo uso, no un protocolo criptográfico propio (I-8); el azar y la comparación salen de `social-crypto`.
+  3. **La pasarela no guarda el nivel.** Un cambio en la lista cuenta desde la siguiente pregunta.
+  4. **La lista manda sobre `account.attest`,** que hasta F1-T29 sigue valiendo solo para las llaves que la lista no conoce.
+  5. **Si la lista no contesta,** la pasarela pide reintentar (503) en lugar de rechazar.
+- **Descartado.** Un puerto fijo sin claves: cualquier programa del equipo, de cualquier usuario, podría ocuparlo con el servicio apagado y dar nivel 3 a quien quisiera. Una sola clave que diga la pasarela: quien ocupe el puerto la oye y puede contestar igual. Un socket de archivo: no sirve igual en Windows. Leer la base de datos de la lista: rompe I-5. HTTP: añade un servidor y un cliente a dos servicios para un solo byte. Copiar los niveles a la pasarela: hay que mantenerlos iguales tras cada cambio de testigos.
 - **Consecuencias.**
-  - El canal no pide contraseña. Otro programa del mismo equipo podría preguntar niveles, que son públicos, u ocupar el puerto si el servicio está apagado y dar niveles falsos. Quien puede hacerlo ya controla el equipo. Los demás nodos comprueban el nivel con su propia lista.
+  - Quien ocupe el puerto con el servicio apagado oye la clave de la pasarela, pero no puede contestar: la del servicio solo la tuvo el proceso que ya terminó, y el siguiente arranque crea otras.
+  - No protege de un programa que corra con el mismo usuario que los servicios ni de un administrador del equipo: pueden leer el archivo. En Windows, la carpeta debe ser privada de ese usuario.
+  - Los dos servicios corren con el mismo usuario del sistema.
   - Cada evento con firma válida cuesta una pregunta local más.
   - Ningún programa lo pone en marcha todavía: `serve_levels` espera al ejecutable del nodo.
 - **Invariantes y amenazas.** I-4 e I-5: no viaja ni se guarda ninguna IP, compromiso, código ni método.

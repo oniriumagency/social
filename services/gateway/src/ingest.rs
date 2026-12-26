@@ -16,7 +16,7 @@ use social_core::vectors::MemoryContext;
 use social_core::{Attestation, ErrorCode, MAX_EVENT_BYTES, validate_event};
 
 use crate::error::{ApiCode, ApiError};
-use crate::levels;
+use crate::levels::{self, Standing};
 use crate::state::AppState;
 use crate::store::{self, Lookup};
 
@@ -120,11 +120,11 @@ pub async fn post_event(
 /// Pone en el contexto el nivel que da la lista pública, que manda sobre `account.attest`.
 /// Falso si no se pudo consultar.
 async fn add_level(state: &AppState, lookup: Option<Lookup>, ctx: &mut MemoryContext) -> bool {
-    let (Some(service), Some(l)) = (state.levels, lookup) else {
+    let (Some(file), Some(l)) = (&state.levels, lookup) else {
         return true;
     };
-    match levels::level(service, &l.account, l.created_at).await {
-        Ok(Some(level)) => {
+    match levels::standing(file, &l.account, l.created_at).await {
+        Ok(Standing::Level(level)) => {
             // La lista contesta para ese instante, no por un plazo.
             let attestation = Attestation {
                 level,
@@ -134,7 +134,12 @@ async fn add_level(state: &AppState, lookup: Option<Lookup>, ctx: &mut MemoryCon
             ctx.attestations.insert(l.account, vec![attestation]);
             true
         }
-        Ok(None) => true,
+        // Una llave cambiada por otra no recupera su nivel con una atestación vieja.
+        Ok(Standing::NoLevel) => {
+            ctx.attestations.remove(&l.account);
+            true
+        }
+        Ok(Standing::Unknown) => true,
         Err(err) => {
             tracing::error!(
                 code = "E_LEVEL_UNAVAILABLE",

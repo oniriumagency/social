@@ -98,13 +98,13 @@ fn registry_and_operator_keys_are_lowercase_hex_lists() {
 }
 
 #[test]
-fn the_public_list_is_only_asked_on_this_machine() {
+fn the_file_of_the_public_list_needs_its_full_path() {
     use social_gateway::config::ENV_REGISTRY_LEVELS;
     assert_eq!(load(&[]).unwrap().registry_levels, None);
-    let c = load(&[(ENV_REGISTRY_LEVELS, " 127.0.0.1:8092 ")]).unwrap();
-    assert_eq!(c.registry_levels, Some("127.0.0.1:8092".parse().unwrap()));
-    for bad in ["192.168.1.2:8092", "0.0.0.0:8092", "localhost:8092", "8092"] {
-        let err = load(&[(ENV_REGISTRY_LEVELS, bad)]).expect_err(bad);
-        assert_eq!(err.var, ENV_REGISTRY_LEVELS);
-    }
+    let path = std::env::temp_dir().join("levels");
+    let c = load(&[(ENV_REGISTRY_LEVELS, path.to_str().unwrap())]).unwrap();
+    assert_eq!(c.registry_levels, Some(path));
+    let err = load(&[(ENV_REGISTRY_LEVELS, "run/levels")]).unwrap_err();
+    assert_eq!(err.var, ENV_REGISTRY_LEVELS);
+    assert!(!err.to_string().contains("run/levels"));
 }

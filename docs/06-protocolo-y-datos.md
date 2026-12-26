@@ -400,8 +400,19 @@ Un nodo compara su lista con la de otro al conectarse y después cada 10 minutos
 
 ### 11.9 Cómo sabe la pasarela el nivel
 
-La pasarela pregunta al servicio de la lista de su mismo equipo, por TCP y solo en una dirección local. Cada pregunta son 40 bytes: la llave de la cuenta (32) y el `created_at` del evento (8, el byte alto primero). La respuesta es un byte: de 1 a 3 el nivel (§11.6), 0 si no tiene, 255 si no se pudo saber.
+La pasarela pregunta al servicio de la lista de su mismo equipo por TCP local, en `127.0.0.1`.
+
+**Archivo privado.** En cada arranque, el servicio elige un puerto libre, crea dos claves al azar y escribe 66 bytes en un archivo que solo puede leer el usuario que corre los dos servicios: puerto (2, el byte alto primero), clave de la pasarela (32) y clave del servicio (32). En Windows lo protegen los permisos de su carpeta. La pasarela lo lee en cada pregunta.
+
+| Paso | Quién | Bytes |
+| :-- | :-- | :-- |
+| 1 | Pasarela | Su clave (32) |
+| 2 | Servicio | Su clave (32), solo si la del paso 1 es correcta; si no, cierra |
+| 3 | Pasarela | Llave de la cuenta (32) y `created_at` del evento (8, el byte alto primero) |
+| 4 | Servicio | Un byte: de 1 a 3 el nivel (§11.6); 0, conoce la llave y no le da nivel; 254, no la conoce; 255, no se pudo saber |
+
+La pasarela puede enviar los pasos 1 y 3 juntos, y descarta la respuesta si la clave del paso 2 no es la del archivo.
 
 - **Solo viaja el nivel** (I-5): nunca compromisos, códigos ni métodos. La pasarela no lo guarda.
-- **Transición.** Mientras exista `account.attest`, si la lista da un nivel, manda la lista; si no, cuenta la atestación. Se retira con F1-T29.
+- **Transición.** Mientras exista `account.attest`, solo cuenta para las llaves que la lista no conoce (254). Una llave que la lista conoce y ya no vale, por ejemplo tras cambiarla por otra, no recupera el nivel con una atestación. Se retira con F1-T29.
 - **«No se pudo saber» no es «no tiene».** Si hace falta la lista y no contesta, la pasarela responde `E_LEVEL_UNAVAILABLE` en lugar de rechazar el evento.
