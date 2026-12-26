@@ -69,7 +69,7 @@
 | F1-T15 | Moderación v0 | pendiente | | | |
 | F1-T16 | Sistema de diseño | pendiente | | | |
 | F1-T17 | Cliente de API y estado | hecha | Claude Code | [PR 44](https://github.com/oniriumagency/social/pull/44) | 2026-12-26 |
-| F1-T18 | Gestión de llaves en el cliente | en revisión | Claude Code | `tarea/F1-T18-llaves-en-el-cliente` | 2026-12-26 |
+| F1-T18 | Gestión de llaves en el cliente | en revisión | Claude Code | [PR 45](https://github.com/oniriumagency/social/pull/45) | 2026-12-26 |
 | F1-T19 | Web: bienvenida | pendiente | | | |
 | F1-T20 | Web: feed y composición | pendiente | | | |
 | F1-T21 | Web: hilo, perfil y social | pendiente | | | |
