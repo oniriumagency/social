@@ -100,8 +100,9 @@ pub fn check_cancel(
 
 /// Comprueba que el cambio de testigos `candidate` sustituye a `current`, que ya ocupa el
 /// mismo número. Uno de emergencia sustituye a uno normal, porque quien tenga el equipo
-/// perdido también tiene su llave; da igual cuántos testigos nombre el normal. Entre dos de emergencia queda el de `id` menor. Así todo
-/// nodo acaba con el mismo, en cualquier orden de llegada (ADR-034).
+/// perdido también tiene su llave; da igual cuántos testigos nombre el normal. Entre dos de
+/// emergencia queda el de `id` menor. Así todo nodo acaba con el mismo, en cualquier orden de
+/// llegada (ADR-034).
 ///
 /// # Errors
 /// `E_SCHEMA` si no son cambios de testigos del mismo número; `E_WITNESS_SET_SUCCESSOR` si
