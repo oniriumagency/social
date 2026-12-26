@@ -2,6 +2,7 @@
 
 use std::fmt;
 use std::net::SocketAddr;
+use std::path::PathBuf;
 use std::time::Duration;
 
 /// Dirección de escucha (`SOCIAL_GATEWAY_BIND`). Por defecto, solo local.
@@ -18,6 +19,9 @@ pub const ENV_SHUTDOWN_GRACE: &str = "SOCIAL_SHUTDOWN_GRACE_SECS";
 pub const ENV_REGISTRY_KEYS: &str = "SOCIAL_REGISTRY_KEYS";
 /// Llaves públicas de los operadores de moderación (`SOCIAL_OPERATOR_KEYS`).
 pub const ENV_OPERATOR_KEYS: &str = "SOCIAL_OPERATOR_KEYS";
+/// Archivo privado donde el servicio de la lista pública deja cómo preguntarle
+/// (`SOCIAL_REGISTRY_LEVELS`). Vacía, la pasarela solo conoce los niveles de `account.attest`.
+pub const ENV_REGISTRY_LEVELS: &str = "SOCIAL_REGISTRY_LEVELS";
 /// Máximo de llaves por lista.
 const MAX_KEYS: usize = 16;
 
@@ -50,6 +54,8 @@ pub struct Config {
     pub registry_keys: Vec<[u8; 32]>,
     /// Llaves públicas de los operadores (firman `mod.action`).
     pub operator_keys: Vec<[u8; 32]>,
+    /// Archivo del servicio de este equipo que da el nivel de una cuenta.
+    pub registry_levels: Option<PathBuf>,
 }
 
 /// Error de configuración, con un código estable.
@@ -128,6 +134,16 @@ impl Config {
 
         let registry_keys = parse_keys(get(ENV_REGISTRY_KEYS), ENV_REGISTRY_KEYS)?;
         let operator_keys = parse_keys(get(ENV_OPERATOR_KEYS), ENV_OPERATOR_KEYS)?;
+        let registry_levels = get(ENV_REGISTRY_LEVELS)
+            .map(|v| {
+                Some(PathBuf::from(v.trim()))
+                    .filter(|path| path.is_absolute())
+                    .ok_or(ConfigError {
+                        var: ENV_REGISTRY_LEVELS,
+                        expected: "la ruta completa de un archivo",
+                    })
+            })
+            .transpose()?;
 
         Ok(Self {
             bind,
@@ -136,6 +152,7 @@ impl Config {
             shutdown_grace: Duration::from_secs(grace_secs),
             registry_keys,
             operator_keys,
+            registry_levels,
         })
     }
 }

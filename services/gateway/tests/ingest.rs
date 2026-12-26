@@ -645,3 +645,134 @@ async fn overlapping_attestations_use_the_most_recent(pool: PgPool) {
     let (status, body) = post(&state.with_clock(move || at), profile(at)).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
 }
+
+const OURS: [u8; 32] = [7; 32];
+const THEIRS: [u8; 32] = [8; 32];
+
+/// Hace de servicio de la lista: comprueba la pregunta y contesta siempre lo mismo.
+/// Devuelve el archivo que dejaría escrito.
+async fn list_service(
+    name: &str,
+    proof: [u8; 32],
+    answer: u8,
+    account: [u8; 32],
+    at: i64,
+) -> std::path::PathBuf {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        loop {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut question = [0u8; 72];
+            stream.read_exact(&mut question).await.unwrap();
+            assert_eq!(question[..32], OURS);
+            assert_eq!(question[32..64], account);
+            assert_eq!(question[64..], at.to_be_bytes());
+            stream
+                .write_all(&[&proof[..], &[answer]].concat())
+                .await
+                .unwrap();
+        }
+    });
+    list_file(name, port)
+}
+
+fn list_file(name: &str, port: u16) -> std::path::PathBuf {
+    let file = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("levels-{name}"));
+    std::fs::write(&file, [&port.to_be_bytes()[..], &OURS, &THEIRS].concat()).unwrap();
+    file
+}
+
+/// El nivel sale de la lista pública; si no contesta, no se rechaza para siempre a nadie.
+#[sqlx::test]
+async fn the_level_comes_from_the_public_list(pool: PgPool) {
+    let s = suite("validation.json");
+    let vector = list(&s, "valid")
+        .iter()
+        .find(|v| field(v, "event").contains("\"kind\":\"post.create\""))
+        .unwrap();
+    let raw = field(vector, "event").to_owned();
+    let l = Lookup::from_bytes(raw.as_bytes()).unwrap();
+    let state = vector_state(&pool, l.created_at).await;
+    sqlx::query("DELETE FROM attestations")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let (status, body) = post(&state, raw.clone()).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"]["code"], "E_ATTESTATION_MISSING");
+
+    let missing = (StatusCode::BAD_REQUEST, "E_ATTESTATION_MISSING");
+    let unavailable = (StatusCode::SERVICE_UNAVAILABLE, "E_LEVEL_UNAVAILABLE");
+    for (proof, answer, (want, code)) in [
+        (THEIRS, 0, missing),
+        (THEIRS, 254, missing),
+        (THEIRS, 255, unavailable),
+        (THEIRS, 9, unavailable),
+        // Otro programa ocupa el puerto y dice nivel 3 sin conocer la clave.
+        (OURS, 3, unavailable),
+    ] {
+        let file = list_service("answers", proof, answer, l.account, l.created_at).await;
+        let state = state.clone().with_levels(Some(file));
+        let (status, body) = post(&state, raw.clone()).await;
+        assert_eq!((status, &body["error"]["code"]), (want, &code.into()));
+    }
+    let closed = {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        list_file("closed", listener.local_addr().unwrap().port())
+    };
+    let absent = closed.with_file_name("levels-absent");
+    for file in [closed, absent] {
+        let (status, _) = post(&state.clone().with_levels(Some(file)), raw.clone()).await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    }
+
+    let file = list_service("accepts", THEIRS, 3, l.account, l.created_at).await;
+    let (status, _) = post(&state.with_levels(Some(file)), raw).await;
+    assert_eq!(status, StatusCode::CREATED);
+}
+
+/// Con una atestación de nivel 3 vigente, lo que cuenta es lo que diga la lista. El perfil
+/// lleva imagen, que exige nivel 2.
+#[sqlx::test]
+async fn the_public_list_wins_over_an_attestation(pool: PgPool) {
+    let key = test_key(1);
+    let account = key.verifying_key().to_bytes();
+    let at = social_core::vectors::T0;
+    sqlx::query(
+        "INSERT INTO attestations (account, valid_from, expires_at, level) VALUES ($1, $2, $3, 3)",
+    )
+    .bind(&account[..])
+    .bind(at)
+    .bind(at + 86_400)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut content = std::collections::BTreeMap::new();
+    content.insert("name".to_owned(), Json::from("Ana"));
+    content.insert("avatar".to_owned(), Json::from(social_core::vectors::CID));
+    let raw = social_core::UnsignedEvent {
+        account,
+        signer: account,
+        created_at: at,
+        kind: "account.profile".to_owned(),
+        tags: Vec::new(),
+        content,
+    }
+    .sign(&key)
+    .expect("sign")
+    .to_canonical_vec();
+    let state = AppState::new(pool.clone(), Keys::default()).with_clock(move || at);
+    // Nivel 1; conocida y sin nivel, como una llave que se cambió por otra.
+    for (answer, code) in [(1, "E_LEVEL_INSUFFICIENT"), (0, "E_ATTESTATION_MISSING")] {
+        let file = list_service("wins", THEIRS, answer, account, at).await;
+        let (_, body) = post(&state.clone().with_levels(Some(file)), raw.clone()).await;
+        assert_eq!(body["error"]["code"], code, "{body}");
+    }
+    // La lista no la conoce: cuenta la atestación.
+    let file = list_service("wins", THEIRS, 254, account, at).await;
+    let (status, body) = post(&state.with_levels(Some(file)), raw).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+}

@@ -22,7 +22,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 - **Invariantes y amenazas.** Qué invariante o punto de `04` toca, si toca alguno.
 ```
 
-**Estado.** ADR-001 a ADR-015 salen de la auditoría del 2026-11-23 y el responsable los confirmó en la compuerta G0 el 2026-12-11, con dos notas: ADR-003 queda ligado a D-23 (el proveedor de documento candidato no tiene auditoría pública) y ADR-005 a D-20 (la llave del nodo de libp2p). ADR-016 a ADR-019 son decisiones del responsable del proyecto. ADR-020 y ADR-021 salen de F0-T06 y F0-T07 y los aceptó el responsable el 2026-11-24. ADR-022 y ADR-023 son decisiones del responsable del 2026-12-11 (D-19 y D-21). ADR-024 es una decisión del responsable del 2026-12-11 (D-22). ADR-025 sale de F1-T02 y lo aprobó el responsable el 2026-12-12. ADR-026 sale de F1-T03: el responsable aprobó el plan el 2026-12-12 y acepta al fusionar lo que el PR añadió. ADR-027 es una decisión del responsable del 2026-12-13 (D-25). ADR-028 y ADR-029 son decisiones del responsable del 2026-12-16; ADR-028 sustituye en parte a ADR-012 y amplía ADR-001. ADR-030, ADR-031 y ADR-032 salen de F1-T04: recogen decisiones del responsable del 2026-12-22 y añaden propuestas que cada uno señala; se aceptaron al fusionar su PR el 2026-12-23. ADR-033 sale de F1-T04 y se aceptó al fusionar su PR el 2026-12-26. ADR-034 sale de F1-T28: recoge una decisión del responsable del 2026-12-25 y se aceptó al fusionar su PR el 2026-12-26. ADR-035 sale de F1-T28 y se aceptó al fusionar su PR el 2026-12-26. ADR-036 y ADR-037 salen de F1-T28 y se aceptan al fusionar sus PR.
+**Estado.** ADR-001 a ADR-015 salen de la auditoría del 2026-11-23 y el responsable los confirmó en la compuerta G0 el 2026-12-11, con dos notas: ADR-003 queda ligado a D-23 (el proveedor de documento candidato no tiene auditoría pública) y ADR-005 a D-20 (la llave del nodo de libp2p). ADR-016 a ADR-019 son decisiones del responsable del proyecto. ADR-020 y ADR-021 salen de F0-T06 y F0-T07 y los aceptó el responsable el 2026-11-24. ADR-022 y ADR-023 son decisiones del responsable del 2026-12-11 (D-19 y D-21). ADR-024 es una decisión del responsable del 2026-12-11 (D-22). ADR-025 sale de F1-T02 y lo aprobó el responsable el 2026-12-12. ADR-026 sale de F1-T03: el responsable aprobó el plan el 2026-12-12 y acepta al fusionar lo que el PR añadió. ADR-027 es una decisión del responsable del 2026-12-13 (D-25). ADR-028 y ADR-029 son decisiones del responsable del 2026-12-16; ADR-028 sustituye en parte a ADR-012 y amplía ADR-001. ADR-030, ADR-031 y ADR-032 salen de F1-T04: recogen decisiones del responsable del 2026-12-22 y añaden propuestas que cada uno señala; se aceptaron al fusionar su PR el 2026-12-23. ADR-033 sale de F1-T04 y se aceptó al fusionar su PR el 2026-12-26. ADR-034 sale de F1-T28: recoge una decisión del responsable del 2026-12-25 y se aceptó al fusionar su PR el 2026-12-26. ADR-035 sale de F1-T28 y se aceptó al fusionar su PR el 2026-12-26. ADR-036, ADR-037 y ADR-038 salen de F1-T28 y se aceptan al fusionar sus PR.
 
 | ADR | Decisión |
 | :-- | :-- |
@@ -63,6 +63,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 | 035 | Cómo se hablan el portero y el administrador |
 | 036 | Los nodos se identifican en cada conexión, y quien recibe una entrada reúne las firmas |
 | 037 | Ponerse al día comparando listas, con lo descargado en espera |
+| 038 | La pasarela pregunta el nivel por un canal local |
 
 ---
 
@@ -572,3 +573,22 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
   - La comparación lee todos los identificadores: 32 bytes por entrada cada 10 minutos y por nodo. Con cientos de miles de entradas habrá que comparar por partes.
   - Lo que está en espera ocupa disco hasta que llegue lo que falta. Solo entra lo que ya firmaron los testigos.
 - **Invariantes y amenazas.** I-5: `staged` no relaciona inscripciones con cuentas. I-9: nada en espera cuenta para niveles ni para firmar.
+
+## ADR-038. La pasarela pregunta el nivel por un canal local
+
+- **Fecha y estado.** 2026-12-26. Propuesta; se acepta al fusionar este PR. Tarea relacionada: F1-T28. Concreta el punto 6 de ADR-028.
+- **Contexto.** La lista y la pasarela son servicios con bases de datos separadas (I-5), y los servicios no se importan entre sí. La pasarela necesita el nivel de una cuenta en el instante de cada evento.
+- **Decisión.**
+  1. **Una pregunta y un byte de respuesta** por TCP local (`06` §11.9), sin dependencias nuevas.
+  2. **Cada lado demuestra que puede leer un archivo privado,** con dos claves al azar que cambian en cada arranque. Son contraseñas de un solo uso, no un protocolo criptográfico propio (I-8); el azar y la comparación salen de `social-crypto`.
+  3. **La pasarela no guarda el nivel.** Un cambio en la lista cuenta desde la siguiente pregunta.
+  4. **La lista manda sobre `account.attest`,** que hasta F1-T29 sigue valiendo solo para las llaves que la lista no conoce.
+  5. **Si la lista no contesta,** la pasarela pide reintentar (503) en lugar de rechazar.
+- **Descartado.** Un puerto fijo sin claves: cualquier programa del equipo, de cualquier usuario, podría ocuparlo con el servicio apagado y dar nivel 3 a quien quisiera. Una sola clave que diga la pasarela: quien ocupe el puerto la oye y puede contestar igual. Un socket de archivo: no sirve igual en Windows. Leer la base de datos de la lista: rompe I-5. HTTP: añade un servidor y un cliente a dos servicios para un solo byte. Copiar los niveles a la pasarela: hay que mantenerlos iguales tras cada cambio de testigos.
+- **Consecuencias.**
+  - Quien ocupe el puerto con el servicio apagado oye la clave de la pasarela, pero no puede contestar: la del servicio solo la tuvo el proceso que ya terminó, y el siguiente arranque crea otras.
+  - No protege de un programa que corra con el mismo usuario que los servicios ni de un administrador del equipo: pueden leer el archivo. En Windows, la carpeta debe ser privada de ese usuario.
+  - Los dos servicios corren con el mismo usuario del sistema.
+  - Cada evento con firma válida cuesta una pregunta local más.
+  - Ningún programa lo pone en marcha todavía: `serve_levels` espera al ejecutable del nodo.
+- **Invariantes y amenazas.** I-4 e I-5: no viaja ni se guarda ninguna IP, compromiso, código ni método.

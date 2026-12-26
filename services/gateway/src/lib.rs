@@ -9,6 +9,7 @@ pub mod db;
 pub mod error;
 pub mod info;
 pub mod ingest;
+pub mod levels;
 pub mod partitions;
 pub mod redact;
 pub mod server;

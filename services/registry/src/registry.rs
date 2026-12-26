@@ -343,6 +343,16 @@ impl Registry {
     /// # Errors
     /// Un fallo de la base de datos.
     pub async fn level(&self, account: &[u8; 32], at: i64) -> Result<Option<u8>, RegistryError> {
+        Ok(self.known_level(account, at).await?.flatten())
+    }
+
+    /// Como [`Self::level`], pero `None` si la lista no conoce la llave y `Some(None)` si la
+    /// conoce y no le da nivel en ese instante.
+    pub(crate) async fn known_level(
+        &self,
+        account: &[u8; 32],
+        at: i64,
+    ) -> Result<Option<Option<u8>>, RegistryError> {
         let mut conn = self.pool.acquire().await?;
         let mut tx = store::snapshot(&mut conn).await?;
         let rotations = store::rotations_of(&mut tx, account).await?;
@@ -352,7 +362,10 @@ impl Registry {
             .collect();
         keys.push(*account);
         let entries = store::account_records(&mut tx, &keys).await?;
-        Ok(level_at(account, at, &entries, &rotations))
+        if entries.is_empty() && rotations.is_empty() {
+            return Ok(None);
+        }
+        Ok(Some(level_at(account, at, &entries, &rotations)))
     }
 
     /// Identificadores de todo lo confirmado, en orden y sin los cambios de testigos. Dos

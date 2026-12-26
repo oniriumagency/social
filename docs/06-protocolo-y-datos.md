@@ -133,7 +133,7 @@ Sin sesiones ni cookies. Toda escritura es un evento firmado. Las lecturas de co
 
 - **Paginación:** por cursor opaco que codifica `(created_at, id)`. Nunca por desplazamiento.
 - **Errores:** `{ "error": { "code": "E_SIG_INVALID", "message": "..." } }` con códigos estables enumerados en `social-core` (`ErrorCode`). Envoltura (pasos 1 a 4): `E_EVENT_TOO_LARGE`, `E_JSON_INVALID`, `E_JSON_DUPLICATE_KEY`, `E_JSON_FLOAT`, `E_JSON_NULL`, `E_JSON_INT_RANGE`, `E_JSON_NOT_CANONICAL`, `E_SCHEMA`, `E_UNKNOWN_FIELD`, `E_VERSION_UNSUPPORTED`, `E_PUBKEY_INVALID`, `E_ID_MISMATCH`, `E_SIG_INVALID`. Lista (§11): `E_ENTRY_TOO_LARGE`, `E_ENTRY_WINDOW`, `E_WITNESS_SET_UNKNOWN`, `E_WITNESS_QUORUM`, `E_WITNESS_SET_SUCCESSOR`, `E_CUT_CONTINUITY`, `E_CUT_GROUP`, `E_CUT_TOO_SMALL`, `E_CUT_STALE`. Lista, reglas que necesitan la lista entera (`social-registry`, `RuleCode`): `E_PROOF_UNAVAILABLE`, `E_PROOF_MISSING`, `E_PROOF_INVALID`, `E_LIST_INCOMPLETE`, `E_CODE_USED`, `E_KEY_INACTIVE`, `E_ROTATION_REJECTED`, `E_RENEWAL_ORDER`, `E_EPOCH_ORDER`, `E_NOT_WITNESS`, `E_CLASS_NOT_ACCEPTED`, `E_WITNESS_SET_RETIRED`, `E_DIGEST_MISMATCH`.
-- **Códigos propios de la pasarela** (no son de la validación universal): `E_NOT_FOUND` (404, ruta inexistente), `E_METHOD_NOT_ALLOWED` (405), `E_INTERNAL` (500, sin detalle en la respuesta), `E_CLOCK_SKEW` (400, paso 7: `created_at` a más de 10 minutos del reloj) y `E_KIND_NOT_ACCEPTED` (400, `auth.request`, que no se guarda ni se reenvía). Los códigos del núcleo salen con 400, salvo `E_EVENT_TOO_LARGE`, que sale con 413 (confirmado en F1-T03 con todos los vectores dorados por HTTP). Ningún código propio coincide con uno del núcleo, y una prueba lo comprueba.
+- **Códigos propios de la pasarela** (no son de la validación universal): `E_NOT_FOUND` (404, ruta inexistente), `E_METHOD_NOT_ALLOWED` (405), `E_INTERNAL` (500, sin detalle en la respuesta), `E_CLOCK_SKEW` (400, paso 7: `created_at` a más de 10 minutos del reloj) y `E_KIND_NOT_ACCEPTED` (400, `auth.request`, que no se guarda ni se reenvía). Los códigos del núcleo salen con 400, salvo `E_EVENT_TOO_LARGE`, que sale con 413 (confirmado en F1-T03 con todos los vectores dorados por HTTP). Ningún código propio coincide con uno del núcleo, y una prueba lo comprueba. `E_LEVEL_UNAVAILABLE` (503): no se pudo consultar la lista pública (§11.9) y sin ella el evento no tiene nivel suficiente; vale reintentar con el mismo evento.
 - **`POST /v1/events`** (F1-T03). El cuerpo son los bytes canónicos del evento. Se lee como mucho un byte más que el límite; un cuerpo que se corta a medias da `E_JSON_INVALID` (400), no `E_EVENT_TOO_LARGE`. Orden: validación universal (pasos 1 a 6 y límites del tipo), primero solo con las llaves y, si falla en los pasos 5 o 6, otra vez con las delegaciones y atestaciones vigentes en `created_at` (ADR-026); paso 7; tipos efímeros. Responde `201` con `{"id": "..."}` si el evento es nuevo y `200` con el mismo cuerpo si ya estaba. Los límites de frecuencia (paso 8) llegan con F1-T14. Las llaves del registro y de los operadores salen de la configuración (`SOCIAL_REGISTRY_KEYS`, `SOCIAL_OPERATOR_KEYS`).
 - **`GET /v1/info`** devuelve `gateway_version`, `protocol_versions` (las versiones que acepta), `registry_keys` (las de `SOCIAL_REGISTRY_KEYS`; vacía si no hay), `limits` (`max_event_bytes`, `max_tags`) y `catalog_version` (ausente hasta el catálogo v0, F1-T06).
 - **Respuestas de feed:** eventos completos con firma, para que el cliente verifique.
@@ -397,3 +397,22 @@ Un nodo compara su lista con la de otro al conectarse y después cada 10 minutos
 - **Un cambio que sustituye a otro ya aplicado** (§11.4) se aplica entero o no se aplica: mientras falte algo, el nodo sigue como estaba.
 - **Si se corta la conexión,** la próxima vez sigue donde quedó.
 - **Un nodo que no ha comparado su lista en 24 horas** no recibe altas ni firma (`E_NODE_BEHIND`). El testigo único siempre puede: sin él la lista no avanza.
+
+### 11.9 Cómo sabe la pasarela el nivel
+
+La pasarela pregunta al servicio de la lista de su mismo equipo por TCP local, en `127.0.0.1`.
+
+**Archivo privado.** En cada arranque, el servicio elige un puerto libre, crea dos claves al azar y escribe 66 bytes en un archivo que solo puede leer el usuario que corre los dos servicios: puerto (2, el byte alto primero), clave de la pasarela (32) y clave del servicio (32). En Windows lo protegen los permisos de su carpeta. La pasarela lo lee en cada pregunta.
+
+| Paso | Quién | Bytes |
+| :-- | :-- | :-- |
+| 1 | Pasarela | Su clave (32) |
+| 2 | Servicio | Su clave (32), solo si la del paso 1 es correcta; si no, cierra |
+| 3 | Pasarela | Llave de la cuenta (32) y `created_at` del evento (8, el byte alto primero) |
+| 4 | Servicio | Un byte: de 1 a 3 el nivel (§11.6); 0, conoce la llave y no le da nivel; 254, no la conoce; 255, no se pudo saber |
+
+La pasarela puede enviar los pasos 1 y 3 juntos, y descarta la respuesta si la clave del paso 2 no es la del archivo.
+
+- **Solo viaja el nivel** (I-5): nunca compromisos, códigos ni métodos. La pasarela no lo guarda.
+- **Transición.** Mientras exista `account.attest`, solo cuenta para las llaves que la lista no conoce (254). Una llave que la lista conoce y ya no vale, por ejemplo tras cambiarla por otra, no recupera el nivel con una atestación. Se retira con F1-T29.
+- **«No se pudo saber» no es «no tiene».** Si hace falta la lista y no contesta, la pasarela responde `E_LEVEL_UNAVAILABLE` en lugar de rechazar el evento.

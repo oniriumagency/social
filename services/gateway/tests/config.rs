@@ -96,3 +96,15 @@ fn registry_and_operator_keys_are_lowercase_hex_lists() {
         assert!(!err.to_string().contains("hunter2"));
     }
 }
+
+#[test]
+fn the_file_of_the_public_list_needs_its_full_path() {
+    use social_gateway::config::ENV_REGISTRY_LEVELS;
+    assert_eq!(load(&[]).unwrap().registry_levels, None);
+    let path = std::env::temp_dir().join("levels");
+    let c = load(&[(ENV_REGISTRY_LEVELS, path.to_str().unwrap())]).unwrap();
+    assert_eq!(c.registry_levels, Some(path));
+    let err = load(&[(ENV_REGISTRY_LEVELS, "run/levels")]).unwrap_err();
+    assert_eq!(err.var, ENV_REGISTRY_LEVELS);
+    assert!(!err.to_string().contains("run/levels"));
+}

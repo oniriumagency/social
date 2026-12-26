@@ -1,5 +1,6 @@
 //! Estado compartido de los manejadores.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use sqlx::PgPool;
@@ -25,6 +26,8 @@ pub struct AppState {
     pub pool: PgPool,
     /// Llaves del registro y de los operadores.
     pub keys: Arc<Keys>,
+    /// Archivo del servicio de la lista pública, que da el nivel de una cuenta.
+    pub levels: Option<Arc<PathBuf>>,
     /// Reloj para el paso 7 de la validación.
     pub clock: Clock,
 }
@@ -35,8 +38,16 @@ impl AppState {
         Self {
             pool,
             keys: Arc::new(keys),
+            levels: None,
             clock: Arc::new(now_unix),
         }
+    }
+
+    /// El mismo estado, con los niveles de la lista pública.
+    #[must_use]
+    pub fn with_levels(mut self, file: Option<PathBuf>) -> Self {
+        self.levels = file.map(Arc::new);
+        self
     }
 
     /// El mismo estado con otro reloj.
