@@ -10,20 +10,20 @@
 //! segunda este servicio, solo a quien dijo la primera. Quien ocupe el puerto después oye
 //! la primera, pero la segunda ya no se la da nadie.
 
-use std::fs::{self, OpenOptions};
-use std::io::{self, Write};
+use std::io;
 use std::net::Ipv4Addr;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use social_crypto::SecretKey32;
+use social_crypto::{SecretBytes, SecretKey32};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
 use crate::Registry;
+use crate::private::replace_private;
 
 /// La lista conoce la llave y no le da nivel en ese instante.
 const NONE: u8 = 0;
@@ -55,7 +55,10 @@ pub async fn serve_levels(registry: Arc<Registry>, file: &Path) -> io::Result<()
         gateway: new_key()?,
         service: new_key()?,
     });
-    write_private(file, listener.local_addr()?.port(), &keys)?;
+    // Puerto (2 bytes), clave de la pasarela (32) y clave del servicio (32).
+    let port = listener.local_addr()?.port().to_be_bytes();
+    let found = [&port[..], keys.gateway.expose(), keys.service.expose()].concat();
+    replace_private(file, SecretBytes::new(found).expose())?;
     let places = Arc::new(Semaphore::new(MAX_CONNECTIONS));
     let mut open = JoinSet::new();
     loop {
@@ -79,28 +82,6 @@ pub async fn serve_levels(registry: Arc<Registry>, file: &Path) -> io::Result<()
             let _ = answer(&registry, &keys, stream).await;
         });
     }
-}
-
-/// Puerto (2 bytes), clave de la pasarela (32) y clave del servicio (32). Se escribe aparte
-/// y se cambia de nombre, para que nadie lo lea a medias.
-fn write_private(file: &Path, port: u16, keys: &Keys) -> io::Result<()> {
-    let mut name = file.as_os_str().to_owned();
-    name.push(".new");
-    let new = Path::new(&name);
-    match fs::remove_file(new) {
-        Err(err) if err.kind() != io::ErrorKind::NotFound => return Err(err),
-        _ => {}
-    }
-    let mut options = OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let mut out = options.open(new)?;
-    out.write_all(&port.to_be_bytes())?;
-    out.write_all(keys.gateway.expose())?;
-    out.write_all(keys.service.expose())?;
-    drop(out);
-    fs::rename(new, file)
 }
 
 async fn answer(registry: &Registry, keys: &Keys, mut stream: TcpStream) -> io::Result<()> {

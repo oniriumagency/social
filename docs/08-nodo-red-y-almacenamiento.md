@@ -134,12 +134,21 @@ A las peticiones 5 y 7 se contesta 10 `Missing` si no se tiene. A todas menos `H
 - **Entrada nueva.** El nodo que la recibe la pide firmar a los testigos conectados, comprueba cada firma, y con más de dos tercios la guarda y la reparte. Si no llega a ese número contesta `E_WITNESSES_UNAVAILABLE` y vale reintentar con la misma entrada.
 - **Turnos.** El administrador hace como mucho 3 peticiones a la vez a un mismo nodo, más `Hello`. Las demás esperan.
 - **Reparto.** Todo nodo comprueba lo que recibe (I-9) y, si es nuevo, lo pasa a los demás en el mismo orden.
-- **Ponerse al día.** `06` §11.8. Con dos nodos a la vez como mucho y 20 minutos con cada uno. Si el reparto pierde algo, llega así. Un testigo debe tener configurados a otros testigos.
+- **Ponerse al día.** `06` §11.8. Con dos nodos a la vez como mucho y 20 minutos con cada uno. Los cambios de testigos que trae otro nodo cualquiera tienen sus propios dos turnos, y solo los ocupa un cambio nuevo con firmas buenas. Si el reparto pierde algo, llega así. Un testigo debe tener configurados a otros testigos.
 - **Cortes.** Los hace el testigo único al pasar cada hora fija.
 - **Estado.** El administrador sabe si el portero vive, si escucha, cuántos nodos hay conectados y si está al día, para que la interfaz diga cuál de los dos falla.
 - **IP (I-4).** El administrador no guarda ni escribe ninguna dirección. Las que el operador configura están solo en memoria.
 
-**Falta:** acordar los cortes entre varios testigos; el programa ejecutable, que necesita las llaves de arranque de la lista; y volver a abrir un portero que se cierra.
+**Falta:** acordar los cortes entre varios testigos.
+
+### 3.3 El programa del nodo (F1)
+
+`social-node` (`services/registry`, ADR-039) enciende las dos mitades y el canal de la pasarela (`06` §11.9). Se usa como dice `docs/runbooks/nodo.md`.
+
+- **Si el portero se cierra,** se vuelve a abrir, con una espera de 1 s que se dobla hasta 60 s. La lista sigue funcionando mientras tanto.
+- **Estado.** Deja escrito en su carpeta si la lista responde, si el portero vive y escucha, cuántos nodos hay conectados y si está al día, sin direcciones ni llaves. Se escribe al cambiar y cada 10 s; con más de 30 s sin novedades, el nodo está apagado.
+- **Carpeta privada.** Guarda la llave del nodo, el estado y el archivo de niveles. No admite dos nodos a la vez.
+- **Llaves de la red.** Van en el software cuando el responsable las cree. Hasta entonces, `SOCIAL_NODE_NETWORK` da un archivo.
 
 ## 4. Durabilidad y réplicas
 

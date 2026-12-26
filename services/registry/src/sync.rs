@@ -1,7 +1,7 @@
 //! Ponerse al día (`docs/06` §11.8): comparar la lista con la de otro nodo, dejar en espera
 //! lo que se descarga y guardarlo en orden.
 
-use social_core::list::{ListContext, check_entry, confirmed_digest};
+use social_core::list::{Body, ListContext, check_entry, confirmed_digest};
 
 use crate::error::core_error;
 use crate::registry::successor;
@@ -104,11 +104,16 @@ impl Registry {
         let mut tx = store::snapshot(&mut conn).await?;
         let sets = store::load_sets(&mut tx, &self.genesis).await?;
         let entry = check_entry(raw, &sets)?;
+        // Uno ya aplicado con otro número no contesta a lo que se pidió.
+        if !matches!(entry.body(), Body::WitnessSet(w) | Body::EmergencyWitnessSet(w) if w.number == number)
+        {
+            return Err(RuleCode::ListIncomplete.into());
+        }
         let Some(set) = successor(&mut tx, &sets, &entry).await? else {
             return Ok(None);
         };
         // El anterior tiene que estar: sin él no se sabe qué falta.
-        if set.number != number || sets.witness_set(number - 1).is_none() {
+        if sets.witness_set(number - 1).is_none() {
             return Err(RuleCode::ListIncomplete.into());
         }
         Ok(Some(Pending {

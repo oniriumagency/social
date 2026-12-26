@@ -17,7 +17,11 @@ social-core = { path = "../../crates/social-core" }
 social-crypto = { path = "../../crates/social-crypto" }
 social-link = { path = "../../crates/social-link" }
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "macros", "migrate"] }
-tokio = { version = "1.54.2", features = ["io-util", "macros", "net", "process", "rt", "sync", "time"] }
+tokio = { version = "1.54.2", features = ["io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
+
+[[bin]]
+name = "social-node"
+path = "src/main.rs"
 
 [dev-dependencies]
-tokio = { version = "1.54.2", features = ["rt-multi-thread"] }
+emergency-key = { path = "../../tools/emergency-key" }

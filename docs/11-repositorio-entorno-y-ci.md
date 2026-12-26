@@ -68,6 +68,7 @@ social/
 │   ├── i18n/                  Textos (es, en)
 │   └── config/                ESLint, TypeScript, Tailwind compartidos
 ├── tools/
+│   ├── emergency-key/         Llave de emergencia de la lista, sin conexión (ADR-034)
 │   ├── zone-pipeline/         Construcción del catálogo de zonas
 │   └── xtask/                 Tareas de mantenimiento en Rust
 ├── infra/
@@ -185,4 +186,5 @@ Reglas:
 
 - Los agentes **nunca** reciben credenciales de producción.
 - La configuración llega por variables de entorno. `.env.example` documenta cada variable sin valores reales. La pasarela lee `SOCIAL_GATEWAY_BIND`, `SOCIAL_LOG`, `SOCIAL_LOG_FORMAT`, `SOCIAL_SHUTDOWN_GRACE_SECS`, `SOCIAL_DB_MAX_CONNECTIONS`, `SOCIAL_REGISTRY_KEYS` y `SOCIAL_OPERATOR_KEYS` (llaves públicas en hexadecimal separadas por comas, vacías por defecto) y `SOCIAL_REGISTRY_LEVELS` (ruta del archivo privado que escribe el servicio de la lista pública, `06` §11.9; vacía por defecto), que tienen valor por defecto, y `DATABASE_URL`, que es obligatoria y conserva el nombre que usan las macros y las pruebas de `sqlx`. Un valor inválido detiene el arranque con `E_CONFIG` sin repetir el valor, y los errores de conexión nunca muestran la URL: de la base solo se toma el código SQLSTATE. En un PostgreSQL de Windows, una contraseña errónea puede llegar como `E_DB_CONNECT` «error de red (ConnectionReset)», porque el servidor cierra antes de que el cliente lea el 28P01.
+- El nodo de la lista (`social-node`) lee `SOCIAL_REGISTRY_DATABASE_URL` y las variables `SOCIAL_NODE_*`, descritas en `docs/runbooks/nodo.md`. Tampoco repite valores en sus errores.
 - Existe un generador de datos sintéticos (`tools/xtask seed`) para feeds de prueba y de carga.

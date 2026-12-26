@@ -387,7 +387,7 @@ Cada método nuevo añade su clase y su fila con un ADR.
 
 ### 11.8 Ponerse al día
 
-Un nodo compara su lista con la de otro al conectarse y después cada 10 minutos. Los mensajes están en `08` §3.2. Solo lo hace con los nodos que tiene configurados y con los testigos del conjunto vigente: cualquier otro podría decirle que no le falta nada.
+Un nodo compara su lista con la de otro al conectarse y después cada 10 minutos. Los mensajes están en `08` §3.2. Solo lo hace con los nodos que tiene configurados y con los testigos del conjunto vigente: cualquier otro podría decirle que no le falta nada. De los demás toma únicamente los cambios de testigos (paso 2), que se comprueban solos por sus firmas, y no cuenta como haber comparado su lista. Así un cambio de emergencia llega también a quien tiene de testigo a un ladrón.
 
 1. **Resumen.** Conjunto de testigos vigente, `id` de ese cambio y `confirmed_digest` de todo lo confirmado. Si coincide, no hay nada que hacer.
 2. **Cambios de testigos,** de uno en uno desde el 2. Se comprueba el cambio, se piden los identificadores que fija, se compara su `confirmed_digest` y solo entonces se descarga lo que falta.
