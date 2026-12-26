@@ -78,7 +78,7 @@
 | F1-T24 | Observabilidad | pendiente | | | |
 | F1-T25 | Pruebas de extremo a extremo | pendiente | | | |
 | F1-T26 | Pruebas de carga | pendiente | | | |
-| F1-T28 | Lista pública replicada | en curso, en cinco PR: llave de emergencia, servicio, red, puesta al día y pasarela | Claude Code | `tarea/F1-T28-llave-emergencia` (ADR-034) | 2026-12-26 |
+| F1-T28 | Lista pública replicada | en curso, en cinco PR: llave de emergencia, servicio, red, puesta al día y pasarela | Claude Code | [#35](https://github.com/oniriumagency/social/pull/35) (ADR-034), `tarea/F1-T28-servicio` | 2026-12-26 |
 | F1-T29 | Grupos y alta anónima | pendiente | | | |
 | F1-T30 | Invitaciones anónimas de la alfa | pendiente | | | |
 | F1-T31 | Método `chip` | pendiente | | | |

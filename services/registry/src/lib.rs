@@ -1,0 +1,25 @@
+//! Lista pública de verificación (`docs/06` §11, ADR-030, ADR-033 y ADR-034; F1-T28).
+//!
+//! Cada nodo guarda su copia en una base de datos propia (I-5). Este crate es el
+//! administrador de la lista: comprueba, firma como testigo si le toca, y guarda. No abre
+//! conexiones de red.
+//!
+//! - [`Registry::submit`]: una entrada nueva llega a un testigo, que la comprueba y la firma.
+//! - [`Registry::import`]: una entrada ya confirmada llega de otro nodo.
+//! - [`Registry::apply_witness_set`]: cambio de testigos, normal o de emergencia.
+//! - [`Registry::level`]: nivel de una cuenta en un instante.
+//!
+//! Mientras no haya sistema de pruebas (F1-T29), [`NoProofs`] hace que se rechace todo.
+
+mod error;
+mod proofs;
+mod registry;
+mod rules;
+mod store;
+
+pub use error::{RegistryError, RuleCode};
+pub use proofs::{NoProofs, ProofSystem};
+pub use registry::{Genesis, Outcome, Registry};
+
+/// Migraciones de `services/registry/migrations`, embebidas al compilar.
+pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!();
