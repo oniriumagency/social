@@ -61,7 +61,7 @@ const LIST: &str = include_str!("../../../spec/vectors/list.json");
 fn list_vectors_pass_and_have_not_drifted() {
     let report = run_suite(LIST);
     assert!(report.ok(), "fallos: {:#?}", report.failures);
-    assert_eq!(report.passed, 107);
+    assert_eq!(report.passed, 119);
     let generated = social_core::vectors_list::generate_list_suite();
     assert!(
         generated.as_deref() == Ok(LIST.replace("\r\n", "\n").as_str()),

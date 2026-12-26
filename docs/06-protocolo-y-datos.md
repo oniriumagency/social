@@ -132,7 +132,7 @@ Sin sesiones ni cookies. Toda escritura es un evento firmado. Las lecturas de co
 | `GET /v1/info` | Versión de protocolo, llaves del registro, límites, versión de catálogo. |
 
 - **Paginación:** por cursor opaco que codifica `(created_at, id)`. Nunca por desplazamiento.
-- **Errores:** `{ "error": { "code": "E_SIG_INVALID", "message": "..." } }` con códigos estables enumerados en `social-core` (`ErrorCode`). Envoltura (pasos 1 a 4): `E_EVENT_TOO_LARGE`, `E_JSON_INVALID`, `E_JSON_DUPLICATE_KEY`, `E_JSON_FLOAT`, `E_JSON_NULL`, `E_JSON_INT_RANGE`, `E_JSON_NOT_CANONICAL`, `E_SCHEMA`, `E_UNKNOWN_FIELD`, `E_VERSION_UNSUPPORTED`, `E_PUBKEY_INVALID`, `E_ID_MISMATCH`, `E_SIG_INVALID`. Lista (§11): `E_ENTRY_TOO_LARGE`, `E_ENTRY_WINDOW`, `E_WITNESS_SET_UNKNOWN`, `E_WITNESS_QUORUM`, `E_CUT_CONTINUITY`, `E_CUT_GROUP`, `E_CUT_TOO_SMALL`, `E_CUT_STALE`.
+- **Errores:** `{ "error": { "code": "E_SIG_INVALID", "message": "..." } }` con códigos estables enumerados en `social-core` (`ErrorCode`). Envoltura (pasos 1 a 4): `E_EVENT_TOO_LARGE`, `E_JSON_INVALID`, `E_JSON_DUPLICATE_KEY`, `E_JSON_FLOAT`, `E_JSON_NULL`, `E_JSON_INT_RANGE`, `E_JSON_NOT_CANONICAL`, `E_SCHEMA`, `E_UNKNOWN_FIELD`, `E_VERSION_UNSUPPORTED`, `E_PUBKEY_INVALID`, `E_ID_MISMATCH`, `E_SIG_INVALID`. Lista (§11): `E_ENTRY_TOO_LARGE`, `E_ENTRY_WINDOW`, `E_WITNESS_SET_UNKNOWN`, `E_WITNESS_QUORUM`, `E_WITNESS_SET_SUCCESSOR`, `E_CUT_CONTINUITY`, `E_CUT_GROUP`, `E_CUT_TOO_SMALL`, `E_CUT_STALE`.
 - **Códigos propios de la pasarela** (no son de la validación universal): `E_NOT_FOUND` (404, ruta inexistente), `E_METHOD_NOT_ALLOWED` (405), `E_INTERNAL` (500, sin detalle en la respuesta), `E_CLOCK_SKEW` (400, paso 7: `created_at` a más de 10 minutos del reloj) y `E_KIND_NOT_ACCEPTED` (400, `auth.request`, que no se guarda ni se reenvía). Los códigos del núcleo salen con 400, salvo `E_EVENT_TOO_LARGE`, que sale con 413 (confirmado en F1-T03 con todos los vectores dorados por HTTP). Ningún código propio coincide con uno del núcleo, y una prueba lo comprueba.
 - **`POST /v1/events`** (F1-T03). El cuerpo son los bytes canónicos del evento. Se lee como mucho un byte más que el límite; un cuerpo que se corta a medias da `E_JSON_INVALID` (400), no `E_EVENT_TOO_LARGE`. Orden: validación universal (pasos 1 a 6 y límites del tipo), primero solo con las llaves y, si falla en los pasos 5 o 6, otra vez con las delegaciones y atestaciones vigentes en `created_at` (ADR-026); paso 7; tipos efímeros. Responde `201` con `{"id": "..."}` si el evento es nuevo y `200` con el mismo cuerpo si ya estaba. Los límites de frecuencia (paso 8) llegan con F1-T14. Las llaves del registro y de los operadores salen de la configuración (`SOCIAL_REGISTRY_KEYS`, `SOCIAL_OPERATOR_KEYS`).
 - **`GET /v1/info`** devuelve `gateway_version`, `protocol_versions` (las versiones que acepta), `registry_keys` (las de `SOCIAL_REGISTRY_KEYS`; vacía si no hay), `limits` (`max_event_bytes`, `max_tags`) y `catalog_version` (ausente hasta el catálogo v0, F1-T06).
@@ -295,7 +295,7 @@ Quién puede tener cuenta y con qué nivel sale de una lista pública que replic
 - `id = SHA-256(JCS(["social/list/v1", class, body]))`. La prueba, las firmas y la confirmación quedan fuera: una prueba escrita de otra forma sigue siendo la misma entrada.
 - `sigs` lleva las firmas de las partes, tantas y en el orden que fija la clase. Salvo que se diga otra cosa, firman los bytes de `id`.
 - `proof` solo se admite en `account` y `enroll.invite`. Quien guarda una entrada confirmada PUEDE quitarla (ADR-030, punto 11).
-- `confirmation` falta mientras los testigos no han firmado. **Una entrada sin confirmar no da nivel.**
+- `confirmation` falta mientras los testigos no han firmado. **Una entrada sin confirmar no da nivel.** `witness_set.emergency` no la lleva nunca.
 - **Horas fijas:** los múltiplos de 6 horas (21 600 s) del tiempo Unix.
 - **Elemento:** 32 bytes en big-endian, distintos de cero y menores que el orden del campo del sistema de pruebas. Sin esta regla, un mismo código tendría varias escrituras y serviría más de una vez.
 
@@ -310,6 +310,7 @@ Quién puede tener cuenta y con qué nivel sale de una lista pública que replic
 | `rotate` | `event`: el evento `account.rotate` completo | La llave nueva | No |
 | `rotate.cancel` | `account`, `rotate` (id de la entrada), `at` | `account` | No |
 | `witness_set` | `number`, `witnesses`, `confirmed_count`, `confirmed_digest` | Ninguna | No |
+| `witness_set.emergency` | Los mismos que `witness_set` | La llave de emergencia | No |
 
 - **Permiso de una invitación:** `SHA-256(JCS(["social/invite/v1", invite_key, invite_expires_at]))`. Es lo que firma la llave de arranque, o lo que queda ligado a la prueba de quien invita, antes de conocer al invitado.
 - **`enroll.invite_root`:** `code = SHA-256(JCS(["social/invite/v1", invite_key]))`.
@@ -319,6 +320,7 @@ Quién puede tener cuenta y con qué nivel sale de una lista pública que replic
 - **`rotate`:** el evento cumple §3 y §4 y lo firma la raíz que se retira. Firmado por el registro se rechaza (`E_SIGNER_ROLE`) hasta D-21. `effective_at` es una hora fija.
 - **`rotate.cancel`:** `at` es la última hora fija al llegar a los testigos. Vale si `rotate` es de la misma cuenta y `at` es anterior a su `effective_at`. Cualquier nodo lo comprueba después sin conocer la hora de llegada.
 - **`witness_set`:** `number` empieza en 2, porque el conjunto 1 va en el software. Lo confirma el conjunto `number - 1`. `confirmed_digest = SHA-256(JCS(["social/confirmed/v1", ids]))`, con los identificadores confirmados hasta entonces, en orden y sin repetir.
+- **`witness_set.emergency`:** nombra testigos nuevos cuando se pierde la llave de los actuales (ADR-034). No admite `confirmation`: vale con la firma de la llave de emergencia, que va en el software junto al conjunto 1. Exige conocer el conjunto `number - 1` (`E_WITNESS_SET_UNKNOWN`) y que ningún conjunto anterior haya tenido 4 testigos o más (`E_WITNESS_SET_SUCCESSOR`).
 
 ### 11.3 Qué demuestra la prueba
 
@@ -349,7 +351,9 @@ Todo nodo aplica, en este orden: tamaño; JSON canónico; envoltura y clase; cam
 
 **Conjuntos retirados.** Una confirmación de un conjunto que ya tiene sucesor solo vale si la entrada está en el `confirmed_digest` de ese sucesor (ADR-030, punto 4). Lo aplica todo nodo, no solo los testigos.
 
-Los puntos 3 a 6 y la regla de los conjuntos retirados necesitan la lista entera y los aplica el servicio de F1-T28; `check_entry` no los comprueba.
+**Dos cambios de testigos con el mismo número.** Uno de emergencia sustituye a uno normal; entre dos de emergencia queda el de `id` menor. Al sustituirlo, el nodo descarta los conjuntos posteriores que dependían de él y lo que confirmaron, salvo lo que esté en el `confirmed_digest` del que queda. Un nodo que ya tiene un conjunto de 4 testigos o más ignora todo cambio de emergencia que no tuviera, sea cual sea su número.
+
+Los puntos 3 a 6, la regla de los conjuntos retirados y la de los cambios con el mismo número necesitan la lista entera y los aplica el servicio de F1-T28; `check_entry` no los comprueba.
 
 ### 11.5 A qué grupos pertenece un compromiso
 

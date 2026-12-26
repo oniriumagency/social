@@ -6,8 +6,8 @@ use social_crypto::{Signature, VerifyingKey, sha256};
 
 use super::fields::{CLASSES, ClassSpec, Fields, schema_err};
 use super::{
-    ACCOUNT_VALIDITY, EPOCH, EPOCH_OVERLAP, Group, INVITE_PERIOD, INVITE_VALIDITY, LEVEL_VALIDITY,
-    MARK,
+    ACCOUNT_VALIDITY, EMERGENCY_RETIRED_AT, EPOCH, EPOCH_OVERLAP, Group, INVITE_PERIOD,
+    INVITE_VALIDITY, LEVEL_VALIDITY, MARK,
 };
 use crate::hexfmt::decode_fixed;
 use crate::{CoreError, ErrorCode, Event, Json};
@@ -78,7 +78,9 @@ pub fn confirmed_digest(ids: &[[u8; 32]]) -> [u8; 32] {
 pub trait ListContext {
     /// Llave pública de arranque que firma las primeras invitaciones (ADR-029).
     fn invite_root_key(&self) -> [u8; 32];
-    /// Testigos del conjunto `number`, si se conoce.
+    /// Llave pública de emergencia, que solo nombra testigos (ADR-034).
+    fn emergency_key(&self) -> [u8; 32];
+    /// Testigos del conjunto `number`, si se conoce. Si conoce uno, conoce los anteriores.
     fn witness_set(&self, number: i64) -> Option<Vec<[u8; 32]>>;
 }
 
@@ -215,6 +217,8 @@ pub enum Body {
     RotateCancel(RotateCancel),
     /// `witness_set`.
     WitnessSet(WitnessSet),
+    /// `witness_set.emergency`. Vale sin confirmación: la firma la llave de emergencia.
+    EmergencyWitnessSet(WitnessSet),
 }
 
 /// Firmas de los testigos que confirman una entrada.
@@ -365,7 +369,7 @@ pub fn check_entry(bytes: &[u8], ctx: &dyn ListContext) -> Result<Entry, CoreErr
     let proof = obj.get("proof").map(|v| parse_proof(spec, v)).transpose()?;
     let confirmation = obj
         .get("confirmation")
-        .map(parse_confirmation)
+        .map(|v| parse_confirmation(spec, v))
         .transpose()?;
     let body_json = field("body")?
         .as_object()
@@ -423,7 +427,10 @@ fn parse_proof(spec: &ClassSpec, value: &Json) -> Result<Vec<u8>, CoreError> {
     hex::decode(text).map_err(|_| schema_err("proof", "debe ser hexadecimal en minúsculas"))
 }
 
-fn parse_confirmation(value: &Json) -> Result<Confirmation, CoreError> {
+fn parse_confirmation(spec: &ClassSpec, value: &Json) -> Result<Confirmation, CoreError> {
+    if !spec.witnessed {
+        return Err(CoreError::new(ErrorCode::UnknownField, "confirmation"));
+    }
     let err = |msg: &str| schema_err("confirmation", msg);
     let obj = value.as_object().ok_or_else(|| err("debe ser un objeto"))?;
     if let Some(extra) = obj.keys().find(|k| *k != "set" && *k != "signatures") {
@@ -553,14 +560,19 @@ fn parse_body(spec: &ClassSpec, body: &BTreeMap<String, Json>) -> Result<Body, C
             rotate: f.bytes("rotate")?,
             at: f.int("at")?,
         })),
-        "witness_set" => Ok(Body::WitnessSet(WitnessSet {
-            number: f.int("number")?,
-            witnesses: f.list("witnesses")?,
-            confirmed_count: f.int("confirmed_count")?,
-            confirmed_digest: f.bytes("confirmed_digest")?,
-        })),
+        "witness_set" => parse_witness_set(&f).map(Body::WitnessSet),
+        "witness_set.emergency" => parse_witness_set(&f).map(Body::EmergencyWitnessSet),
         _ => Err(schema_err("class", "clase desconocida")),
     }
+}
+
+fn parse_witness_set(f: &Fields<'_>) -> Result<WitnessSet, CoreError> {
+    Ok(WitnessSet {
+        number: f.int("number")?,
+        witnesses: f.list("witnesses")?,
+        confirmed_count: f.int("confirmed_count")?,
+        confirmed_digest: f.bytes("confirmed_digest")?,
+    })
 }
 
 /// Los plazos son exactos: una fecha elegida por el cliente serviría para distinguirlo.
@@ -660,7 +672,41 @@ fn check_sigs(
         Body::Account(a) => verify(&a.account, id, sig(0)?, "sigs[0]: account"),
         Body::Rotate(r) => verify(&r.new_account, id, sig(0)?, "sigs[0]: new_account"),
         Body::RotateCancel(c) => verify(&c.account, id, sig(0)?, "sigs[0]: account"),
+        Body::EmergencyWitnessSet(w) => {
+            verify(
+                &ctx.emergency_key(),
+                id,
+                sig(0)?,
+                "sigs[0]: llave de emergencia",
+            )?;
+            check_emergency_allowed(w.number, ctx)
+        }
         Body::Cut(_) | Body::WitnessSet(_) => Ok(()),
+    }
+}
+
+/// La llave de emergencia vale mientras ningún conjunto anterior haya tenido cuatro
+/// testigos: desde ahí la red aguanta perder uno (ADR-034).
+fn check_emergency_allowed(number: i64, ctx: &dyn ListContext) -> Result<(), CoreError> {
+    let mut previous = number - 1;
+    let mut set = ctx.witness_set(previous).ok_or_else(|| {
+        CoreError::new(
+            ErrorCode::WitnessSetUnknown,
+            format!("conjunto de testigos {previous} desconocido"),
+        )
+    })?;
+    loop {
+        if set.len() >= EMERGENCY_RETIRED_AT {
+            return Err(CoreError::new(
+                ErrorCode::WitnessSetSuccessor,
+                "la llave de emergencia ya no vale: hubo cuatro testigos",
+            ));
+        }
+        previous -= 1;
+        match ctx.witness_set(previous) {
+            Some(older) => set = older,
+            None => return Ok(()),
+        }
     }
 }
 

@@ -128,6 +128,29 @@ fn level_does_not_depend_on_rotation_order() {
     assert_eq!(level_at(&[1; 32], 30, &entries, &cycle), None);
 }
 
+/// La llave de emergencia se apaga para siempre: que después queden menos testigos no la
+/// revive. Mientras nunca haya habido cuatro, sirve más de una vez.
+#[test]
+fn emergency_key_stays_retired() {
+    let (_, raw) = entries("invalid")
+        .into_iter()
+        .find(|(n, _)| n == "cambio de emergencia cuando ya hubo cuatro testigos")
+        .unwrap();
+    let base = vector_context();
+    let (one, four) = (&base.witness_sets[&1], &base.witness_sets[&2]);
+    for (first, second, expected) in [
+        (one, one, None),
+        (&four[..3].to_vec(), one, None),
+        (four, one, Some(ErrorCode::WitnessSetSuccessor)),
+        (one, four, Some(ErrorCode::WitnessSetSuccessor)),
+    ] {
+        let mut ctx = base.clone();
+        ctx.witness_sets = [(1, first.clone()), (2, second.clone())].into();
+        let got = check_entry(raw.as_bytes(), &ctx).err().map(|e| e.code);
+        assert_eq!(got, expected);
+    }
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(512))]
 

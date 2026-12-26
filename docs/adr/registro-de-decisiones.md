@@ -22,7 +22,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 - **Invariantes y amenazas.** Qué invariante o punto de `04` toca, si toca alguno.
 ```
 
-**Estado.** ADR-001 a ADR-015 salen de la auditoría del 2026-11-23 y el responsable los confirmó en la compuerta G0 el 2026-12-11, con dos notas: ADR-003 queda ligado a D-23 (el proveedor de documento candidato no tiene auditoría pública) y ADR-005 a D-20 (la llave del nodo de libp2p). ADR-016 a ADR-019 son decisiones del responsable del proyecto. ADR-020 y ADR-021 salen de F0-T06 y F0-T07 y los aceptó el responsable el 2026-11-24. ADR-022 y ADR-023 son decisiones del responsable del 2026-12-11 (D-19 y D-21). ADR-024 es una decisión del responsable del 2026-12-11 (D-22). ADR-025 sale de F1-T02 y lo aprobó el responsable el 2026-12-12. ADR-026 sale de F1-T03: el responsable aprobó el plan el 2026-12-12 y acepta al fusionar lo que el PR añadió. ADR-027 es una decisión del responsable del 2026-12-13 (D-25). ADR-028 y ADR-029 son decisiones del responsable del 2026-12-16; ADR-028 sustituye en parte a ADR-012 y amplía ADR-001. ADR-030, ADR-031 y ADR-032 salen de F1-T04: recogen decisiones del responsable del 2026-12-22 y añaden propuestas que cada uno señala; se aceptaron al fusionar su PR el 2026-12-23. ADR-033 sale de F1-T04 y se acepta al fusionar su PR.
+**Estado.** ADR-001 a ADR-015 salen de la auditoría del 2026-11-23 y el responsable los confirmó en la compuerta G0 el 2026-12-11, con dos notas: ADR-003 queda ligado a D-23 (el proveedor de documento candidato no tiene auditoría pública) y ADR-005 a D-20 (la llave del nodo de libp2p). ADR-016 a ADR-019 son decisiones del responsable del proyecto. ADR-020 y ADR-021 salen de F0-T06 y F0-T07 y los aceptó el responsable el 2026-11-24. ADR-022 y ADR-023 son decisiones del responsable del 2026-12-11 (D-19 y D-21). ADR-024 es una decisión del responsable del 2026-12-11 (D-22). ADR-025 sale de F1-T02 y lo aprobó el responsable el 2026-12-12. ADR-026 sale de F1-T03: el responsable aprobó el plan el 2026-12-12 y acepta al fusionar lo que el PR añadió. ADR-027 es una decisión del responsable del 2026-12-13 (D-25). ADR-028 y ADR-029 son decisiones del responsable del 2026-12-16; ADR-028 sustituye en parte a ADR-012 y amplía ADR-001. ADR-030, ADR-031 y ADR-032 salen de F1-T04: recogen decisiones del responsable del 2026-12-22 y añaden propuestas que cada uno señala; se aceptaron al fusionar su PR el 2026-12-23. ADR-033 sale de F1-T04 y se aceptó al fusionar su PR el 2026-12-26. ADR-034 sale de F1-T28: recoge una decisión del responsable del 2026-12-25 y se acepta al fusionar su PR.
 
 | ADR | Decisión |
 | :-- | :-- |
@@ -59,6 +59,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 | 031 | libp2p en un programa aislado, con una sola app para el usuario |
 | 032 | Inscripción, alta y renovación por Tor, también desde la web |
 | 033 | Formato de las entradas de la lista |
+| 034 | Llave de emergencia para nombrar testigos |
 
 ---
 
@@ -447,7 +448,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
   - Quien invita puede reconocer en la lista la inscripción de su invitado, pero no su cuenta.
   - Los periodos de 30 días son iguales para todos: en el cambio de periodo se pueden dar hasta 20 invitaciones seguidas.
   - Cada prueba ocupa unos 380 KB en JSON. Los nodos pueden borrar las pruebas de entradas `account` vencidas y conservar sus firmas; las de `enroll` siguen el punto 11.
-  - **Bloquea F1-T28:** decidir cómo se recupera el sistema si se pierde la llave del único testigo. Sin ella no hay altas ni cambios de testigos.
+  - Si se pierde la llave del único testigo no hay altas ni cambios de testigos. ADR-034 decide cómo se recupera el sistema.
 - **Invariantes y amenazas.** I-1, I-3, I-5, I-8, I-9 e I-14 se mantienen. `04`, `05` §7 y §8, `06`, `spec/` y los vectores cambian en el PR siguiente de F1-T04, una vez aceptado este ADR. La mención a Semaphore v4 en CLAUDE.md §1 y ANTIGRAVITY.md solo se cambia si el responsable lo pide.
 
 ## ADR-031. libp2p en un programa aislado, con una sola app para el usuario
@@ -496,3 +497,21 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 - **Descartado.** Un campo `method` dentro de una sola clase `enroll`: cada método tiene campos distintos. Quitar ya `account.attest`: la pasarela se quedaría sin niveles hasta F1-T28.
 - **Consecuencias.** Códigos de error nuevos, esquemas en `spec/schemas/list/` y vectores en `spec/vectors/list.json`. Un corte de 8 MiB admite unos 120 000 compromisos: basta para la alfa, pero algún día habrá que partirlo, con otro ADR. La lista de emisores (ADR-030, punto 9) no tiene formato todavía: depende de D-23. La prueba y la raíz de los cortes no se comprueban hasta F1-T29, y hasta entonces ningún servicio acepta entradas.
 - **Invariantes y amenazas.** I-5, I-8 e I-9. `04` §4 a §7 recoge las amenazas.
+
+## ADR-034. Llave de emergencia para nombrar testigos
+
+- **Fecha y estado.** 2026-12-26. El responsable decidió el 2026-12-25 que haya una llave de emergencia aparte y que se apague con cuatro testigos. Los puntos 3, 4 y 5 son propuestas y se aceptan al fusionar este PR. Tarea relacionada: F1-T28. Completa el punto 4 de ADR-030.
+- **Contexto.** En la alfa hay un solo testigo. Si pierde su llave, nadie confirma altas ni renovaciones, y tampoco se puede nombrar otro, porque el cambio lo firma el conjunto anterior.
+- **Decisión.**
+  1. **Una llave aparte,** que el responsable crea y guarda fuera de línea. Su parte pública va en el software, junto al primer conjunto de testigos.
+  2. **Solo nombra testigos,** con una clase propia, `witness_set.emergency`. No confirma inscripciones, cuentas ni cortes.
+  3. **Se apaga sola y para siempre** cuando un conjunto llega a cuatro testigos: desde ahí la red aguanta perder uno. Que luego queden menos no la revive.
+  4. **Gana a un cambio normal con el mismo número.** Si el equipo del testigo no se dañó, sino que lo robaron, el ladrón también puede firmar un cambio. Entre dos de emergencia queda el de identificador menor, para que todos los nodos elijan el mismo.
+  5. **Al llegar a cuatro testigos,** se publica una versión que parte de ese conjunto y ya no trae la llave, y el responsable la destruye. Sin ese paso, quien la robara después podría engañar a un nodo nuevo o apagado desde antes, que no sabe que ya hubo cuatro.
+- **Descartado.** Una copia de la llave del testigo: dos equipos con ella podrían contradecirse, y quien robe la copia firma como testigo. No guardar nada: obligaría a instalar otra versión en todos los nodos para recuperarse.
+- **Consecuencias.**
+  - Hasta que haya cuatro testigos, quien tenga esa llave decide quién confirma. No puede inventar cuentas: cada una necesita su prueba.
+  - Lo confirmado que no conozca quien haga el cambio de emergencia deja de valer, y la app lo reenvía. Conviene hacerlo desde el nodo más al día.
+  - Cambiar la llave de emergencia pide una versión nueva del software.
+  - Falta la herramienta para crearla y usarla sin conexión. Va con el servicio de F1-T28.
+- **Invariantes y amenazas.** I-3: la llave nunca toca un nodo ni el repositorio. I-8 e I-9 no cambian. `04` recoge el robo de cada llave.

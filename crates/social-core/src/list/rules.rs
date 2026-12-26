@@ -71,7 +71,7 @@ pub fn check_reception(entry: &Entry, now: i64) -> Result<(), CoreError> {
             }
             Ok(())
         }
-        Body::WitnessSet(_) => Ok(()),
+        Body::WitnessSet(_) | Body::EmergencyWitnessSet(_) => Ok(()),
     }
 }
 
@@ -96,6 +96,40 @@ pub fn check_cancel(
         return Err(window("at: la rotación ya había surtido efecto"));
     }
     Ok(())
+}
+
+/// Comprueba que el cambio de testigos `candidate` sustituye a `current`, que ya ocupa el
+/// mismo número. Uno de emergencia sustituye a uno normal, porque quien tenga el equipo
+/// perdido también tiene su llave. Entre dos de emergencia queda el de `id` menor. Así todo
+/// nodo acaba con el mismo, en cualquier orden de llegada (ADR-034).
+///
+/// # Errors
+/// `E_SCHEMA` si no son cambios de testigos del mismo número; `E_WITNESS_SET_SUCCESSOR` si
+/// se queda el que ya estaba.
+pub fn check_witness_set_replacement(current: &Entry, candidate: &Entry) -> Result<(), CoreError> {
+    let parts = |e: &Entry| match e.body() {
+        Body::WitnessSet(w) => Some((w.number, false)),
+        Body::EmergencyWitnessSet(w) => Some((w.number, true)),
+        _ => None,
+    };
+    let (Some((number, current_emergency)), Some((candidate_number, emergency))) =
+        (parts(current), parts(candidate))
+    else {
+        return Err(CoreError::new(
+            ErrorCode::Schema,
+            "class: no es un cambio de testigos",
+        ));
+    };
+    if number != candidate_number {
+        return Err(CoreError::new(ErrorCode::Schema, "number: es otro número"));
+    }
+    if emergency && (!current_emergency || candidate.id() < current.id()) {
+        return Ok(());
+    }
+    Err(CoreError::new(
+        ErrorCode::WitnessSetSuccessor,
+        "se queda el conjunto que ya estaba",
+    ))
 }
 
 /// Comprueba que `next` sigue a `prev` (con identificador `prev_id`): mismo grupo, número

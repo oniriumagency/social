@@ -5,7 +5,7 @@
 - **Fase actual:** F1 — Core social (alfa cerrada por invitación). G0 aprobada el 2026-12-11 (`G0-informe.md`).
 - **Siguiente compuerta:** G1
 - **País del piloto:** Colombia. Ciudad: Bogotá (D-01, confirmada el 2026-11-24)
-- **Última actualización:** 2026-12-12 (F1-T01 en revisión)
+- **Última actualización:** 2026-12-26 (F1-T28 en curso)
 
 ## Estados
 
@@ -21,7 +21,6 @@
 | F1-T06 (catálogo de zonas): dato oficial de IDECA y DANE, y sus licencias, incluida la ODbL del catálogo | Descarga del dato (bloqueada por la red del entorno) y consulta con el abogado (D-12) (`spikes/S3-zonas.md` §6) |
 | Spike S4: macOS (no bloquea F1); la excepción de `mach` en `deny.toml` sigue hasta cerrarlo | F3 (decisión del responsable en G0) |
 | Proveedor de prueba de documento: ZKPassport sin auditoría pública frente a ADR-003 | Decisión del responsable antes de F1-T31 (`15` D-23) |
-| F1-T28 (lista pública): cómo se recupera el sistema si se pierde la llave del único testigo | Decisión del responsable antes de F1-T28 (ADR-030) |
 | F1-T27 (preproducción): cifrado de la conexión con PostgreSQL, y rol de la pasarela con permiso para crear las particiones de `post_zones` | Decisión del responsable antes de F1-T27 (`15` D-24, ADR-025, `06` §9) |
 | Trabajo sin tarea en `12`: generar OpenAPI desde el código, y límites y plazos de conexión del servidor de la pasarela (hallado en la revisión de F1-T01) | Asignarlo a una tarea antes de F1-T27 |
 
@@ -56,7 +55,7 @@
 | F1-T01 | Esqueleto de la pasarela | hecha | Claude Code | PR #28 | 2026-12-12 |
 | F1-T02 | Base de datos | hecha | Claude Code | PR #29 | 2026-12-12 |
 | F1-T03 | Ingesta | hecha | Claude Code | PR #30 | 2026-12-14 |
-| F1-T04 | Protocolo de verificación descentralizada | en revisión (el formato de la lista de emisores espera a D-23) | Claude Code | [#32](https://github.com/oniriumagency/social/pull/32), [#33](https://github.com/oniriumagency/social/pull/33), `tarea/F1-T04-especificacion` (ADR-033, `06` §11) | 2026-12-26 |
+| F1-T04 | Protocolo de verificación descentralizada | hecha (el formato de la lista de emisores espera a D-23) | Claude Code | [#32](https://github.com/oniriumagency/social/pull/32), [#33](https://github.com/oniriumagency/social/pull/33), [#34](https://github.com/oniriumagency/social/pull/34) | 2026-12-26 |
 | F1-T05 | Delegación de dispositivos | pendiente | | | |
 | F1-T06 | Catálogo de zonas v0 | pendiente | | | |
 | F1-T07 | `social-zones` | pendiente | | | |
@@ -79,7 +78,7 @@
 | F1-T24 | Observabilidad | pendiente | | | |
 | F1-T25 | Pruebas de extremo a extremo | pendiente | | | |
 | F1-T26 | Pruebas de carga | pendiente | | | |
-| F1-T28 | Lista pública replicada | pendiente | | | |
+| F1-T28 | Lista pública replicada | en curso, en cinco PR: llave de emergencia, servicio, red, puesta al día y pasarela | Claude Code | `tarea/F1-T28-llave-emergencia` (ADR-034) | 2026-12-26 |
 | F1-T29 | Grupos y alta anónima | pendiente | | | |
 | F1-T30 | Invitaciones anónimas de la alfa | pendiente | | | |
 | F1-T31 | Método `chip` | pendiente | | | |
