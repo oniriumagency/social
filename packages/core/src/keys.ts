@@ -1,7 +1,7 @@
 /**
  * Llaves de la cuenta y de este navegador (ADR-040). Aquí no hay criptografía: todo lo hace
- * el núcleo. Las asas (`DeviceKeyHandle`, `Lock`, `AccountSecret`) no dejan leer lo que
- * representan.
+ * el núcleo. La llave de `DeviceKeyHandle` no la puede leer nadie. `Lock` y `AccountSecret`
+ * viven en la memoria de WASM, que un script inyectado sí podría leer: libéralos enseguida.
  */
 
 import * as wasm from "./generated/social_core.js";

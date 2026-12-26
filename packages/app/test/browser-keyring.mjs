@@ -88,6 +88,7 @@ try {
   // Crear: no se termina sin demostrar que se copió la frase.
   const created = await first.tab.evaluate(async () => {
     const account = await window.keyring.create();
+    const other = await window.keyring.create();
     const options = { label: "Prueba", passkey: true };
     const unconfirmed = await window.code(account.finish(options));
     const phrase = account.phrase("es");
@@ -95,12 +96,18 @@ try {
     const right = account.confirm(phrase.toUpperCase());
     const status = await account.finish(options);
     const again = await window.code(window.keyring.create());
-    return { unconfirmed, phrase, wrong, right, status, again };
+    // Otra pestaña que empezó antes no pisa la cuenta que ya se guardó.
+    other.confirm(other.phrase("en"));
+    const race = await window.code(other.finish({ label: "Otra", passkey: false }));
+    other.discard();
+    const kept = (await window.keyring.status()).account === account.account;
+    return { unconfirmed, phrase, wrong, right, status, again, race, kept };
   });
   assert.equal(created.unconfirmed, "E_KEYS_PHRASE_UNCONFIRMED");
   assert.equal(created.phrase.split(" ").length, 24);
   assert.deepEqual([created.wrong, created.right], [false, true]);
   assert.equal(created.again, "E_KEYS_EXIST");
+  assert.deepEqual([created.race, created.kept], ["E_KEYS_EXIST", true]);
   assert.equal(created.status.unlock, "passkey");
   const grant = JSON.parse(created.status.grant);
   assert.equal(grant.signer, created.status.account);

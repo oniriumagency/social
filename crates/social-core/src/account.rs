@@ -157,7 +157,11 @@ impl AccountSecret {
         account: &[u8; 32],
     ) -> Result<Self, AccountError> {
         let bytes = open(&seal_key(lock)?, &seal_aad(account), sealed)?;
-        Ok(Self(to_key(&bytes)?))
+        let secret = Self(to_key(&bytes)?);
+        if secret.account()? != *account {
+            return Err(CryptoError::AeadFailure.into());
+        }
+        Ok(secret)
     }
 
     fn root(&self) -> Result<SigningKey, AccountError> {

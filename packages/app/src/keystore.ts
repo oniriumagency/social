@@ -17,6 +17,9 @@ export interface StoredKeys {
 /** Dónde se guardan las llaves. En la web, IndexedDB; el escritorio traerá el suyo. */
 export interface KeyStore {
   load(): Promise<StoredKeys | undefined>;
+  /** Guarda una cuenta nueva. Falla con `E_KEYS_EXIST` si ya hay una, y no la toca. */
+  add(keys: StoredKeys): Promise<void>;
+  /** Sustituye lo guardado. */
   save(keys: StoredKeys): Promise<void>;
   clear(): Promise<void>;
 }
@@ -29,6 +32,9 @@ const CURRENT = "current";
 export function browserKeyStore(): KeyStore {
   return {
     load: () => run("readonly", (store) => store.get(CURRENT) as IDBRequest<StoredKeys>),
+    add: async (keys) => {
+      await run("readwrite", (store) => store.add(keys, CURRENT));
+    },
     save: async (keys) => {
       await run("readwrite", (store) => store.put(keys, CURRENT));
     },
@@ -61,7 +67,8 @@ async function run<T>(
     const [result] = await Promise.all([settled(use(transaction.objectStore(STORE))), done]);
     return result;
   } catch (err) {
-    throw new KeyringError("E_KEYS_STORAGE", err);
+    const taken = err instanceof DOMException && err.name === "ConstraintError";
+    throw new KeyringError(taken ? "E_KEYS_EXIST" : "E_KEYS_STORAGE", err);
   } finally {
     database?.close();
   }

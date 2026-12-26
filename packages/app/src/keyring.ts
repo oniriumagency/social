@@ -59,7 +59,10 @@ export interface Keyring {
   restore(phrase: string): Promise<PendingAccount>;
   /** Firma con la llave de este navegador. No pide nada a la persona. */
   sign(draft: Omit<Draft, "account">): Promise<string>;
-  /** Permiso nuevo para este navegador. Pide huella o PIN, o la frase si no hay copia. */
+  /**
+   * Permiso nuevo (`device.grant`) para este navegador. Pide huella o PIN, o la frase si no
+   * hay copia. No renueva la cuenta en la lista: eso llega con F1-T29.
+   */
   renew(label: string, phrase?: string): Promise<KeyringStatus>;
   /** Borra las llaves de este navegador. Sin la frase no hay vuelta atrás. */
   forget(): Promise<void>;
@@ -107,9 +110,8 @@ export function createKeyring(options: KeyringOptions = {}): Keyring {
         const permission = grant(secret, device, label);
         const sealed = passkey ? await seal(secret) : undefined;
         const keys = { account, device, key, ...permission, sealed };
-        // Otra pestaña pudo guardar una cuenta mientras tanto.
-        if ((await store.load()) !== undefined) throw new KeyringError("E_KEYS_EXIST");
-        await store.save(keys);
+        // Falla si otra pestaña guardó una cuenta mientras tanto.
+        await store.add(keys);
         secret.free();
         return toStatus(keys);
       },

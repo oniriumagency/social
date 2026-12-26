@@ -1,5 +1,6 @@
-//! El secreto de la cuenta, para la web. JavaScript solo tiene un asa: el secreto vive en
-//! la memoria de WASM y se borra con `free()`. Sale una sola vez, como frase (ADR-040).
+//! El secreto de la cuenta, para la web. La app solo maneja un asa: el secreto vive en la
+//! memoria de WASM hasta `free()`, y sale solo como frase (ADR-040). Esa memoria no protege
+//! de un script inyectado en la página, que podría leerla: por eso el asa dura lo mínimo.
 
 use social_core::{AccountError, PhraseLanguage};
 use social_crypto::{SecretBytes, SecretKey32};
@@ -27,7 +28,7 @@ fn seconds(value: f64) -> Result<i64, JsError> {
     }
 }
 
-/// Lo que abre la copia cifrada: el secreto de una passkey. JavaScript no puede leerlo.
+/// Lo que abre la copia cifrada: el secreto de una passkey.
 #[wasm_bindgen]
 pub struct Lock(pub(crate) SecretKey32);
 
