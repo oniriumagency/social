@@ -134,7 +134,7 @@ A las peticiones 5 y 7 se contesta 10 `Missing` si no se tiene. A todas menos `H
 - **Entrada nueva.** El nodo que la recibe la pide firmar a los testigos conectados, comprueba cada firma, y con más de dos tercios la guarda y la reparte. Si no llega a ese número contesta `E_WITNESSES_UNAVAILABLE` y vale reintentar con la misma entrada.
 - **Turnos.** El administrador hace como mucho 3 peticiones a la vez a un mismo nodo, más `Hello`. Las demás esperan.
 - **Reparto.** Todo nodo comprueba lo que recibe (I-9) y, si es nuevo, lo pasa a los demás en el mismo orden.
-- **Ponerse al día.** `06` §11.8. Con dos nodos a la vez como mucho y 20 minutos con cada uno. Si el reparto pierde algo, llega así. Un testigo debe tener configurados a otros testigos.
+- **Ponerse al día.** `06` §11.8. Con dos nodos a la vez como mucho y 20 minutos con cada uno. Los cambios de testigos que trae otro nodo cualquiera tienen sus propios dos turnos, y solo los ocupa un cambio nuevo con firmas buenas. Si el reparto pierde algo, llega así. Un testigo debe tener configurados a otros testigos.
 - **Cortes.** Los hace el testigo único al pasar cada hora fija.
 - **Estado.** El administrador sabe si el portero vive, si escucha, cuántos nodos hay conectados y si está al día, para que la interfaz diga cuál de los dos falla.
 - **IP (I-4).** El administrador no guarda ni escribe ninguna dirección. Las que el operador configura están solo en memoria.

@@ -20,7 +20,7 @@ La llave no lleva contraseña. Quien encuentre una copia puede usarla.
 3. Ejecuta `emergency-key firmar <petición> <archivo de la llave> <salida>`. Antes de escribir `FIRMAR`, comprueba dos cosas:
    - que la llave de emergencia que muestra es la que lleva el software;
    - que el testigo es el que quieres. Su llave tiene que haberte llegado por otro medio, por ejemplo leída por teléfono, y no en la misma USB: quien cambie la petición cambiaría también esa nota.
-4. Lleva la salida al mismo nodo y ejecuta `social-node apply-witnesses <archivo firmado>`. Los demás la reciben al comparar su lista con la de él. Si responde `E_DIGEST_MISMATCH`, la lista cambió desde la petición: repite desde el paso 1.
+4. Lleva la salida al mismo nodo y ejecuta `social-node apply-witnesses <archivo firmado>`. Déjalo encendido y conectado: los nodos conectados a él la reciben en unos 10 minutos, aunque no lo tengan configurado, y la pasan a los suyos. Si responde `E_DIGEST_MISMATCH`, la lista cambió desde la petición: repite desde el paso 1.
 
 _Hasta F1-T29 el nodo no tiene sistema de pruebas, y el paso 4 responde `E_PROOF_UNAVAILABLE`._
 

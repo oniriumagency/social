@@ -604,6 +604,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
   3. **La base de datos se pone al día al arrancar.** Es de un solo nodo, y quien lo enciende no tiene por qué saber qué es una migración.
   4. **La llave del nodo se crea sola la primera vez** y se guarda sin contraseña en la carpeta privada, para que el nodo vuelva solo tras un corte de luz. En Unix el programa no arranca si otro usuario puede entrar en esa carpeta.
   5. **Los cambios de testigos de emergencia se hacen con el mismo programa,** sobre la base de datos, con el nodo encendido o apagado.
+  6. **Cualquier nodo puede llevar un cambio de testigos a otro,** aunque no sea de referencia. Las firmas lo comprueban, y no deja al otro al día. Matiza el punto de ADR-037 sobre con quién se compara la lista: sin esto, quien tuviera de testigo a un ladrón no se enteraría del cambio de emergencia.
 - **Descartado.** Un puerto local para el estado: otro canal que autenticar. Pedir contraseña al arrancar: el nodo no volvería solo.
 - **Consecuencias.**
   - Quien entre en el equipo con el mismo usuario puede leer la llave del nodo. Si es el testigo, puede firmar por él: es el caso que cubre ADR-034.

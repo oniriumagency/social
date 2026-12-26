@@ -423,6 +423,56 @@ async fn catching_up_undoes_a_stolen_witness(_: PgPoolOptions, options: PgConnec
     assert_eq!(victim.witness_sets().await.unwrap(), vec![owner_set]);
 }
 
+/// Robaron el testigo y nombraron a otro. Un nodo que solo conoce al ladrón, y está al día con
+/// él, recibe el cambio de emergencia de un nodo cualquiera (ADR-039).
+#[sqlx::test]
+async fn any_node_can_bring_an_emergency_change(_: PgPoolOptions, options: PgConnectOptions) {
+    let net = Net::new(options, &[WITNESS]);
+    let stolen = net.list("a", WITNESS).await;
+    let (owner, victim) = (net.list("b", 60).await, net.list("c", 61).await);
+    let thief = net.list("d", THIEF).await;
+    let shared = accept(&stolen, &invite(100, "a", T0), T0).await;
+    for list in [&owner, &victim, &thief] {
+        list.import(&shared, T0).await.unwrap();
+    }
+    let known = victim.ids().await.unwrap();
+    // Solo la tiene el dueño, y el cambio de emergencia la conserva.
+    let late = accept(&stolen, &invite(102, "b", T0), T0).await;
+    owner.import(&late, T0).await.unwrap();
+    let ids = owner.ids().await.unwrap();
+    let owner_set = emergency(2, NEW_WITNESS, &ids);
+    assert!(owner.apply_witness_set(&owner_set, &ids, T0).await.unwrap());
+
+    let source = peer_with(&net.options, "e", &[WITNESS], WITNESS).await;
+    source.import(&shared, T0).await.unwrap();
+    let thief_set = source.propose_witness_set(&[pk(THIEF)], T0).await;
+    let thief_set = confirmed(thief_set.unwrap());
+    for list in [&victim, &thief] {
+        assert!(
+            list.apply_witness_set(&thief_set, &known, T0)
+                .await
+                .unwrap()
+        );
+    }
+
+    let (at_t, at_v) = (free_addr(), free_addr());
+    let _t = net.start(&thief, THIEF, at_t, &[]).await;
+    let v = net.start(&victim, 61, at_v, &[(THIEF, at_t)]).await;
+    connected(&v, 1).await;
+    assert_eq!(victim.witness_sets().await.unwrap(), vec![thief_set]);
+
+    // La víctima no tiene configurado al dueño, ni es testigo de su conjunto.
+    let _o = net.start(&owner, 60, free_addr(), &[(61, at_v)]).await;
+    until("cambio de emergencia", async || {
+        victim.witness_sets().await.unwrap() == vec![owner_set.clone()]
+    })
+    .await;
+    assert_eq!(
+        victim.summary().await.unwrap(),
+        owner.summary().await.unwrap()
+    );
+}
+
 /// Sin haber comparado su lista con nadie, un nodo no recibe altas (ADR-030, punto 8).
 #[sqlx::test]
 async fn a_node_that_is_behind_takes_no_entries(_: PgPoolOptions, options: PgConnectOptions) {
