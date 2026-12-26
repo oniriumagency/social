@@ -15,12 +15,13 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use door::{Door, lock};
+use social_core::ErrorCode;
 use social_core::list::{Group, last_mark, witness_message};
 use social_crypto::SigningKey;
 use social_link::{Command, Event, LinkError, TransportKey};
-use tokio::sync::mpsc;
-use tokio::task::JoinSet;
-use wire::{MAX_ENTRY_IN_MESSAGE, PASS_VALIDITY, Pass, Reply, Request, verify};
+use tokio::sync::{Semaphore, mpsc};
+use tokio::task::{AbortHandle, JoinSet};
+use wire::{MAX_ENTRY_IN_MESSAGE, MAX_NEW_ENTRY, PASS_VALIDITY, Pass, Reply, Request, verify};
 
 use crate::{Outcome, Registry, RegistryError};
 
@@ -31,6 +32,9 @@ const HELLO_DEADLINE: i64 = 60;
 /// Entradas confirmadas en espera de salir hacia un nodo. Las que no caben se pierden, y ese
 /// nodo las pide al ponerse al día.
 const OUTBOX: usize = 256;
+/// Peticiones a la vez a un mismo nodo. El portero admite 4 (`docs/08` §3.1) y rechaza las
+/// demás; la que queda libre es para `hello`. Las que no caben esperan turno.
+const TURNS: usize = 3;
 /// Grupos con cortes (`docs/06` §11.2).
 const GROUPS: [Group; 4] = [Group::Level1, Group::Level2, Group::Level3, Group::Inviters];
 
@@ -118,6 +122,7 @@ struct Peer {
     pass: Option<Pass>,
     /// Lo que se le envía, de una en una y en orden: una entrada va después de las que cita.
     outbox: mpsc::Sender<Arc<Vec<u8>>>,
+    turns: Arc<Semaphore>,
 }
 
 struct Inner {
@@ -204,12 +209,16 @@ impl Node {
 async fn run(inner: Arc<Inner>, mut events: mpsc::Receiver<Event>, every: Duration) {
     let mut tasks = JoinSet::new();
     let mut tick = tokio::time::interval(every);
+    let mut review: Option<AbortHandle> = None;
     loop {
         let event = tokio::select! {
             event = events.recv() => event,
             _ = tick.tick() => {
-                let inner = Arc::clone(&inner);
-                tasks.spawn(async move { inner.tick().await });
+                // Una revisión lenta no se solapa con la siguiente.
+                if review.as_ref().is_none_or(AbortHandle::is_finished) {
+                    let inner = Arc::clone(&inner);
+                    review = Some(tasks.spawn(async move { inner.tick().await }));
+                }
                 continue;
             }
             Some(_) = tasks.join_next() => continue,
@@ -225,6 +234,7 @@ async fn run(inner: Arc<Inner>, mut events: mpsc::Receiver<Event>, every: Durati
                         since,
                         pass: None,
                         outbox,
+                        turns: Arc::new(Semaphore::new(TURNS)),
                     };
                     lock(&inner.peers).insert(peer, new);
                     let inner = Arc::clone(&inner);
@@ -283,6 +293,14 @@ impl Inner {
         }
     }
 
+    /// Pregunta a un nodo cuando le toca el turno. `None` si no contesta o ya no está.
+    async fn ask(&self, peer: TransportKey, body: Vec<u8>) -> Option<Vec<u8>> {
+        let turns = Arc::clone(&lock(&self.peers).get(&peer)?.turns);
+        let _turn = turns.acquire().await.ok()?;
+        self.door.request(peer, body).await
+    }
+
+    /// No espera turno: renovar la autorización no puede depender de lo que haya en cola.
     async fn hello(&self, peer: TransportKey, dialed: Option<SocketAddr>) {
         let mine = Pass::new(&self.key, &self.transport, self.now());
         let body = Request::Hello(mine).encode();
@@ -324,6 +342,9 @@ impl Inner {
     }
 
     async fn sign(&self, raw: &[u8]) -> Reply {
+        if raw.len() > MAX_NEW_ENTRY {
+            return Reply::Error(ErrorCode::EntryTooLarge.as_str().to_owned());
+        }
         match self.registry.submit(raw, self.now()).await {
             Ok(Outcome::Confirmed(raw)) => {
                 // Con un solo testigo, su firma ya la confirma: hay que repartirla.
@@ -351,7 +372,7 @@ impl Inner {
     async fn deliver(&self, peer: TransportKey, mut entries: mpsc::Receiver<Arc<Vec<u8>>>) {
         while let Some(body) = entries.recv().await {
             // Lo que conteste no cambia nada aquí.
-            let _ = self.door.request(peer, body.to_vec()).await;
+            let _ = self.ask(peer, body.to_vec()).await;
         }
     }
 
@@ -371,8 +392,10 @@ impl Inner {
     }
 
     async fn publish(self: &Arc<Self>, raw: &[u8]) -> Result<Vec<u8>, NodeError> {
-        if raw.len() > MAX_ENTRY_IN_MESSAGE {
-            return Err(NodeError::Rejected("E_ENTRY_TOO_LARGE".to_owned()));
+        if raw.len() > MAX_NEW_ENTRY {
+            return Err(NodeError::Rejected(
+                ErrorCode::EntryTooLarge.as_str().to_owned(),
+            ));
         }
         let (set, witnesses) = self.registry.witnesses().await?;
         let me = self.key.verifying_key().to_bytes();
@@ -395,7 +418,7 @@ impl Inner {
         for (peer, node) in self.identified() {
             if witnesses.contains(&node) && asked.insert(node) {
                 let (inner, body) = (Arc::clone(self), body.clone());
-                replies.spawn(async move { (node, inner.door.request(peer, body).await) });
+                replies.spawn(async move { (node, inner.ask(peer, body).await) });
             }
         }
         let mut rejected = None;

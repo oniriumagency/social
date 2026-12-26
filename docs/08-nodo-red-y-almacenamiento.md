@@ -105,7 +105,7 @@ El nodo son dos programas (ADR-031, ADR-035). El **administrador** comprueba, fi
 - **Entre porteros:** protocolo `/social/node/1`. Un flujo por petición; cada sentido lleva 4 bytes de longitud (sin signo, el byte alto primero) y el contenido. Cada dirección se atiende por QUIC y por TCP (Noise y Yamux) con el mismo puerto; quien llama prueba QUIC y después TCP. `ListenFailed` significa que falló al menos uno de los dos.
 - **Topes de entrada:** 4 conexiones por dirección de origen (en IPv6, por red /64), 16 a medio abrir, y las que fije `Start` en total. La llave de transporte es gratis, así que contar solo por llave no frenaría a nadie. La dirección solo vive en memoria mientras dura la conexión (I-4).
 - **Las llamadas propias van aparte:** 32 plazas que nadie de fuera puede ocupar, para que el nodo siempre llegue a los testigos.
-- **Peticiones:** 4 a la vez por nodo, 30 s cada una, y 64 sin contestar entre todas las que llegan por conexiones ajenas. Cada conexión puede ocupar unos 4 MiB; cuenta para elegir el máximo de `Start`. Una conexión sin uso se cierra a los 10 minutos.
+- **Peticiones:** 4 a la vez por nodo en cada sentido (8 flujos por conexión), 30 s cada una, y 64 sin contestar entre todas las que llegan por conexiones ajenas. Cada conexión puede ocupar unos 8 MiB; cuenta para elegir el máximo de `Start`. Una conexión sin uso se cierra a los 10 minutos.
 - **La llave de transporte** nace en memoria en cada arranque. No dice quién es el nodo: eso lo comprueba el administrador.
 - **IP (I-4).** El portero no escribe registros. Al administrador solo le dice sus propias direcciones y las que él mismo mandó llamar, nunca la de quien se conecta.
 
@@ -127,6 +127,7 @@ A `Sign` y `Confirmed` se puede contestar también 5 `Error`, con un código est
 - **Primero, presentarse.** Se presenta quien llama. Se corta a quien pida otra cosa antes, envíe un mensaje roto, no se presente en 60 s o conteste con una llave distinta de la conocida.
 - **Llave de un testigo.** Es la misma con la que firma la lista. Cada uso firma un dominio distinto.
 - **Entrada nueva.** El nodo que la recibe la pide firmar a los testigos conectados, comprueba cada firma, y con más de dos tercios la guarda y la reparte. Si no llega a ese número contesta `E_WITNESSES_UNAVAILABLE` y vale reintentar con la misma entrada.
+- **Turnos.** El administrador hace como mucho 3 peticiones a la vez a un mismo nodo, más `Hello`. Las demás esperan.
 - **Reparto.** Todo nodo comprueba lo que recibe (I-9) y, si es nuevo, lo pasa a los demás en el mismo orden.
 - **Cortes.** Los hace el testigo único al pasar cada hora fija.
 - **Estado.** El administrador sabe si el portero vive, si escucha y cuántos nodos hay conectados, para que la interfaz diga cuál de los dos falla.

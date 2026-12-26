@@ -36,6 +36,9 @@ const MAX_PER_PEER: u32 = 2;
 /// las propias, así que el administrador no debe tener más con el mismo nodo a la vez.
 const MAX_WAITING: usize = 64;
 const MAX_WAITING_PER_PEER: usize = 4;
+/// Flujos de una conexión. libp2p cuenta juntos los dos sentidos: con sitio solo para uno,
+/// lo que pide un nodo haría fallar lo que le piden a él.
+const MAX_STREAMS: usize = 2 * MAX_WAITING_PER_PEER;
 
 /// Por qué se cerró el portero. No incluye direcciones ni contenido.
 #[derive(Debug)]
@@ -179,7 +182,7 @@ impl Door {
             [(PROTOCOL, ProtocolSupport::Full)],
             request_response::Config::default()
                 .with_request_timeout(REQUEST_TIMEOUT)
-                .with_max_concurrent_streams(MAX_WAITING_PER_PEER),
+                .with_max_concurrent_streams(MAX_STREAMS),
         );
         let swarm = SwarmBuilder::with_existing_identity(key.clone())
             .with_tokio()

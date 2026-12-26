@@ -313,3 +313,29 @@ async fn the_status_tells_when_the_door_dies(_: PgPoolOptions, options: PgConnec
     drop(node);
     std::fs::remove_file(program).unwrap();
 }
+
+/// El portero admite pocas peticiones a la vez: las demás esperan turno, no fallan.
+#[sqlx::test]
+async fn many_entries_at_once_wait_their_turn(_: PgPoolOptions, options: PgConnectOptions) {
+    let net = Net::new(options, &[WITNESS]);
+    let (witness, other) = (net.list("a", WITNESS).await, net.list("b", 60).await);
+    let addr = free_addr();
+    let w = Arc::new(net.start(&witness, WITNESS, addr, &[]).await);
+    let n = Arc::new(net.start(&other, 60, free_addr(), &[(WITNESS, addr)]).await);
+    connected(&n, 1).await;
+    connected(&w, 1).await;
+    // En los dos sentidos: uno pide firmas mientras el otro reparte.
+    let mut tasks = tokio::task::JoinSet::new();
+    let mut ids = Vec::new();
+    for i in 0..24 {
+        let raw = invite(100 + i, &format!("c{i}"), T0);
+        ids.push(id_of(&raw));
+        let node = Arc::clone(if i % 3 == 0 { &w } else { &n });
+        tasks.spawn(async move { node.publish(&raw).await.map(|_| ()) });
+    }
+    while let Some(done) = tasks.join_next().await {
+        done.unwrap().unwrap();
+    }
+    has(&witness, &ids).await;
+    has(&other, &ids).await;
+}

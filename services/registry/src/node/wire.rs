@@ -13,6 +13,9 @@ const PASS_DOMAIN: &str = "social/node/v1";
 
 /// Entrada más grande que cabe en un mensaje.
 pub const MAX_ENTRY_IN_MESSAGE: usize = MAX_BODY_BYTES - 1;
+/// Entrada sin confirmar más grande que se admite: deja sitio a las firmas de 64 testigos
+/// (unos 13 KiB), que se le añaden al confirmarla.
+pub const MAX_NEW_ENTRY: usize = MAX_ENTRY_IN_MESSAGE - 16 * 1_024;
 
 /// Autorización que firma la llave del nodo para la llave de transporte de su portero
 /// (ADR-031, punto 3). La llave de transporte no viaja: es la de la propia conexión.
