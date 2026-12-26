@@ -890,7 +890,12 @@ fn witness_set_rules() -> Vec<Rule> {
     let [low, high] = &emergency;
     let kept = Some(ErrorCode::WitnessSetSuccessor);
     [
-        ("el de emergencia sustituye a uno normal de cuatro testigos", &normal, high, None),
+        (
+            "el de emergencia sustituye a uno normal de cuatro testigos",
+            &normal,
+            high,
+            None,
+        ),
         (
             "el normal no sustituye al de emergencia",
             high,

@@ -6,8 +6,8 @@ use std::sync::LazyLock;
 
 use proptest::prelude::*;
 use social_core::list::{
-    AccountRecord, Entry, Group, MARK, MAX_CUT_BYTES, RotationRecord, check_entry, check_reception, check_witness_set_replacement,
-    confirmed_digest, level_at, next_mark,
+    AccountRecord, Entry, Group, MARK, MAX_CUT_BYTES, RotationRecord, check_entry, check_reception,
+    check_witness_set_replacement, confirmed_digest, level_at, next_mark,
 };
 use social_core::vectors_list::{MemoryListContext, vector_context};
 use social_core::{ErrorCode, Json};
@@ -157,7 +157,10 @@ fn emergency_needs_small_previous_sets() {
 #[test]
 fn a_thief_cannot_disable_the_emergency_key() {
     let find = |name: &str| {
-        let (_, raw) = entries("valid").into_iter().find(|(n, _)| n == name).unwrap();
+        let (_, raw) = entries("valid")
+            .into_iter()
+            .find(|(n, _)| n == name)
+            .unwrap();
         raw
     };
     let thief = find("cambio de testigos confirmado por el conjunto anterior");
