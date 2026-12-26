@@ -62,7 +62,10 @@ opt-level = 2
 [profile.dev.package."semaphore-rs-trees"]
 opt-level = 2
 
-# semaphore-rs 0.6.2 no compila para la web. La copia cambia solo eso (ADR-041), y
+# semaphore-rs 0.6.2 no compila para la web, y los otros dos piden un ensamblador que no
+# compila en Windows. Las copias cambian solo eso (ADR-041), y
 # `scripts/check-third-party.mjs` comprueba el resto contra lo publicado.
 [patch.crates-io]
 semaphore-rs = { path = "third_party/semaphore-rs" }
+provekit-spongefish = { path = "third_party/provekit-spongefish" }
+provekit-whir = { path = "third_party/provekit-whir" }

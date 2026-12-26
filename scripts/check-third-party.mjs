@@ -21,6 +21,20 @@ const COPIES = [
     // Profundidades del árbol que no usamos.
     omitted: ["assets/16/", "assets/20/", "graphs/16/", "graphs/20/"],
   },
+  {
+    name: "provekit-spongefish",
+    version: "0.2.1",
+    sha256: "041f618ad7143f0fd2485c96ce492bbfd740e91b2b2cfe9ba61f742468988838",
+    changed: ["Cargo.toml"],
+    omitted: [],
+  },
+  {
+    name: "provekit-whir",
+    version: "0.2.0",
+    sha256: "e79f9438fb42671b8437826b5d03233b0584154a300e648de38b0dae6725db6b",
+    changed: ["Cargo.toml"],
+    omitted: [],
+  },
 ];
 
 /** Rutas de los archivos de `dir`, con `/`. `cargo vendor` no trae los `.gitignore`. */

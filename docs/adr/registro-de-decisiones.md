@@ -650,9 +650,11 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 - **Contexto.** ADR-030 eligió `semaphore-rs` con ProveKit para la alfa. Trae unos 300 paquetes, entre ellos criptografía que `deny.toml` prohíbe fuera de `social-crypto`, y tal como se publica no compila para la web.
 - **Decisión.**
   1. **Entra por `social-crypto`, con la característica `membership`,** apagada por defecto. Solo la activan el servicio de la lista y el módulo de alta de la web. Ni la pasarela ni el portero llevan esos paquetes.
-  2. **Una copia en `third_party/semaphore-rs`,** igual a la 0.6.2 publicada salvo tres archivos. `src/provekit/circuit.rs` lee en la web los datos del circuito sin comprimir; `build.rs` los descomprime al compilar; `Cargo.toml` añade las tres dependencias que eso necesita, que el grafo ya tenía. El circuito, sus datos y la verificación no cambian. No se copian los datos de árboles de otra profundidad. `scripts/check-third-party.mjs`, dentro de `pnpm check:supply`, descarga el paquete publicado, comprueba su suma y compara el resto byte a byte.
-  3. **La interfaz son cuatro operaciones:** compromiso, código, crear prueba y comprobar prueba, más la raíz de un corte. Los valores exactos están en `06` §11.3.
-  4. **Una prueba que haga fallar a la biblioteca es una prueba falsa.** La comprobación recoge sus pánicos: un mensaje de la red no puede tumbar un nodo.
+  2. **Una copia en `third_party/semaphore-rs`,** igual a la 0.6.2 publicada salvo tres archivos. `src/provekit/circuit.rs` lee en la web los datos del circuito sin comprimir; `build.rs` los descomprime al compilar; `Cargo.toml` añade las tres dependencias que eso necesita, que el grafo ya tenía. El circuito, sus datos y la verificación no cambian. No se copian los datos de árboles de otra profundidad.
+  3. **Otras dos copias, `provekit-spongefish` 0.2.1 y `provekit-whir` 0.2.0,** en las que solo cambia `Cargo.toml`: dejan de pedir la versión en ensamblador de SHA-256 (`sha2-asm`), que no compila con el compilador de Windows. El cálculo es el mismo, en Rust o con las instrucciones del procesador.
+  4. **`pnpm check:supply` compara las tres copias con lo publicado:** cargo descarga cada paquete y comprueba su suma, y `scripts/check-third-party.mjs` compara el resto byte a byte.
+  5. **La interfaz son cuatro operaciones:** compromiso, código, crear prueba y comprobar prueba, más la raíz de un corte. Los valores exactos están en `06` §11.3.
+  6. **Una prueba que haga fallar a la biblioteca es una prueba falsa.** La comprobación recoge sus pánicos: un mensaje de la red no puede tumbar un nodo.
 - **Descartado.**
   - Usar ProveKit sin `semaphore-rs`: obligaría a escribir nosotros la preparación de la prueba (I-8).
   - Un crate aparte: rompe la regla de un solo acceso a criptografía.

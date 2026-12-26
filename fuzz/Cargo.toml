@@ -82,3 +82,5 @@ debug-assertions = false
 
 [patch.crates-io]
 semaphore-rs = { path = "../third_party/semaphore-rs" }
+provekit-spongefish = { path = "../third_party/provekit-spongefish" }
+provekit-whir = { path = "../third_party/provekit-whir" }
