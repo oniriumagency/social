@@ -30,8 +30,9 @@ pub enum Command {
     Start {
         /// Direcciones en las que escucha. Vacía, si solo llama.
         listen: Vec<SocketAddr>,
-        /// Conexiones a la vez, como máximo.
-        max_connections: u16,
+        /// Conexiones que abren otros nodos, a la vez, como máximo. Cada una puede ocupar
+        /// unos 4 MiB. Las que pide `Dial` no gastan estas plazas.
+        max_incoming: u16,
     },
     /// Llama a otro nodo. La respuesta es `Connected` o `DialFailed`.
     Dial { addr: SocketAddr },
@@ -56,7 +57,8 @@ pub enum Event {
     Ready { key: TransportKey },
     /// Escucha en esta dirección propia.
     Listening { addr: SocketAddr },
-    /// No pudo escuchar en una de las direcciones pedidas.
+    /// No pudo escuchar en una de las direcciones pedidas, al menos por uno de los dos
+    /// transportes. Si el otro funciona, llega también `Listening`.
     ListenFailed { addr: SocketAddr },
     /// No pudo conectar con una dirección pedida con `Dial`.
     DialFailed { addr: SocketAddr },
@@ -196,10 +198,10 @@ impl Message for Command {
         match self {
             Self::Start {
                 listen,
-                max_connections,
+                max_incoming,
             } => {
                 out.push(1);
-                out.extend_from_slice(&max_connections.to_be_bytes());
+                out.extend_from_slice(&max_incoming.to_be_bytes());
                 for addr in listen {
                     put_addr(&mut out, addr);
                 }
@@ -235,7 +237,7 @@ impl Message for Command {
         let mut r = Reader(frame);
         let message = match r.byte()? {
             1 => {
-                let max_connections = u16::from_be_bytes(r.array()?);
+                let max_incoming = u16::from_be_bytes(r.array()?);
                 let mut listen = Vec::new();
                 while !r.0.is_empty() {
                     if listen.len() == MAX_LISTEN {
@@ -245,7 +247,7 @@ impl Message for Command {
                 }
                 Self::Start {
                     listen,
-                    max_connections,
+                    max_incoming,
                 }
             }
             2 => Self::Dial { addr: r.addr()? },

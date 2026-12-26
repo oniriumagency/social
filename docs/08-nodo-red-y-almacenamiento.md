@@ -102,12 +102,14 @@ El nodo son dos programas (ADR-031, ADR-035). El **administrador** comprueba, fi
 - **Canal.** El administrador arranca el portero y le habla por su entrada y salida estándar. Si el canal se cierra, el portero termina. El formato está en `crates/social-link`: 4 bytes de longitud, 1 de tipo y los campos, con 1 MiB de contenido como máximo.
 - **Órdenes:** `Start`, `Dial`, `Request`, `Respond`, `Refuse`, `Disconnect`. **Avisos:** `Ready`, `Listening`, `ListenFailed`, `DialFailed`, `Connected`, `Disconnected`, `Incoming`, `Response`, `Failed`.
 - **La red está cerrada hasta `Start`.** Esa orden fija las direcciones y el máximo de conexiones.
-- **Entre porteros:** protocolo `/social/node/1`. Un flujo por petición; cada sentido lleva 4 bytes de longitud (sin signo, el byte alto primero) y el contenido. Cada dirección se atiende por QUIC y por TCP (Noise y Yamux) con el mismo puerto; quien llama prueba QUIC y después TCP.
-- **Topes:** 16 conexiones a medio abrir, 2 por nodo, 4 peticiones a la vez por nodo y 64 sin contestar en total, 30 s por petición. Una conexión sin uso se cierra a los 10 minutos.
+- **Entre porteros:** protocolo `/social/node/1`. Un flujo por petición; cada sentido lleva 4 bytes de longitud (sin signo, el byte alto primero) y el contenido. Cada dirección se atiende por QUIC y por TCP (Noise y Yamux) con el mismo puerto; quien llama prueba QUIC y después TCP. `ListenFailed` significa que falló al menos uno de los dos.
+- **Topes de entrada:** 4 conexiones por dirección de origen (en IPv6, por red /64), 16 a medio abrir, y las que fije `Start` en total. La llave de transporte es gratis, así que contar solo por llave no frenaría a nadie. La dirección solo vive en memoria mientras dura la conexión (I-4).
+- **Las llamadas propias van aparte:** 32 plazas que nadie de fuera puede ocupar, para que el nodo siempre llegue a los testigos.
+- **Peticiones:** 4 a la vez por nodo, 30 s cada una, y 64 sin contestar entre todas las que llegan por conexiones ajenas. Cada conexión puede ocupar unos 4 MiB; cuenta para elegir el máximo de `Start`. Una conexión sin uso se cierra a los 10 minutos.
 - **La llave de transporte** nace en memoria en cada arranque. No dice quién es el nodo: eso lo comprueba el administrador.
 - **IP (I-4).** El portero no escribe registros. Al administrador solo le dice sus propias direcciones y las que él mismo mandó llamar, nunca la de quien se conecta.
 
-Falta: relevo y conexión directa entre dos casas. Un nodo sin puerto abierto puede llamar a uno que sí lo tenga, y por esa conexión se piden cosas los dos.
+**Falta:** bloquear a quien reincide (§3), que también tiene que vivir en el portero porque el administrador no ve la dirección; y relevo y conexión directa entre dos casas. Un nodo sin puerto abierto puede llamar a uno que sí lo tenga, y por esa conexión se piden cosas los dos.
 
 ## 4. Durabilidad y réplicas
 

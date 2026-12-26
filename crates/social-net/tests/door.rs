@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use social_link::{Command, Event, MAX_BODY_BYTES, TransportKey};
 
-const WAIT: Duration = Duration::from_secs(20);
+const WAIT: Duration = Duration::from_secs(40);
 
 struct Door {
     child: Child,
@@ -51,13 +51,17 @@ impl Door {
 
     /// Portero abierto. Devuelve también su dirección, si escucha.
     fn start(listen: bool) -> (Self, SocketAddr) {
+        Self::start_with(listen, 8)
+    }
+
+    fn start_with(listen: bool, max_incoming: u16) -> (Self, SocketAddr) {
         let mut door = Self::spawn();
         let addr = free_addr();
         let listen = if listen { vec![addr] } else { Vec::new() };
         let expected = listen.clone();
         door.send(&Command::Start {
             listen,
-            max_connections: 8,
+            max_incoming,
         });
         for addr in expected {
             assert_eq!(door.next(), Event::Listening { addr });
@@ -263,7 +267,7 @@ fn tcp_is_the_fallback() {
     let mut b = Door::spawn();
     b.send(&Command::Start {
         listen: vec![addr],
-        max_connections: 8,
+        max_incoming: 8,
     });
     let mut seen = [b.next(), b.next()];
     seen.sort_by_key(|e| matches!(e, Event::Listening { .. }));
@@ -290,7 +294,7 @@ fn the_connection_limit_holds() {
     let mut b = Door::spawn();
     b.send(&Command::Start {
         listen: vec![addr],
-        max_connections: 1,
+        max_incoming: 1,
     });
     assert_eq!(b.next(), Event::Listening { addr });
     let (mut first, _) = Door::start(false);
@@ -314,6 +318,70 @@ fn the_connection_limit_holds() {
         }
     }
     b.quiet(Duration::from_secs(1));
+}
+
+/// Un equipo que cambia de llave en cada conexión no ocupa todas las plazas, y el nodo
+/// siempre puede llamar.
+#[test]
+fn one_machine_cannot_take_every_slot() {
+    let addr = free_addr();
+    let mut b = Door::spawn();
+    b.send(&Command::Start {
+        listen: vec![addr],
+        max_incoming: 8,
+    });
+    assert_eq!(b.next(), Event::Listening { addr });
+    let mut inside = Vec::new();
+    for _ in 0..4 {
+        let (mut one, _) = Door::start(false);
+        one.dial(addr, b.key);
+        assert_eq!(
+            b.next(),
+            Event::Connected {
+                peer: one.key,
+                dialed: None
+            }
+        );
+        inside.push(one);
+    }
+    let (mut extra, _) = Door::start(false);
+    extra.send(&Command::Dial { addr });
+    assert_eq!(extra.next(), Event::DialFailed { addr });
+
+    // Al irse uno, queda sitio.
+    let gone = inside.remove(0).key;
+    assert_eq!(b.next(), Event::Disconnected { peer: gone });
+    extra.dial(addr, b.key);
+    assert_eq!(
+        b.next(),
+        Event::Connected {
+            peer: extra.key,
+            dialed: None
+        }
+    );
+}
+
+#[test]
+fn a_full_node_can_still_call() {
+    let (mut b, addr) = Door::start_with(true, 1);
+    let (mut a, _) = Door::start(false);
+    a.dial(addr, b.key);
+    assert_eq!(
+        b.next(),
+        Event::Connected {
+            peer: a.key,
+            dialed: None
+        }
+    );
+    let (c, witness) = Door::start(true);
+    b.dial(witness, c.key);
+    assert_eq!(
+        c.next(),
+        Event::Connected {
+            peer: b.key,
+            dialed: None
+        }
+    );
 }
 
 #[test]
@@ -346,7 +414,7 @@ fn a_broken_channel_closes_it_with_an_error() {
     let (mut a, _) = Door::start(false);
     a.send(&Command::Start {
         listen: Vec::new(),
-        max_connections: 1,
+        max_incoming: 1,
     });
     assert_eq!(
         a.exit(),

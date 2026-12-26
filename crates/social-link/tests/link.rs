@@ -20,10 +20,10 @@ fn body() -> impl Strategy<Value = Vec<u8>> {
 
 fn command() -> impl Strategy<Value = Command> {
     prop_oneof![
-        (vec(addr(), 0..=MAX_LISTEN), any::<u16>()).prop_map(|(listen, max_connections)| {
+        (vec(addr(), 0..=MAX_LISTEN), any::<u16>()).prop_map(|(listen, max_incoming)| {
             Command::Start {
                 listen,
-                max_connections,
+                max_incoming,
             }
         }),
         addr().prop_map(|addr| Command::Dial { addr }),
@@ -104,7 +104,7 @@ fn the_format_is_fixed() {
     let addr = "192.0.2.1:4001".parse().unwrap();
     let start = Command::Start {
         listen: vec![addr],
-        max_connections: 32,
+        max_incoming: 32,
     };
     assert_eq!(
         to_frame(&start).unwrap(),
@@ -157,7 +157,7 @@ fn extra_bytes_and_unknown_types_are_rejected() {
     }
     let many = Command::Start {
         listen: vec![([0, 0, 0, 0], 1).into(); 9],
-        max_connections: 1,
+        max_incoming: 1,
     };
     assert!(Command::decode(&many.encode()).is_err());
 }

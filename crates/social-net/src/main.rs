@@ -3,6 +3,7 @@
 
 mod codec;
 mod door;
+mod origin;
 
 use std::process::ExitCode;
 use std::{io, thread};
@@ -15,6 +16,8 @@ use tokio::sync::mpsc;
 const QUEUE: usize = 32;
 
 fn main() -> ExitCode {
+    // El mensaje de un pánico puede llevar datos de la red (I-4): solo se dice que ocurrió.
+    std::panic::set_hook(Box::new(|_| eprintln!("portero: E_DOOR_PANIC")));
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

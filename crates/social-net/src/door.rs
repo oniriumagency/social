@@ -18,6 +18,7 @@ use social_link::{Command, Event, LinkError, TransportKey};
 use tokio::sync::mpsc::{Receiver, Sender};
 
 use crate::codec::{Bytes, PROTOCOL};
+use crate::origin;
 
 /// Plazo de una petición, desde que sale hasta que llega entera la respuesta.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -25,9 +26,13 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const IDLE_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 /// Conexiones a medio abrir desde fuera, a la vez.
 const MAX_PENDING_INCOMING: u32 = 16;
+/// Conexiones que pide el administrador, a la vez. Van aparte de las entrantes, para que
+/// nadie desde fuera le impida llamar a sus testigos.
+const MAX_OUTGOING: u32 = 32;
 /// Dos, porque dos nodos pueden llamarse a la vez.
 const MAX_PER_PEER: u32 = 2;
-/// Peticiones recibidas y sin contestar: en total y por nodo. El tope por nodo cuenta también
+/// Peticiones recibidas y sin contestar: en total y por nodo. El total no cuenta las que
+/// llegan por conexiones que abrió este nodo. El tope por nodo cuenta también
 /// las propias, así que el administrador no debe tener más con el mismo nodo a la vez.
 const MAX_WAITING: usize = 64;
 const MAX_WAITING_PER_PEER: usize = 4;
@@ -71,6 +76,7 @@ impl From<io::Error> for DoorError {
 #[derive(NetworkBehaviour)]
 struct Behaviour {
     limits: connection_limits::Behaviour,
+    origin: origin::Behaviour,
     /// Detecta conexiones muertas, que por TCP pueden quedar abiertas mucho tiempo.
     ping: ping::Behaviour,
     messages: request_response::Behaviour<Bytes>,
@@ -85,6 +91,8 @@ struct Dialing {
 
 struct Waiting {
     peer: PeerId,
+    /// Llegó por una conexión que abrió el otro nodo.
+    from_outside: bool,
     request: InboundRequestId,
     channel: ResponseChannel<Vec<u8>>,
 }
@@ -92,6 +100,8 @@ struct Waiting {
 struct Door {
     swarm: Swarm<Behaviour>,
     dialing: HashMap<ConnectionId, Dialing>,
+    /// Conexiones abiertas que pidió el administrador.
+    outgoing: HashSet<ConnectionId>,
     asked: HashMap<OutboundRequestId, u64>,
     waiting: HashMap<u64, Waiting>,
     next_id: u64,
@@ -116,8 +126,8 @@ pub async fn serve(
             command = commands.recv() => match command {
                 None => return Ok(()),
                 Some(command) => match (command.map_err(DoorError::Link)?, &mut door) {
-                    (Command::Start { listen, max_connections }, None) => {
-                        let mut opened = Door::open(&key, max_connections)?;
+                    (Command::Start { listen, max_incoming }, None) => {
+                        let mut opened = Door::open(&key, max_incoming)?;
                         let failed = opened.listen(&listen);
                         door = Some(opened);
                         failed
@@ -158,10 +168,11 @@ fn closed(command: Command) -> Vec<Event> {
 }
 
 impl Door {
-    fn open(key: &identity::Keypair, max_connections: u16) -> Result<Self, DoorError> {
+    fn open(key: &identity::Keypair, max_incoming: u16) -> Result<Self, DoorError> {
         let limits = ConnectionLimits::default()
             .with_max_pending_incoming(Some(MAX_PENDING_INCOMING))
-            .with_max_established(Some(u32::from(max_connections)))
+            .with_max_established_incoming(Some(u32::from(max_incoming)))
+            .with_max_established_outgoing(Some(MAX_OUTGOING))
             .with_max_established_per_peer(Some(MAX_PER_PEER));
         let messages = request_response::Behaviour::with_codec(
             Bytes,
@@ -181,6 +192,7 @@ impl Door {
             .with_quic()
             .with_behaviour(|_| Behaviour {
                 limits: connection_limits::Behaviour::new(limits),
+                origin: origin::Behaviour::default(),
                 ping: ping::Behaviour::default(),
                 messages,
             })
@@ -190,6 +202,7 @@ impl Door {
         Ok(Self {
             swarm,
             dialing: HashMap::new(),
+            outgoing: HashSet::new(),
             asked: HashMap::new(),
             waiting: HashMap::new(),
             next_id: 0,
@@ -292,20 +305,27 @@ impl Door {
                         .into_iter()
                         .collect();
                 };
+                if dialed.is_some() {
+                    self.outgoing.insert(connection_id);
+                }
                 if num_established.get() == 1 || dialed.is_some() {
                     return vec![Event::Connected { peer, dialed }];
                 }
             }
             SwarmEvent::ConnectionClosed {
                 peer_id,
-                num_established: 0,
+                connection_id,
+                num_established,
                 ..
             } => {
-                self.waiting.retain(|_, w| w.peer != peer_id);
-                return transport_key(&peer_id)
-                    .map(|peer| Event::Disconnected { peer })
-                    .into_iter()
-                    .collect();
+                self.outgoing.remove(&connection_id);
+                if num_established == 0 {
+                    self.waiting.retain(|_, w| w.peer != peer_id);
+                    return transport_key(&peer_id)
+                        .map(|peer| Event::Disconnected { peer })
+                        .into_iter()
+                        .collect();
+                }
             }
             SwarmEvent::OutgoingConnectionError { connection_id, .. } => {
                 match self.dialing.remove(&connection_id) {
@@ -332,19 +352,21 @@ impl Door {
         match event {
             E::Message {
                 peer,
+                connection_id,
                 message:
                     Message::Request {
                         request_id,
                         request,
                         channel,
                     },
-                ..
             } => {
-                let from_peer = self.waiting.values().filter(|w| w.peer == peer).count();
                 let Some(key) = transport_key(&peer) else {
                     return Vec::new();
                 };
-                if self.waiting.len() >= MAX_WAITING || from_peer >= MAX_WAITING_PER_PEER {
+                let from_outside = !self.outgoing.contains(&connection_id);
+                let from_peer = self.waiting.values().filter(|w| w.peer == peer).count();
+                let total = self.waiting.values().filter(|w| w.from_outside).count();
+                if from_peer >= MAX_WAITING_PER_PEER || (from_outside && total >= MAX_WAITING) {
                     // Soltar `channel` cierra la petición sin respuesta.
                     return Vec::new();
                 }
@@ -354,6 +376,7 @@ impl Door {
                     id,
                     Waiting {
                         peer,
+                        from_outside,
                         request: request_id,
                         channel,
                     },
