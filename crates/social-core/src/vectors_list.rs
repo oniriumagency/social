@@ -15,9 +15,9 @@ use crate::hexfmt::decode_fixed;
 use crate::kinds::{DAY, ROTATE_DELAY};
 use crate::list::{
     ACCOUNT_VALIDITY, AccountRecord, Body, Cut, EPOCH, Group, INVITE_PERIOD, LEVEL_VALIDITY,
-    ListContext, MARK, MAX_ENTRY_BYTES, RotationRecord, check_account_cut, check_cut_successor,
-    check_entry, check_reception, confirmed_digest, invite_grant_digest, invite_root_code,
-    level_at, witness_message,
+    ListContext, MARK, MAX_ENTRY_BYTES, RotationRecord, check_account_cut, check_cancel,
+    check_cut_successor, check_entry, check_reception, confirmed_digest, invite_grant_digest,
+    invite_root_code, level_at, witness_message,
 };
 use crate::vectors::SuiteReport;
 use crate::{CoreError, ErrorCode, Json, UnsignedEvent};
@@ -26,6 +26,8 @@ use crate::{CoreError, ErrorCode, Json, UnsignedEvent};
 const M0: i64 = 82_871 * MARK;
 /// Llegada de una entrada que vale desde `M0`.
 const NOW: i64 = M0 - 3_600;
+/// `created_at` de los cambios de llave.
+const ROTATED_AT: i64 = M0 - 300;
 
 const INVITE: u8 = 1;
 const ROOT_INVITER: u8 = 2;
@@ -233,7 +235,7 @@ fn rotate_event(signer: u8, new_account: Json, effective_at: i64) -> Json {
     UnsignedEvent {
         account: pk(ACCOUNT),
         signer: pk(signer),
-        created_at: NOW,
+        created_at: ROTATED_AT,
         kind: "account.rotate".into(),
         tags: vec![],
         content: content.into_iter().collect(),
@@ -367,7 +369,7 @@ fn valid_cases() -> Vec<(&'static str, Json)> {
             "cambio de llave",
             entry(
                 "rotate",
-                &rotate_body(NOW + ROTATE_DELAY),
+                &rotate_body(M0 + ROTATE_DELAY),
                 &[(NEW_ACCOUNT, None)],
             ),
         ),
@@ -378,6 +380,7 @@ fn valid_cases() -> Vec<(&'static str, Json)> {
                 &obj(vec![
                     ("account", pkh(ACCOUNT)),
                     ("rotate", hx(&sha256(b"cambio"))),
+                    ("at", Json::Int(M0)),
                 ]),
                 &[(ACCOUNT, None)],
             ),
@@ -623,10 +626,31 @@ fn invalid_cases() -> Vec<(&'static str, String, ErrorCode)> {
             "cambio de llave con menos de 72 horas",
             entry(
                 "rotate",
-                &rotate_body(NOW + ROTATE_DELAY - 1),
+                &rotate_body(M0 - MARK + ROTATE_DELAY),
                 &[(NEW_ACCOUNT, None)],
             ),
             ErrorCode::LimitExceeded,
+        ),
+        (
+            "cambio de llave fuera de una hora fija",
+            entry(
+                "rotate",
+                &rotate_body(M0 + ROTATE_DELAY + 1),
+                &[(NEW_ACCOUNT, None)],
+            ),
+            ErrorCode::EntryWindow,
+        ),
+        (
+            "cancelación sin hora",
+            entry(
+                "rotate.cancel",
+                &obj(vec![
+                    ("account", pkh(ACCOUNT)),
+                    ("rotate", hx(&sha256(b"cambio"))),
+                ]),
+                &[(ACCOUNT, None)],
+            ),
+            ErrorCode::Schema,
         ),
         (
             "cambio de llave a la misma llave",
@@ -634,7 +658,7 @@ fn invalid_cases() -> Vec<(&'static str, String, ErrorCode)> {
                 "rotate",
                 &obj(vec![(
                     "event",
-                    rotate_event(ACCOUNT, pkh(ACCOUNT), NOW + ROTATE_DELAY),
+                    rotate_event(ACCOUNT, pkh(ACCOUNT), M0 + ROTATE_DELAY),
                 )]),
                 &[(ACCOUNT, None)],
             ),
@@ -646,7 +670,7 @@ fn invalid_cases() -> Vec<(&'static str, String, ErrorCode)> {
                 "rotate",
                 &obj(vec![(
                     "event",
-                    rotate_event(STRANGER, pkh(NEW_ACCOUNT), NOW + ROTATE_DELAY),
+                    rotate_event(STRANGER, pkh(NEW_ACCOUNT), M0 + ROTATE_DELAY),
                 )]),
                 &[(NEW_ACCOUNT, None)],
             ),
@@ -656,7 +680,7 @@ fn invalid_cases() -> Vec<(&'static str, String, ErrorCode)> {
             "cambio de llave sin la firma de la llave nueva",
             entry(
                 "rotate",
-                &rotate_body(NOW + ROTATE_DELAY),
+                &rotate_body(M0 + ROTATE_DELAY),
                 &[(ACCOUNT, None)],
             ),
             ErrorCode::SigInvalid,
@@ -738,12 +762,63 @@ struct Rule {
     level: Option<i64>,
 }
 
+fn cancel_entry(account: u8, rotate: &[u8; 32], at: i64) -> Json {
+    let body = obj(vec![
+        ("account", pkh(account)),
+        ("rotate", hx(rotate)),
+        ("at", Json::Int(at)),
+    ]);
+    entry("rotate.cancel", &body, &[(account, None)])
+}
+
+fn cancel_rules() -> Vec<Rule> {
+    let effective_at = M0 + ROTATE_DELAY;
+    let body = rotate_body(effective_at);
+    let id = entry_id("rotate", &body);
+    let rotate = entry("rotate", &body, &[(NEW_ACCOUNT, None)]);
+    [
+        (
+            "cancelación en la última hora fija antes del cambio",
+            cancel_entry(ACCOUNT, &id, effective_at - MARK),
+            None,
+        ),
+        (
+            "cancelación cuando el cambio ya surtió efecto",
+            cancel_entry(ACCOUNT, &id, effective_at),
+            Some(ErrorCode::EntryWindow),
+        ),
+        (
+            "cancelación de otra rotación",
+            cancel_entry(ACCOUNT, &sha256(b"otra"), M0),
+            Some(ErrorCode::Schema),
+        ),
+        (
+            "cancelación firmada por otra cuenta",
+            cancel_entry(STRANGER, &id, M0),
+            Some(ErrorCode::Schema),
+        ),
+    ]
+    .into_iter()
+    .map(|(name, cancel, error)| Rule {
+        name,
+        rule: "cancel",
+        input: obj(vec![
+            ("rotate", rotate.to_canonical_string().into()),
+            ("cancel", cancel.to_canonical_string().into()),
+        ]),
+        error,
+        level: None,
+    })
+    .collect()
+}
+
 fn reception_rules() -> Vec<Rule> {
     let epoch = M0 / EPOCH;
     let account = account_entry(&account_body(2, epoch, M0));
     let invite = invite_root_entry(&invite_root_body());
     let cut = entry("cut", &cut_body(Group::Level1, 1, M0, None, 20), &[]);
     let rotate = |effective_at| entry("rotate", &rotate_body(effective_at), &[(NEW_ACCOUNT, None)]);
+    let cancel = cancel_entry(ACCOUNT, &sha256(b"cambio"), M0);
     let late = Some(ErrorCode::EntryWindow);
     [
         ("llega antes de su hora fija", &account, NOW, None),
@@ -761,28 +836,31 @@ fn reception_rules() -> Vec<Rule> {
         ("corte adelantado", &cut, NOW, late),
         (
             "cambio de llave con 72 horas desde la llegada",
-            &rotate(NOW + ROTATE_DELAY),
-            NOW,
+            &rotate(M0 + ROTATE_DELAY),
+            M0,
             None,
         ),
         (
             "cambio de llave que llega tarde y deja menos de 72 horas",
-            &rotate(NOW + ROTATE_DELAY),
-            NOW + 1,
+            &rotate(M0 + ROTATE_DELAY),
+            M0 + 1,
             late,
         ),
         (
             "cambio de llave con fecha antigua",
-            &rotate(NOW + ROTATE_DELAY + DAY),
-            NOW + 601,
+            &rotate(M0 + ROTATE_DELAY + MARK),
+            ROTATED_AT + 601,
             late,
         ),
         (
             "cambio de llave demasiado lejano",
-            &rotate(NOW + ROTATE_DELAY + DAY + 1),
-            NOW,
+            &rotate(M0 + ROTATE_DELAY + DAY),
+            M0 - 1,
             late,
         ),
+        ("cancelación de la última hora fija", &cancel, M0 + 60, None),
+        ("cancelación con hora antigua", &cancel, M0 + MARK, late),
+        ("cancelación con hora adelantada", &cancel, M0 - 1, late),
     ]
     .into_iter()
     .map(|(name, e, now, error)| Rule {
@@ -1092,6 +1170,7 @@ pub fn generate_list_suite() -> Result<String, CoreError> {
         .collect();
     let rules = reception_rules()
         .into_iter()
+        .chain(cancel_rules())
         .chain(cut_rules())
         .chain(level_rules())
         .chain(size_rules())
@@ -1148,6 +1227,15 @@ fn run_rule(v: &Object, ctx: &MemoryListContext) -> Option<Result<i64, CoreError
     };
     match str_of(v, "rule") {
         "reception" => Some(check_reception(&entry_of("entry")?, int(input, "now")?).map(|()| 0)),
+        "cancel" => {
+            let (rotate, cancel) = (entry_of("rotate")?, entry_of("cancel")?);
+            match (rotate.body(), cancel.body()) {
+                (Body::Rotate(r), Body::RotateCancel(c)) => {
+                    Some(check_cancel(rotate.id(), r, c).map(|()| 0))
+                }
+                _ => None,
+            }
+        }
         "cut_successor" => {
             let (prev_id, prev) = cut_of("prev")?;
             let (_, next) = cut_of("next")?;

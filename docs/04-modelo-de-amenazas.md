@@ -102,6 +102,7 @@ El rendimiento por cuenta falsa se limita con tres frenos: los puntos exigen niv
 | Lista | El único testigo se apaga, censura o pierde su llave | Aceptado en la alfa. La recuperación de la llave se decide antes de F1-T28. |
 | Lista | Un corte pequeño o pocas altas permiten adivinar de quién es una cuenta | Mínimo de 20 compromisos, espera hasta 5 inscripciones nuevas o el plazo máximo. Riesgo abierto cuando entra poca gente. |
 | Lista | Quien roba la llave de una cuenta la cambia con una fecha antigua para que no dé tiempo a cancelar | Las 72 horas cuentan desde que llega a los testigos. |
+| Lista | Quien roba la llave de una cuenta cancela cada cambio que pide su dueño | **Abierto.** La misma llave rota y cancela, así que dueño y ladrón se bloquean entre sí. Se resuelve con D-21. |
 | Lista | Un nodo que vuelve tras meses trae datos viejos | Lo confirmado gana; descarta lo que tenía sin confirmar (ADR-030, punto 8). |
 | Nodo | Daño al equipo del operador | Gobernador de recursos como única puerta; topes duros; pausa ante señales dudosas. |
 | Nodo | Contenido ilegal en su disco | Solo fragmentos cifrados sin clave; borrado de clave al retirar. |

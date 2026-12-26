@@ -308,7 +308,7 @@ Quién puede tener cuenta y con qué nivel sale de una lista pública que replic
 | `cut` | `group`, `number`, `as_of`, `prev`, `root`, `commitments` | Ninguna | No |
 | `account` | `proof_system`, `account`, `level`, `epoch`, `valid_from`, `level_until`, `valid_until`, `cut`, `code` | `account` | Sí |
 | `rotate` | `event`: el evento `account.rotate` completo | La llave nueva | No |
-| `rotate.cancel` | `account`, `rotate` (id de la entrada) | `account` | No |
+| `rotate.cancel` | `account`, `rotate` (id de la entrada), `at` | `account` | No |
 | `witness_set` | `number`, `witnesses`, `confirmed_count`, `confirmed_digest` | Ninguna | No |
 
 - **Permiso de una invitación:** `SHA-256(JCS(["social/invite/v1", invite_key, invite_expires_at]))`. Es lo que firma la llave de arranque, o lo que queda ligado a la prueba de quien invita, antes de conocer al invitado.
@@ -316,7 +316,8 @@ Quién puede tener cuenta y con qué nivel sale de una lista pública que replic
 - **`enroll.invite`:** `period` es el número de periodo de 30 días desde la época Unix y `slot` va de 0 a 9. `invite_expires_at` cae entre el inicio del periodo y 7 días después de su fin. La app usa 7 días desde que se crea; los nodos no pueden comprobarlo, porque la lista no sabe cuándo se creó.
 - **`cut`:** `group` es `level1`, `level2`, `level3` o `inviters`. `commitments` va en orden creciente y sin repetir; ese es el orden de las hojas del árbol. `prev` falta solo en el número 1.
 - **`account`:** los plazos son exactos, no los elige el cliente (`E_ENTRY_WINDOW`): `valid_until` es el menor entre `valid_from` + 100 días y el fin de la época; `level_until`, solo en los niveles 2 y 3, el menor entre `valid_from` + 10 días y `valid_until`. La época `N` va de `N` × 180 días a `(N + 1)` × 180 días de tiempo Unix. Un código de `N` se admite desde 30 días antes de que empiece.
-- **`rotate`:** el evento cumple §3 y §4 y lo firma la raíz que se retira. Firmado por el registro se rechaza (`E_SIGNER_ROLE`) hasta D-21.
+- **`rotate`:** el evento cumple §3 y §4 y lo firma la raíz que se retira. Firmado por el registro se rechaza (`E_SIGNER_ROLE`) hasta D-21. `effective_at` es una hora fija.
+- **`rotate.cancel`:** `at` es la última hora fija al llegar a los testigos. Vale si `rotate` es de la misma cuenta y `at` es anterior a su `effective_at`. Cualquier nodo lo comprueba después sin conocer la hora de llegada.
 - **`witness_set`:** `number` empieza en 2, porque el conjunto 1 va en el software. Lo confirma el conjunto `number - 1`. `confirmed_digest = SHA-256(JCS(["social/confirmed/v1", ids]))`, con los identificadores confirmados hasta entonces, en orden y sin repetir.
 
 ### 11.3 Qué demuestra la prueba
@@ -339,14 +340,16 @@ Todo nodo aplica, en este orden: tamaño; JSON canónico; envoltura y clase; cam
 **Antes de firmar**, un testigo comprueba además:
 
 1. **Prueba presente y válida,** contra un corte confirmado que le sirva: grupo correcto (`E_CUT_GROUP`), 20 compromisos o más (`E_CUT_TOO_SMALL`), y que sea el último o tenga como mucho 24 horas (`E_CUT_STALE`).
-2. **Hora de llegada** (`E_ENTRY_WINDOW`): `valid_from` es la primera o la segunda hora fija después de llegar; la invitación no ha vencido; `as_of` de un corte es la última hora fija; en `rotate`, `created_at` está a menos de 10 minutos de su reloj y `effective_at` entre 72 y 96 horas después de llegar.
-3. **Un código, un uso.** En `enroll`, un código solo sirve para una entrada, y un compromiso solo se inscribe una vez por método. En `account`, el código queda unido a la llave de la cuenta, y cada llave tiene un solo código por época.
+2. **Hora de llegada** (`E_ENTRY_WINDOW`): `valid_from` es la primera o la segunda hora fija después de llegar; la invitación no ha vencido; `as_of` de un corte y `at` de una cancelación son la última hora fija; en `rotate`, `created_at` está a menos de 10 minutos de su reloj y `effective_at` entre 72 y 96 horas después de llegar.
+3. **Un código, un uso.** En `enroll`, un código solo sirve para una entrada, y un compromiso solo se inscribe una vez por método. `enroll.invite_root` y `enroll.invite` cuentan como el mismo método, la invitación: así el nivel 2 de prueba no se alarga. En `account`, el código queda unido a la llave de la cuenta, y cada llave tiene un solo código por época.
 4. **Renovación.** `valid_from` es mayor que el de la entrada anterior de esa llave.
 5. **Cambio de época.** Un código de la época siguiente solo se admite para una llave vigente que ya tenga unido el código de la actual.
-6. **Rotación.** Una sola pendiente por llave. La llave nueva no tiene entradas previas. Al surtir efecto, todos los códigos pasan a la llave nueva y no se admite nada más de la retirada. `rotate.cancel` solo vale antes de `effective_at`.
+6. **Rotación.** Una sola pendiente por llave. La llave nueva no tiene entradas previas y solo puede sustituir a una llave: no aparece como `new_account` en otra rotación. Al surtir efecto, todos los códigos pasan a la llave nueva y no se admite nada más de la retirada. `rotate.cancel` cita una rotación de la misma cuenta y vale solo antes de su `effective_at`.
 7. **Cortes.** Uno por grupo y número, que siga al anterior: contiene todos sus compromisos vigentes y ninguno sin inscripción vigente (`E_CUT_CONTINUITY`).
 
-Los puntos 3 a 6 necesitan la lista entera y los aplica el servicio de F1-T28.
+**Conjuntos retirados.** Una confirmación de un conjunto que ya tiene sucesor solo vale si la entrada está en el `confirmed_digest` de ese sucesor (ADR-030, punto 4). Lo aplica todo nodo, no solo los testigos.
+
+Los puntos 3 a 6 y la regla de los conjuntos retirados necesitan la lista entera y los aplica el servicio de F1-T28; `check_entry` no los comprueba.
 
 ### 11.5 A qué grupos pertenece un compromiso
 
@@ -360,7 +363,7 @@ Cada método nuevo añade su clase y su fila con un ADR.
 ### 11.6 Nivel de una cuenta en un instante
 
 1. Si la llave ya se retiró en ese instante, no tiene nivel.
-2. Se toman las entradas `account` confirmadas y vigentes de esa llave y de las llaves a las que sustituye.
+2. Se toman las entradas `account` confirmadas y vigentes de esa llave y de las llaves a las que sustituye. Si una llave sustituye a más de una, no tiene nivel.
 3. Cuenta la de `valid_from` mayor; si empatan, la de nivel más bajo (ADR-027).
 4. El nivel es el de la entrada hasta `level_until` y 1 después.
 

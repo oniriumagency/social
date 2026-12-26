@@ -6,7 +6,8 @@ use std::sync::LazyLock;
 
 use proptest::prelude::*;
 use social_core::list::{
-    Entry, Group, MARK, MAX_CUT_BYTES, check_entry, check_reception, confirmed_digest, next_mark,
+    AccountRecord, Entry, Group, MARK, MAX_CUT_BYTES, RotationRecord, check_entry, check_reception,
+    confirmed_digest, level_at, next_mark,
 };
 use social_core::vectors_list::{MemoryListContext, vector_context};
 use social_core::{ErrorCode, Json};
@@ -90,6 +91,41 @@ fn confirmed_digest_ignores_order_and_repeats() {
     let (a, b) = ([1; 32], [2; 32]);
     assert_eq!(confirmed_digest(&[a, b]), confirmed_digest(&[b, a, b]));
     assert_ne!(confirmed_digest(&[a, b]), confirmed_digest(&[a]));
+}
+
+/// Dos rotaciones hacia la misma llave incumplen la lista: el resultado es el mismo en
+/// cualquier orden, y sin nivel. Una cadena normal hereda, también en cualquier orden.
+#[test]
+fn level_does_not_depend_on_rotation_order() {
+    let record = |n: u8, level| AccountRecord {
+        account: [n; 32],
+        level,
+        valid_from: 0,
+        level_until: Some(1_000),
+        valid_until: 1_000,
+    };
+    let rotation = |from: u8, to: u8, effective_at| RotationRecord {
+        account: [from; 32],
+        new_account: [to; 32],
+        effective_at,
+    };
+    let entries = [record(1, 3), record(2, 2)];
+    let clash = [rotation(1, 9, 10), rotation(2, 9, 20)];
+    let chain = [rotation(1, 8, 10), rotation(8, 9, 20)];
+    for (rotations, at, expected) in [
+        (clash, 30, None),
+        (clash, 15, Some(3)),
+        (chain, 30, Some(3)),
+        ([rotation(9, 9, 5), rotation(9, 9, 5)], 1, None),
+    ] {
+        let mut reversed = rotations;
+        reversed.reverse();
+        assert_eq!(level_at(&[9; 32], at, &entries, &rotations), expected);
+        assert_eq!(level_at(&[9; 32], at, &entries, &reversed), expected);
+    }
+    // Un ciclo de datos hostiles termina.
+    let cycle = [rotation(1, 2, 10), rotation(2, 1, 10)];
+    assert_eq!(level_at(&[1; 32], 30, &entries, &cycle), None);
 }
 
 proptest! {

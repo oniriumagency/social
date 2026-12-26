@@ -1,8 +1,8 @@
 //! Reglas puras entre entradas: llegada, continuidad de los cortes, corte que puede usar
 //! una cuenta y nivel de una cuenta en un instante.
 
-use super::entry::{Account, Body, Cut, Entry};
-use super::{CUT_MAX_AGE, Group, MARK, MIN_CUT_SIZE, next_mark};
+use super::entry::{Account, Body, Cut, Entry, Rotate, RotateCancel};
+use super::{CUT_MAX_AGE, Group, MARK, MIN_CUT_SIZE, last_mark, next_mark};
 use crate::kinds::ROTATE_DELAY;
 use crate::{CoreError, ErrorCode};
 
@@ -46,7 +46,7 @@ pub fn check_reception(entry: &Entry, now: i64) -> Result<(), CoreError> {
         }
         Body::Account(a) => check_mark(a.valid_from, now),
         Body::Cut(c) => {
-            if c.as_of != next_mark(now).saturating_sub(MARK) {
+            if c.as_of != last_mark(now) {
                 return Err(window("as_of: debe ser la última hora fija"));
             }
             Ok(())
@@ -65,8 +65,37 @@ pub fn check_reception(entry: &Entry, now: i64) -> Result<(), CoreError> {
             }
             Ok(())
         }
-        Body::RotateCancel(_) | Body::WitnessSet(_) => Ok(()),
+        Body::RotateCancel(c) => {
+            if c.at != last_mark(now) {
+                return Err(window("at: debe ser la última hora fija"));
+            }
+            Ok(())
+        }
+        Body::WitnessSet(_) => Ok(()),
     }
+}
+
+/// Comprueba que `cancel` anula la rotación `rotate` (con identificador `rotate_id`): es
+/// de la misma cuenta y llegó antes de que surtiera efecto. No depende del reloj de quien
+/// comprueba, así que todos los nodos llegan al mismo resultado.
+///
+/// # Errors
+/// `E_SCHEMA` si cita otra rotación u otra cuenta; `E_ENTRY_WINDOW` si llegó tarde.
+pub fn check_cancel(
+    rotate_id: &[u8; 32],
+    rotate: &Rotate,
+    cancel: &RotateCancel,
+) -> Result<(), CoreError> {
+    if cancel.rotate != *rotate_id || cancel.account != rotate.account {
+        return Err(CoreError::new(
+            ErrorCode::Schema,
+            "rotate: no es una rotación de esta cuenta",
+        ));
+    }
+    if cancel.at >= rotate.effective_at {
+        return Err(window("at: la rotación ya había surtido efecto"));
+    }
+    Ok(())
 }
 
 /// Comprueba que `next` sigue a `prev` (con identificador `prev_id`): mismo grupo, número
@@ -178,7 +207,9 @@ pub struct RotationRecord {
 /// se conocen. `None` si no tiene entrada vigente o si su llave ya se retiró.
 ///
 /// Cuenta la entrada vigente de `valid_from` mayor y, si empatan, la de nivel más bajo
-/// (ADR-027). Una llave nueva hereda las entradas de la que sustituye.
+/// (ADR-027). Una llave nueva hereda las entradas de la que sustituye. Si una llave de la
+/// cadena sustituye a más de una, la lista incumple `docs/06` §11.4 y el resultado es
+/// `None`: así no depende del orden en que cada nodo guardó las rotaciones.
 #[must_use]
 pub fn level_at(
     account: &[u8; 32],
@@ -194,14 +225,24 @@ pub fn level_at(
     {
         return None;
     }
-    // La cadena de llaves anteriores. El tope evita un ciclo si los datos son hostiles.
+    // La cadena de llaves anteriores. Se corta en un ciclo, por si los datos son hostiles.
     let mut keys = vec![*account];
-    while let Some(r) = rotations
-        .iter()
-        .filter(effective)
-        .find(|r| keys.last() == Some(&r.new_account) && !keys.contains(&r.account))
-    {
-        keys.push(r.account);
+    let mut current = *account;
+    loop {
+        let mut previous = rotations
+            .iter()
+            .filter(effective)
+            .filter(|r| r.new_account == current)
+            .map(|r| r.account);
+        let Some(key) = previous.next() else { break };
+        if previous.any(|other| other != key) {
+            return None;
+        }
+        if keys.contains(&key) {
+            break;
+        }
+        keys.push(key);
+        current = key;
     }
     entries
         .iter()

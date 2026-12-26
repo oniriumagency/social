@@ -152,14 +152,18 @@ pub const CLASSES: &[ClassSpec] = &[
         fields: &[req("event", F::RotateEvent)],
         signers: &["new_account sobre id"],
         proof: false,
-        rules: "event es un account.rotate válido firmado por la raíz de su cuenta; new_account distinta de account.",
+        rules: "event es un account.rotate válido firmado por la raíz de su cuenta; new_account distinta de account; effective_at es una hora fija.",
     },
     ClassSpec {
         class: "rotate.cancel",
-        fields: &[req("account", F::Key), req("rotate", F::Hex32)],
+        fields: &[
+            req("account", F::Key),
+            req("rotate", F::Hex32),
+            req("at", F::Mark),
+        ],
         signers: &["account sobre id"],
         proof: false,
-        rules: "rotate es el id de una entrada rotate de la misma cuenta.",
+        rules: "rotate es el id de una entrada rotate de la misma cuenta; at es anterior a su effective_at.",
     },
     ClassSpec {
         class: "witness_set",

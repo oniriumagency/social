@@ -180,6 +180,8 @@ pub struct RotateCancel {
     pub account: [u8; 32],
     /// Identificador de la entrada `rotate`.
     pub rotate: [u8; 32],
+    /// Hora fija en la que llegó a los testigos.
+    pub at: i64,
 }
 
 /// Cambio del conjunto de testigos.
@@ -549,6 +551,7 @@ fn parse_body(spec: &ClassSpec, body: &BTreeMap<String, Json>) -> Result<Body, C
         "rotate.cancel" => Ok(Body::RotateCancel(RotateCancel {
             account: f.bytes("account")?,
             rotate: f.bytes("rotate")?,
+            at: f.int("at")?,
         })),
         "witness_set" => Ok(Body::WitnessSet(WitnessSet {
             number: f.int("number")?,
@@ -614,6 +617,10 @@ fn parse_rotate(event: &Json) -> Result<Rotate, CoreError> {
         .get("effective_at")
         .and_then(Json::as_int)
         .ok_or_else(|| schema_err("event.effective_at", "falta"))?;
+    // En una hora fija, para que la hora de una cancelación diga sin dudas si llegó antes.
+    if effective_at % MARK != 0 {
+        return Err(window("event.effective_at: debe ser una hora fija"));
+    }
     Ok(Rotate {
         account: *event.account(),
         new_account,

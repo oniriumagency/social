@@ -21,8 +21,8 @@ pub use entry::{
 };
 pub use fields::{CLASSES, ClassSpec, ListField, ListFieldType};
 pub use rules::{
-    AccountRecord, RotationRecord, check_account_cut, check_cut_successor, check_reception,
-    level_at,
+    AccountRecord, RotationRecord, check_account_cut, check_cancel, check_cut_successor,
+    check_reception, level_at,
 };
 
 use crate::kinds::DAY;
@@ -98,6 +98,12 @@ impl Group {
             _ => None,
         }
     }
+}
+
+/// Última hora fija que no es posterior a `t`.
+#[must_use]
+pub const fn last_mark(t: i64) -> i64 {
+    t.div_euclid(MARK).saturating_mul(MARK)
 }
 
 /// Primera hora fija estrictamente posterior a `t`.
