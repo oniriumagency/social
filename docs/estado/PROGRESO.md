@@ -5,7 +5,7 @@
 - **Fase actual:** F1 — Core social (alfa cerrada por invitación). G0 aprobada el 2026-12-11 (`G0-informe.md`).
 - **Siguiente compuerta:** G1
 - **País del piloto:** Colombia. Ciudad: Bogotá (D-01, confirmada el 2026-11-24)
-- **Última actualización:** 2026-12-26 (F1-T28 en curso)
+- **Última actualización:** 2026-12-26 (F1-T28 hecha)
 
 ## Estados
 
@@ -78,7 +78,7 @@
 | F1-T24 | Observabilidad | pendiente | | | |
 | F1-T25 | Pruebas de extremo a extremo | pendiente | | | |
 | F1-T26 | Pruebas de carga | pendiente | | | |
-| F1-T28 | Lista pública replicada | en curso, en varios PR: llave de emergencia, servicio, portero, unión de los dos, puesta al día y nivel en la pasarela (hechos); herramienta de la llave de emergencia y programa del nodo (en revisión); falta la hora fija de `account.rotate` | Claude Code | [#35](https://github.com/oniriumagency/social/pull/35) (ADR-034), [#36](https://github.com/oniriumagency/social/pull/36), [#37](https://github.com/oniriumagency/social/pull/37) (ADR-035), [#38](https://github.com/oniriumagency/social/pull/38) (ADR-036), [#39](https://github.com/oniriumagency/social/pull/39) (ADR-037), [#40](https://github.com/oniriumagency/social/pull/40) (ADR-038), [#41](https://github.com/oniriumagency/social/pull/41), `tarea/F1-T28-ejecutable` (ADR-039) | 2026-12-26 |
+| F1-T28 | Lista pública replicada | hecha. Las altas empiezan con F1-T29 | Claude Code | [#35](https://github.com/oniriumagency/social/pull/35) (ADR-034), [#36](https://github.com/oniriumagency/social/pull/36), [#37](https://github.com/oniriumagency/social/pull/37) (ADR-035), [#38](https://github.com/oniriumagency/social/pull/38) (ADR-036), [#39](https://github.com/oniriumagency/social/pull/39) (ADR-037), [#40](https://github.com/oniriumagency/social/pull/40) (ADR-038), [#41](https://github.com/oniriumagency/social/pull/41), [#42](https://github.com/oniriumagency/social/pull/42) (ADR-039), [#43](https://github.com/oniriumagency/social/pull/43) | 2026-12-26 |
 | F1-T29 | Grupos y alta anónima | pendiente | | | |
 | F1-T30 | Invitaciones anónimas de la alfa | pendiente | | | |
 | F1-T31 | Método `chip` | pendiente | | | |
