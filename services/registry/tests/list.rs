@@ -10,107 +10,12 @@ use common::*;
 
 use social_core::kinds::DAY;
 use social_core::list::{
-    ACCOUNT_VALIDITY, EPOCH, Group, LEVEL_VALIDITY, MARK, confirmed_digest, last_mark, next_mark,
+    ACCOUNT_VALIDITY, EPOCH, Group, LEVEL_VALIDITY, MARK, last_mark, next_mark,
 };
-use social_core::{Json, UnsignedEvent};
 use social_crypto::sha256;
 use social_registry::{NoProofs, Outcome, Registry, RegistryError};
 use sqlx::PgPool;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
-
-struct Acct {
-    account: u32,
-    level: i64,
-    epoch: i64,
-    valid_from: i64,
-    cut: [u8; 32],
-    code: &'static str,
-}
-
-/// Cuenta de nivel 2 que vale desde la próxima hora fija.
-fn alice(cut: [u8; 32], now: i64) -> Acct {
-    Acct {
-        account: ALICE,
-        level: 2,
-        epoch: 115,
-        valid_from: next_mark(now),
-        cut,
-        code: "alicia 115",
-    }
-}
-
-fn account(a: &Acct) -> Vec<u8> {
-    let valid_until = (a.valid_from + ACCOUNT_VALIDITY).min((a.epoch + 1) * EPOCH);
-    let mut body = vec![
-        ("proof_system", Json::Int(1)),
-        ("account", hx(&pk(a.account))),
-        ("level", Json::Int(a.level)),
-        ("epoch", Json::Int(a.epoch)),
-        ("valid_from", Json::Int(a.valid_from)),
-        ("valid_until", Json::Int(valid_until)),
-        ("cut", hx(&a.cut)),
-        ("code", hx(&element(a.code))),
-    ];
-    if a.level > 1 {
-        let until = (a.valid_from + LEVEL_VALIDITY).min(valid_until);
-        body.push(("level_until", Json::Int(until)));
-    }
-    entry("account", obj(body), &[(a.account, None)], true)
-}
-
-fn rotate(from: u32, to: u32, created_at: i64, effective_at: i64) -> Vec<u8> {
-    let event = UnsignedEvent {
-        account: pk(from),
-        signer: pk(from),
-        created_at,
-        kind: "account.rotate".into(),
-        tags: vec![],
-        content: [
-            ("new_account".to_owned(), hx(&pk(to))),
-            ("effective_at".to_owned(), Json::Int(effective_at)),
-        ]
-        .into(),
-    }
-    .sign(&key(from))
-    .unwrap();
-    let body = obj(vec![("event", event.to_json())]);
-    entry("rotate", body, &[(to, None)], false)
-}
-
-fn cancel(account: u32, rotate: &[u8; 32], now: i64) -> Vec<u8> {
-    let body = obj(vec![
-        ("account", hx(&pk(account))),
-        ("rotate", hx(rotate)),
-        ("at", Json::Int(last_mark(now))),
-    ]);
-    entry("rotate.cancel", body, &[(account, None)], false)
-}
-
-fn set_body(number: i64, witness: u32, ids: &[[u8; 32]]) -> Json {
-    let count = i64::try_from(ids.len()).unwrap();
-    obj(vec![
-        ("number", Json::Int(number)),
-        ("witnesses", Json::Array(vec![hx(&pk(witness))])),
-        ("confirmed_count", Json::Int(count)),
-        ("confirmed_digest", hx(&confirmed_digest(ids))),
-    ])
-}
-
-fn emergency(number: i64, witness: u32, ids: &[[u8; 32]]) -> Vec<u8> {
-    let body = set_body(number, witness, ids);
-    entry("witness_set.emergency", body, &[(EMERGENCY, None)], false)
-}
-
-fn confirmed(outcome: Outcome) -> Vec<u8> {
-    match outcome {
-        Outcome::Confirmed(raw) => raw,
-        Outcome::Signed { .. } => panic!("faltan testigos"),
-    }
-}
-
-async fn accept(node: &Registry, raw: &[u8], now: i64) -> Vec<u8> {
-    confirmed(node.submit(raw, now).await.unwrap())
-}
 
 async fn refuse(node: &Registry, raw: &[u8], now: i64) -> &'static str {
     code(node.submit(raw, now).await)
@@ -120,24 +25,6 @@ fn code<T: std::fmt::Debug>(result: Result<T, RegistryError>) -> &'static str {
     result.unwrap_err().code()
 }
 
-/// Inscribe a `n` personas y publica los cortes de los niveles 1 y 2. Devuelve lo
-/// confirmado, los dos cortes y una hora posterior.
-async fn populate(node: &Registry, n: u32, start: i64) -> (Vec<Vec<u8>>, [[u8; 32]; 2], i64) {
-    let mut raws = Vec::new();
-    for i in 0..n {
-        let raw = invite(100 + i, &format!("persona {i}"), start);
-        raws.push(accept(node, &raw, start).await);
-    }
-    let now = next_mark(start) + 60;
-    let mut cuts = [[0; 32]; 2];
-    for (slot, group) in cuts.iter_mut().zip([Group::Level1, Group::Level2]) {
-        let cut = confirmed(node.propose_cut(group, now).await.unwrap().unwrap());
-        *slot = id_of(&cut);
-        raws.push(cut);
-    }
-    (raws, cuts, now)
-}
-
 #[sqlx::test]
 async fn without_a_proof_system_nothing_is_accepted(pool: PgPool) {
     let node = node_with(&pool, &[WITNESS], Arc::new(NoProofs), WITNESS);
@@ -145,7 +32,7 @@ async fn without_a_proof_system_nothing_is_accepted(pool: PgPool) {
     assert_eq!(refuse(&node, &raw, T0).await, "E_PROOF_UNAVAILABLE");
     assert_eq!(code(node.import(&raw, T0).await), "E_PROOF_UNAVAILABLE");
     let set = emergency(2, NEW_WITNESS, &[]);
-    let applied = node.apply_witness_set(&set, &[]).await;
+    let applied = node.apply_witness_set(&set, &[], T0).await;
     assert_eq!(code(applied), "E_PROOF_UNAVAILABLE");
     let proposed = node.propose_witness_set(&[pk(NEW_WITNESS)], T0).await;
     assert_eq!(code(proposed), "E_PROOF_UNAVAILABLE");
@@ -459,13 +346,13 @@ async fn a_new_witness_set_retires_the_old_one(_: PgPoolOptions, options: PgConn
     let next = invite(101, "b", T0);
     assert_eq!(refuse(&old, &next, T0).await, "E_NOT_WITNESS");
     // Al otro nodo le falta una entrada: primero la recibe y después cambia de testigos.
-    let early = new.apply_witness_set(&set, &ids).await;
+    let early = new.apply_witness_set(&set, &ids, T0).await;
     assert_eq!(code(early), "E_LIST_INCOMPLETE");
-    let lying = new.apply_witness_set(&set, &[]).await;
+    let lying = new.apply_witness_set(&set, &[], T0).await;
     assert_eq!(code(lying), "E_DIGEST_MISMATCH");
     new.import(&kept, T0).await.unwrap();
-    assert!(new.apply_witness_set(&set, &ids).await.unwrap());
-    assert!(!new.apply_witness_set(&set, &ids).await.unwrap());
+    assert!(new.apply_witness_set(&set, &ids, T0).await.unwrap());
+    assert!(!new.apply_witness_set(&set, &ids, T0).await.unwrap());
     let raw = accept(&new, &next, T0).await;
     assert!(old.import(&raw, T0).await.unwrap());
     // Lo ocupado antes del cambio sigue ocupado.
@@ -494,14 +381,17 @@ async fn the_emergency_key_beats_a_stolen_witness(_: PgPoolOptions, options: PgC
         other.import(&good, T0).await.unwrap();
         if schema == "ladron_antes" {
             other.import(&bad, T0).await.unwrap();
-            other.apply_witness_set(&thief_set, &bad_ids).await.unwrap();
-            assert!(other.apply_witness_set(&owner_set, &ids).await.unwrap());
+            other
+                .apply_witness_set(&thief_set, &bad_ids, T0)
+                .await
+                .unwrap();
+            assert!(other.apply_witness_set(&owner_set, &ids, T0).await.unwrap());
         } else {
-            other.apply_witness_set(&owner_set, &ids).await.unwrap();
+            other.apply_witness_set(&owner_set, &ids, T0).await.unwrap();
         }
         let refused = other.import(&bad, T0).await;
         assert_eq!(code(refused), "E_WITNESS_SET_RETIRED");
-        let refused = other.apply_witness_set(&thief_set, &bad_ids).await;
+        let refused = other.apply_witness_set(&thief_set, &bad_ids, T0).await;
         assert_eq!(code(refused), "E_WITNESS_SET_SUCCESSOR");
         // El testigo nuevo puede volver a firmar la invitación que el ladrón gastó.
         accept(&other, &invite(101, "c", T0), T0).await;
@@ -528,4 +418,35 @@ async fn with_several_witnesses_each_one_signs_once(pool: PgPool) {
     assert!(matches!(set.unwrap(), Outcome::Signed { set: 1, .. }));
     let late = invite(101, "c", T0);
     assert_eq!(refuse(&node, &late, T0).await, "E_WITNESS_SET_RETIRED");
+}
+
+/// Solo pasa si más de dos tercios de los testigos hacen trampa. Las dos entradas quedan
+/// como prueba, y todos los nodos se quedan con lo mismo sin importar el orden.
+#[sqlx::test]
+async fn contradictions_end_the_same_in_every_node(_: PgPoolOptions, options: PgConnectOptions) {
+    let mut raws = Vec::new();
+    for (schema, who) in [("cara", "a"), ("cruz", "b")] {
+        let cheater = peer(&options, schema, WITNESS).await;
+        raws.push(accept(&cheater, &invite(100, who, T0), T0).await);
+    }
+    let admin = PgPool::connect_with(options.clone()).await.unwrap();
+    let mut claims = Vec::new();
+    for schema in ["uno", "dos"] {
+        let node = peer(&options, schema, WITNESS).await;
+        for raw in &raws {
+            assert!(node.import(raw, T0).await.unwrap());
+        }
+        raws.reverse();
+        assert_eq!(node.ids().await.unwrap().len(), 2);
+        let third = invite(100, "c", T0);
+        assert_eq!(refuse(&node, &third, T0).await, "E_CODE_USED");
+        let query = format!("SELECT slot, value FROM {schema}.claims ORDER BY slot");
+        let rows: Vec<(Vec<u8>, Vec<u8>)> = sqlx::query_as(sqlx::AssertSqlSafe(query))
+            .fetch_all(&admin)
+            .await
+            .unwrap();
+        claims.push(rows);
+    }
+    assert_eq!(claims[0].len(), 3);
+    assert_eq!(claims[0], claims[1]);
 }

@@ -13,7 +13,8 @@ use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use common::*;
-use social_core::list::MARK;
+use social_core::kinds::DAY;
+use social_core::list::{MARK, last_mark};
 use social_link::{Command, Event};
 use social_registry::Registry;
 use social_registry::node::{Clock, KnownNode, Node, NodeConfig, Status};
@@ -107,7 +108,10 @@ async fn until(what: &str, mut ready: impl AsyncFnMut() -> bool) {
 }
 
 async fn connected(node: &Node, nodes: usize) {
-    until("conexión", async || node.status().nodes == nodes).await;
+    until("conexión", async || {
+        node.status().nodes == nodes && node.status().synced
+    })
+    .await;
 }
 
 async fn has(list: &Registry, ids: &[[u8; 32]]) {
@@ -130,10 +134,11 @@ async fn an_entry_reaches_the_witness_and_every_node(_: PgPoolOptions, options: 
     // El último solo conoce al del medio, y el del medio arranca antes que el testigo.
     let m = net.start(&middle, 60, at_m, &[(WITNESS, at_w)]).await;
     let _f = net.start(&far, 61, free_addr(), &[(60, at_m)]).await;
-    connected(&m, 1).await;
+    until("conexión", async || m.status().nodes == 1).await;
     let raw = invite(100, "a", T0);
+    // El otro no sirve para saber si le falta algo.
     let early = m.publish(&raw).await.unwrap_err();
-    assert_eq!(early.code(), "E_WITNESSES_UNAVAILABLE");
+    assert_eq!(early.code(), "E_NODE_BEHIND");
 
     let w = net.start(&witness, WITNESS, at_w, &[]).await;
     connected(&m, 2).await;
@@ -157,7 +162,8 @@ async fn an_entry_reaches_the_witness_and_every_node(_: PgPoolOptions, options: 
         Status {
             door: true,
             listening: true,
-            nodes: 1
+            nodes: 1,
+            synced: true,
         }
     );
 }
@@ -170,11 +176,14 @@ async fn one_of_four_witnesses_may_be_missing(_: PgPoolOptions, options: PgConne
     let mut known = Vec::new();
     for (schema, me) in [("a", WITNESS), ("b", 60), ("c", 61)] {
         let (list, addr) = (net.list(schema, me).await, free_addr());
-        witnesses.push((net.start(&list, me, addr, &[]).await, list));
+        witnesses.push((net.start(&list, me, addr, &known).await, list));
         known.push((me, addr));
     }
     let node = net.start(&here, 70, free_addr(), &known).await;
     connected(&node, 3).await;
+    for (witness, _) in &witnesses {
+        connected(witness, 3).await;
+    }
     let raw = invite(100, "a", T0);
     node.publish(&raw).await.unwrap();
     for (_, list) in &witnesses {
@@ -305,6 +314,7 @@ async fn the_status_tells_when_the_door_dies(_: PgPoolOptions, options: PgConnec
         door: false,
         listening: false,
         nodes: 0,
+        synced: true,
     };
     until("portero cerrado", async || node.status() == down).await;
     // La lista sigue sirviendo.
@@ -338,4 +348,147 @@ async fn many_entries_at_once_wait_their_turn(_: PgPoolOptions, options: PgConne
     }
     has(&witness, &ids).await;
     has(&other, &ids).await;
+}
+
+/// Llena una lista: inscripciones, cortes, un alta, un cambio de llave cancelado y otro
+/// pedido. Devuelve una hora 90 días posterior.
+async fn months(list: &Registry) -> i64 {
+    let (_, cuts, now) = populate(list, 20, T0).await;
+    accept(list, &account(&alice(cuts[1], now)), now).await;
+    let effective_at = last_mark(now) + 13 * MARK;
+    let first = rotate(ALICE, ALICE_NEW, now, effective_at);
+    accept(list, &first, now).await;
+    accept(list, &cancel(ALICE, &id_of(&first), now), now).await;
+    accept(list, &rotate(ALICE, BOB, now, effective_at), now).await;
+    now + 90 * DAY
+}
+
+#[sqlx::test]
+async fn a_node_that_was_off_for_months_catches_up(_: PgPoolOptions, options: PgConnectOptions) {
+    let net = Net::new(options, &[WITNESS]);
+    let (witness, away, old) = (
+        net.list("a", WITNESS).await,
+        net.list("b", 60).await,
+        net.list("c", 61).await,
+    );
+    // Lo último que supo uno de ellos antes de apagarse.
+    let known = accept(&witness, &invite(99, "primera", T0), T0).await;
+    away.import(&known, T0).await.unwrap();
+    let now = months(&witness).await;
+    // Mientras tanto cambiaron los testigos, y siguieron entrando personas.
+    let set = witness.propose_witness_set(&[pk(NEW_WITNESS)], now).await;
+    confirmed(set.unwrap());
+    let next = Arc::new(peer_with(&net.options, "d", &[WITNESS], NEW_WITNESS).await);
+    net.time.store(now, Ordering::Relaxed);
+    let (at_w, at_n) = (free_addr(), free_addr());
+    let _w = net.start(&witness, WITNESS, at_w, &[]).await;
+    // El testigo nuevo empieza de cero.
+    let n = net
+        .start(&next, NEW_WITNESS, at_n, &[(WITNESS, at_w)])
+        .await;
+    connected(&n, 1).await;
+    n.publish(&invite(400, "tarde", now)).await.unwrap();
+
+    let a = net
+        .start(&away, 60, free_addr(), &[(NEW_WITNESS, at_n)])
+        .await;
+    let o = net
+        .start(&old, 61, free_addr(), &[(NEW_WITNESS, at_n)])
+        .await;
+    connected(&a, 1).await;
+    connected(&o, 1).await;
+    let all = next.summary().await.unwrap();
+    assert_eq!(all.set, 2);
+    assert!(next.ids().await.unwrap().len() >= 27);
+    for list in [&away, &old] {
+        assert_eq!(list.summary().await.unwrap(), all);
+        assert_eq!(list.settle(now).await.unwrap(), 0);
+    }
+    until("testigo viejo al día", async || {
+        witness.summary().await.unwrap() == all
+    })
+    .await;
+    // Y siguen recibiendo lo nuevo.
+    let raw = invite(401, "otra", now);
+    a.publish(&raw).await.unwrap();
+    has(&old, &[id_of(&raw)]).await;
+}
+
+/// Un nodo apagado con el conjunto del ladrón vuelve al del dueño, y recupera lo que solo
+/// tenía el dueño.
+#[sqlx::test]
+async fn catching_up_undoes_a_stolen_witness(_: PgPoolOptions, options: PgConnectOptions) {
+    let net = Net::new(options, &[WITNESS]);
+    let stolen = net.list("a", WITNESS).await;
+    let (owner, victim) = (net.list("b", 60).await, net.list("c", 61).await);
+    let shared = accept(&stolen, &invite(100, "a", T0), T0).await;
+    let late = accept(&stolen, &invite(102, "b", T0), T0).await;
+    owner.import(&shared, T0).await.unwrap();
+    owner.import(&late, T0).await.unwrap();
+    let ids = owner.ids().await.unwrap();
+    let owner_set = emergency(2, NEW_WITNESS, &ids);
+    assert!(owner.apply_witness_set(&owner_set, &ids, T0).await.unwrap());
+
+    // La víctima no conoce `late`, y aplicó el conjunto del ladrón.
+    victim.import(&shared, T0).await.unwrap();
+    let known = victim.ids().await.unwrap();
+    let thief = peer_with(&net.options, "d", &[WITNESS], WITNESS).await;
+    thief.import(&shared, T0).await.unwrap();
+    let thief_set = thief.propose_witness_set(&[pk(THIEF)], T0).await;
+    let thief_set = confirmed(thief_set.unwrap());
+    assert!(
+        victim
+            .apply_witness_set(&thief_set, &known, T0)
+            .await
+            .unwrap()
+    );
+
+    let addr = free_addr();
+    let _o = net.start(&owner, 60, addr, &[]).await;
+    let v = net.start(&victim, 61, free_addr(), &[(60, addr)]).await;
+    connected(&v, 1).await;
+    assert_eq!(
+        victim.summary().await.unwrap(),
+        owner.summary().await.unwrap()
+    );
+    assert_eq!(victim.witness_sets().await.unwrap(), vec![owner_set]);
+}
+
+/// Sin haber comparado su lista con nadie, un nodo no recibe altas (ADR-030, punto 8).
+#[sqlx::test]
+async fn a_node_that_is_behind_takes_no_entries(_: PgPoolOptions, options: PgConnectOptions) {
+    let net = Net::new(options, &[WITNESS]);
+    let list = net.list("a", 60).await;
+    let node = net.start(&list, 60, free_addr(), &[]).await;
+    let error = node.publish(&invite(100, "a", T0)).await.unwrap_err();
+    assert_eq!(error.code(), "E_NODE_BEHIND");
+}
+
+/// Un nodo cualquiera puede contestar el mismo resumen, pero eso no deja a otro al día: le
+/// serviría para que un testigo atrasado firmara con una lista vieja.
+#[sqlx::test]
+async fn a_stranger_cannot_say_that_nothing_is_missing(
+    _: PgPoolOptions,
+    options: PgConnectOptions,
+) {
+    let net = Net::new(options, &[WITNESS, 60]);
+    let (late, stranger) = (net.list("a", WITNESS).await, net.list("b", THIEF).await);
+    let addr = free_addr();
+    let w = net.start(&late, WITNESS, addr, &[]).await;
+    let _s = net
+        .start(&stranger, THIEF, free_addr(), &[(WITNESS, addr)])
+        .await;
+    until("conexión", async || w.status().nodes == 1).await;
+    // Unas cuantas comparaciones: hay una cada 20 revisiones.
+    let limit = Instant::now() + Duration::from_secs(8);
+    while Instant::now() < limit {
+        assert!(!w.status().synced);
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let refused = w.publish(&invite(100, "a", T0)).await.unwrap_err();
+    assert_eq!(refused.code(), "E_NODE_BEHIND");
+    assert_eq!(
+        late.summary().await.unwrap(),
+        stranger.summary().await.unwrap()
+    );
 }

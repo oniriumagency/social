@@ -3,6 +3,7 @@
 //!
 //! No escribe registros ni guarda direcciones IP (I-4).
 
+mod catchup;
 mod door;
 mod wire;
 
@@ -25,12 +26,21 @@ use wire::{MAX_ENTRY_IN_MESSAGE, MAX_NEW_ENTRY, PASS_VALIDITY, Pass, Reply, Requ
 
 use crate::{Outcome, Registry, RegistryError};
 
-/// Cada cuánto conviene revisar las conexiones y los cortes pendientes.
+/// Cada cuánto conviene revisar las conexiones y los cortes pendientes. Cada 20 revisiones,
+/// el nodo compara su lista con la de los demás.
 pub const DEFAULT_TICK: Duration = Duration::from_secs(30);
+/// Revisiones entre dos comparaciones de la lista.
+const TICKS_PER_CATCH_UP: u32 = 20;
+/// Nodos con los que se pone al día a la vez.
+const CATCHING_UP: usize = 2;
+/// Lo que dura como mucho con un nodo. La próxima vez sigue donde quedó.
+const CATCH_UP_LIMIT: Duration = Duration::from_secs(20 * 60);
+/// Sin comparar su lista en este tiempo, un nodo no recibe altas ni firma (ADR-030, punto 8).
+const FRESH: i64 = 24 * 3_600;
 /// Una conexión que no dice quién es en este tiempo se corta.
 const HELLO_DEADLINE: i64 = 60;
 /// Entradas confirmadas en espera de salir hacia un nodo. Las que no caben se pierden, y ese
-/// nodo las pide al ponerse al día.
+/// nodo las recibe al comparar las listas.
 const OUTBOX: usize = 256;
 /// Peticiones a la vez a un mismo nodo. El portero admite 4 (`docs/08` §3.1) y rechaza las
 /// demás; la que queda libre es para `hello`. Las que no caben esperan turno.
@@ -77,6 +87,8 @@ pub enum NodeError {
     Rejected(String),
     /// No contestaron testigos suficientes. Vale volver a intentarlo con la misma entrada.
     WitnessesUnavailable,
+    /// Este nodo todavía se está poniendo al día.
+    Behind,
 }
 
 impl NodeError {
@@ -88,6 +100,7 @@ impl NodeError {
             Self::Registry(e) => e.code(),
             Self::Rejected(code) => code,
             Self::WitnessesUnavailable => "E_WITNESSES_UNAVAILABLE",
+            Self::Behind => BEHIND,
         }
     }
 }
@@ -106,6 +119,9 @@ impl From<RegistryError> for NodeError {
     }
 }
 
+/// Código de un nodo que se está poniendo al día.
+const BEHIND: &str = "E_NODE_BEHIND";
+
 /// Lo que la interfaz necesita saber de las dos mitades del nodo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Status {
@@ -115,11 +131,16 @@ pub struct Status {
     pub listening: bool,
     /// Nodos conectados que ya dijeron quiénes son.
     pub nodes: usize,
+    /// Comparó su lista en las últimas 24 horas con un nodo conocido o un testigo, o es el
+    /// testigo único.
+    pub synced: bool,
 }
 
 struct Peer {
     since: i64,
     pass: Option<Pass>,
+    /// Ya sabe quién es este nodo, así que se le puede pedir algo sin que corte.
+    open: bool,
     /// Lo que se le envía, de una en una y en orden: una entrada va después de las que cita.
     outbox: mpsc::Sender<Arc<Vec<u8>>>,
     turns: Arc<Semaphore>,
@@ -137,6 +158,13 @@ struct Inner {
     listening: AtomicBool,
     /// Hora fija de los últimos cortes hechos.
     cuts_at: AtomicI64,
+    /// Este nodo es el testigo único.
+    alone: AtomicBool,
+    /// Una sola pasada a la vez por lo que está en espera.
+    settling: Semaphore,
+    /// Última vez que tuvo todo lo que tenía un nodo de confianza para esto.
+    synced_at: AtomicI64,
+    catching_up: Semaphore,
 }
 
 /// Un nodo en marcha. Al soltar todas sus copias se cierra, y con él su portero.
@@ -178,6 +206,10 @@ impl Node {
             alive: AtomicBool::new(true),
             listening: AtomicBool::new(false),
             cuts_at: AtomicI64::new(i64::MIN),
+            alone: AtomicBool::new(false),
+            settling: Semaphore::new(1),
+            synced_at: AtomicI64::new(i64::MIN),
+            catching_up: Semaphore::new(CATCHING_UP),
         });
         let main = tokio::spawn(run(Arc::clone(&inner), events, config.tick));
         Ok(Self { inner, main })
@@ -200,6 +232,7 @@ impl Node {
             door: inner.alive.load(Ordering::Relaxed),
             listening: inner.listening.load(Ordering::Relaxed),
             nodes: inner.identified().len(),
+            synced: inner.is_fresh() || inner.alone.load(Ordering::Relaxed),
         }
     }
 }
@@ -210,6 +243,8 @@ async fn run(inner: Arc<Inner>, mut events: mpsc::Receiver<Event>, every: Durati
     let mut tasks = JoinSet::new();
     let mut tick = tokio::time::interval(every);
     let mut review: Option<AbortHandle> = None;
+    let mut compare = tokio::time::interval(every * TICKS_PER_CATCH_UP);
+    let mut comparing: Option<AbortHandle> = None;
     loop {
         let event = tokio::select! {
             event = events.recv() => event,
@@ -218,6 +253,13 @@ async fn run(inner: Arc<Inner>, mut events: mpsc::Receiver<Event>, every: Durati
                 if review.as_ref().is_none_or(AbortHandle::is_finished) {
                     let inner = Arc::clone(&inner);
                     review = Some(tasks.spawn(async move { inner.tick().await }));
+                }
+                continue;
+            }
+            _ = compare.tick() => {
+                if comparing.as_ref().is_none_or(AbortHandle::is_finished) {
+                    let inner = Arc::clone(&inner);
+                    comparing = Some(tasks.spawn(async move { inner.compare_lists().await }));
                 }
                 continue;
             }
@@ -233,6 +275,7 @@ async fn run(inner: Arc<Inner>, mut events: mpsc::Receiver<Event>, every: Durati
                     let new = Peer {
                         since,
                         pass: None,
+                        open: false,
                         outbox,
                         turns: Arc::new(Semaphore::new(TURNS)),
                     };
@@ -242,7 +285,11 @@ async fn run(inner: Arc<Inner>, mut events: mpsc::Receiver<Event>, every: Durati
                 }
                 // Se presenta quien llama; el otro contesta.
                 if let Some(addr) = dialed {
-                    tasks.spawn(async move { task_inner.hello(peer, Some(addr)).await });
+                    tasks.spawn(async move {
+                        if task_inner.hello(peer, Some(addr)).await {
+                            task_inner.catch_up(peer).await;
+                        }
+                    });
                 }
             }
             Some(Event::Disconnected { peer }) => {
@@ -266,16 +313,32 @@ impl Inner {
         (self.clock)()
     }
 
-    /// Nodos conectados con autorización vigente.
+    /// Nodos conectados con autorización vigente en los dos sentidos.
     fn identified(&self) -> Vec<(TransportKey, [u8; 32])> {
         let now = self.now();
         lock(&self.peers)
             .iter()
             .filter_map(|(peer, p)| {
                 let pass = p.pass.as_ref().filter(|pass| pass.expires_at >= now)?;
-                Some((*peer, pass.node))
+                p.open.then_some((*peer, pass.node))
             })
             .collect()
+    }
+
+    /// Dijo quién es y su autorización sigue vigente.
+    fn is_known(&self, peer: &TransportKey) -> bool {
+        let now = self.now();
+        lock(&self.peers)
+            .get(peer)
+            .and_then(|p| p.pass.as_ref())
+            .is_some_and(|pass| pass.expires_at >= now)
+    }
+
+    /// Anota que `peer` ya sabe quién es este nodo. Verdadero si es la primera vez.
+    fn open(&self, peer: &TransportKey) -> bool {
+        lock(&self.peers)
+            .get_mut(peer)
+            .is_some_and(|p| !std::mem::replace(&mut p.open, true))
     }
 
     /// Anota quién es un nodo. Falso si la autorización no vale para esta conexión.
@@ -301,7 +364,7 @@ impl Inner {
     }
 
     /// No espera turno: renovar la autorización no puede depender de lo que haya en cola.
-    async fn hello(&self, peer: TransportKey, dialed: Option<SocketAddr>) {
+    async fn hello(&self, peer: TransportKey, dialed: Option<SocketAddr>) -> bool {
         let mine = Pass::new(&self.key, &self.transport, self.now());
         let body = Request::Hello(mine).encode();
         let reply = self.door.request(peer, body).await;
@@ -316,20 +379,57 @@ impl Inner {
             }
             _ => false,
         };
-        if !ok {
+        if ok {
+            self.open(&peer);
+        } else {
             self.door.send(Command::Disconnect { peer }).await;
         }
+        ok
+    }
+
+    /// Comparó su lista hace poco.
+    fn is_fresh(&self) -> bool {
+        self.now()
+            .checked_sub(self.synced_at.load(Ordering::Relaxed))
+            .is_some_and(|age| age <= FRESH)
+    }
+
+    /// Puede recibir altas y firmar. El testigo único siempre puede: sin él la lista no
+    /// avanza, así que no hay nada nuevo que esperar.
+    async fn is_ready(&self) -> Result<bool, RegistryError> {
+        Ok(self.is_fresh() || self.registry.witnesses().await?.1 == [self.me()])
+    }
+
+    fn me(&self) -> [u8; 32] {
+        self.key.verifying_key().to_bytes()
+    }
+
+    async fn compare_lists(self: &Arc<Self>) {
+        let mut nodes = JoinSet::new();
+        for (peer, _) in self.identified() {
+            let inner = Arc::clone(self);
+            nodes.spawn(async move { inner.catch_up(peer).await });
+        }
+        while nodes.join_next().await.is_some() {}
     }
 
     async fn answer(&self, id: u64, peer: TransportKey, body: &[u8]) {
         let request = Request::decode(body);
-        let known = self.identified().iter().any(|(p, _)| *p == peer);
+        let known = self.is_known(&peer);
+        // Quien pide algo ya recibió el `Hello` de este nodo.
+        let is_new = known && !matches!(request, Some(Request::Hello(_))) && self.open(&peer);
         let reply = match request {
             Some(Request::Hello(pass)) if self.identify(&peer, pass.clone()) => {
                 Reply::Hello(Pass::new(&self.key, &self.transport, self.now()))
             }
             Some(Request::Sign(raw)) if known => self.sign(&raw).await,
             Some(Request::Confirmed(raw)) if known => self.receive(&raw, &peer).await,
+            Some(
+                request @ (Request::Summary
+                | Request::WitnessSet(_)
+                | Request::Ids { .. }
+                | Request::Entry { .. }),
+            ) if known => self.serve(request).await,
             // Mensaje roto, autorización falsa o alguien que no se presentó.
             _ => {
                 self.door.send(Command::Refuse { id }).await;
@@ -339,11 +439,19 @@ impl Inner {
         };
         let body = reply.encode();
         self.door.send(Command::Respond { id, body }).await;
+        if is_new {
+            self.catch_up(peer).await;
+        }
     }
 
     async fn sign(&self, raw: &[u8]) -> Reply {
         if raw.len() > MAX_NEW_ENTRY {
             return Reply::Error(ErrorCode::EntryTooLarge.as_str().to_owned());
+        }
+        match self.is_ready().await {
+            Ok(true) => {}
+            Ok(false) => return Reply::Error(BEHIND.to_owned()),
+            Err(e) => return Reply::Error(e.code().to_owned()),
         }
         match self.registry.submit(raw, self.now()).await {
             Ok(Outcome::Confirmed(raw)) => {
@@ -361,10 +469,30 @@ impl Inner {
             Ok(new) => {
                 if new {
                     self.spread(raw, Some(from));
+                    // Puede ser lo que esperaba otra que llegó antes.
+                    // Si ya hay una pasada en marcha, lo recoge ella o la comparación.
+                    if let Ok(_one) = self.settling.try_acquire()
+                        && let Err(e) = self.registry.settle(self.now()).await
+                    {
+                        return Reply::Error(e.code().to_owned());
+                    }
                 }
                 Reply::Done
             }
-            Err(e) => Reply::Error(e.code().to_owned()),
+            Err(e) => {
+                if e.may_resolve() {
+                    self.keep(raw).await;
+                }
+                Reply::Error(e.code().to_owned())
+            }
+        }
+    }
+
+    /// Deja en espera una entrada que llegó antes que lo que cita.
+    async fn keep(&self, raw: &[u8]) {
+        if let Ok(id) = self.registry.check(raw).await {
+            // Si falla, llega otra vez al comparar las listas.
+            let _ = self.registry.stage(raw, &id).await;
         }
     }
 
@@ -397,8 +525,11 @@ impl Inner {
                 ErrorCode::EntryTooLarge.as_str().to_owned(),
             ));
         }
+        if !self.is_ready().await? {
+            return Err(NodeError::Behind);
+        }
         let (set, witnesses) = self.registry.witnesses().await?;
-        let me = self.key.verifying_key().to_bytes();
+        let me = self.me();
         let mut signatures = Vec::new();
         if witnesses.contains(&me) {
             match self.registry.submit(raw, self.now()).await? {
@@ -482,8 +613,8 @@ impl Inner {
     /// gastado sin confirmar ninguno.
     async fn cut(&self, now: i64) {
         let mark = last_mark(now);
-        let me = self.key.verifying_key().to_bytes();
-        let alone = matches!(self.registry.witnesses().await, Ok((_, w)) if w == [me]);
+        let alone = matches!(self.registry.witnesses().await, Ok((_, w)) if w == [self.me()]);
+        self.alone.store(alone, Ordering::Relaxed);
         if !alone || self.cuts_at.load(Ordering::Relaxed) >= mark {
             return;
         }

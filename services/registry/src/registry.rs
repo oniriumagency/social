@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use social_core::list::{
-    Body, Entry, Group, ListContext, RotationRecord, check_entry, check_reception,
+    Body, Entry, Group, ListContext, RotationRecord, WitnessSet, check_entry, check_reception,
     check_witness_set_replacement, confirmed_digest, last_mark, level_at, witness_message,
 };
 use social_core::{ErrorCode, Json};
@@ -44,8 +44,8 @@ pub enum Outcome {
 
 /// La lista de un nodo.
 pub struct Registry {
-    pool: PgPool,
-    genesis: Genesis,
+    pub(crate) pool: PgPool,
+    pub(crate) genesis: Genesis,
     proofs: Arc<dyn ProofSystem>,
     witness: Option<SigningKey>,
 }
@@ -166,7 +166,7 @@ impl Registry {
         let entry = check_entry(&raw, &sets)?;
         let outcome = self.sign_checked(&mut tx, &sets, &entry, &raw, now).await?;
         if let Outcome::Confirmed(raw) = &outcome {
-            self.apply_set(&mut tx, &sets, raw, &ids).await?;
+            self.apply_set(&mut tx, &sets, raw, &ids, now).await?;
         }
         tx.commit().await?;
         Ok(outcome)
@@ -220,7 +220,7 @@ impl Registry {
             let cut = rules::check_proof(tx, sets, &*self.proofs, entry, now, true).await?;
             check_reception(entry, now)?;
             rules::check_before_signing(tx, sets, entry, cut, now).await?;
-            store::put_claims(tx, entry).await?;
+            store::put_claims(tx, entry, false).await?;
             store::mark_signed(tx, entry.id()).await?;
         }
         let signature = key.sign(&witness_message(set, entry.id())).to_bytes();
@@ -274,8 +274,9 @@ impl Registry {
     }
 
     /// Aplica un cambio de testigos confirmado, o uno de emergencia. `ids` son los
-    /// identificadores que fija su huella; todos deben estar ya en este nodo. Descarta lo que
-    /// no esté entre ellos. Devuelve `false` si ya estaba.
+    /// identificadores que fija su huella; todos deben estar ya en este nodo, guardados o en
+    /// espera ([`Self::stage`]). Descarta lo que no esté entre ellos. Devuelve `false` si ya
+    /// estaba.
     ///
     /// # Errors
     /// El código de la primera regla que falle.
@@ -283,11 +284,12 @@ impl Registry {
         &self,
         raw: &[u8],
         ids: &[[u8; 32]],
+        now: i64,
     ) -> Result<bool, RegistryError> {
         self.require_proofs()?;
         let mut tx = store::begin(&self.pool).await?;
         let sets = store::load_sets(&mut tx, &self.genesis).await?;
-        let applied = self.apply_set(&mut tx, &sets, raw, ids).await?;
+        let applied = self.apply_set(&mut tx, &sets, raw, ids, now).await?;
         tx.commit().await?;
         Ok(applied)
     }
@@ -298,27 +300,12 @@ impl Registry {
         sets: &Sets,
         raw: &[u8],
         ids: &[[u8; 32]],
+        now: i64,
     ) -> Result<bool, RegistryError> {
         let entry = check_entry(raw, sets)?;
-        let set = match entry.body() {
-            Body::EmergencyWitnessSet(w) => w,
-            Body::WitnessSet(w) if entry.confirmation().is_some() => w,
-            Body::WitnessSet(_) => {
-                return Err(core_error(
-                    ErrorCode::WitnessQuorum,
-                    "el cambio de testigos no está confirmado",
-                )
-                .into());
-            }
-            _ => return Err(RuleCode::ClassNotAccepted.into()),
+        let Some(set) = successor(tx, sets, &entry).await? else {
+            return Ok(false);
         };
-        if let Some(current) = store::raw_witness_set(tx, set.number).await? {
-            let current = check_entry(&current, sets)?;
-            if current.id() == entry.id() {
-                return Ok(false);
-            }
-            check_witness_set_replacement(&current, &entry)?;
-        }
         let mut ids = ids.to_vec();
         ids.sort_unstable();
         ids.dedup();
@@ -327,7 +314,24 @@ impl Registry {
         {
             return Err(RuleCode::DigestMismatch.into());
         }
-        store::replace_from(tx, set.number, &ids).await?;
+        store::discard_from(tx, set.number, &ids).await?;
+        // Lo que faltaba y ya se descargó, con los testigos de entonces.
+        let sets = store::load_sets(tx, &self.genesis).await?;
+        for id in store::staged_ids(tx).await? {
+            if ids.binary_search(&id).is_ok()
+                && store::raw_entry(tx, &id).await?.is_none()
+                && let Some(raw) = store::raw_staged(tx, &id).await?
+            {
+                // Falla si la confirmó un conjunto que se acaba de descartar.
+                let entry = check_entry(&raw, &sets)?;
+                rules::check_proof(tx, &sets, &*self.proofs, &entry, now, false).await?;
+                store::insert(tx, &sets, &entry, &raw).await?;
+            }
+        }
+        store::require_all(tx, set.number, &ids).await?;
+        // También lo que no estaba en `ids`. Lo que aún sirva para el conjunto nuevo se vuelve
+        // a descargar.
+        store::unstage(tx, None).await?;
         store::insert_witness_set(tx, entry.id(), set, raw).await?;
         let sets = store::load_sets(tx, &self.genesis).await?;
         store::rebuild_claims(tx, &sets).await?;
@@ -428,6 +432,34 @@ impl Registry {
             Err(RuleCode::ProofUnavailable.into())
         }
     }
+}
+
+/// El cambio de testigos que trae `entry`, si se puede aplicar. `None` si ya se aplicó.
+pub(crate) async fn successor<'e>(
+    conn: &mut PgConnection,
+    sets: &Sets,
+    entry: &'e Entry,
+) -> Result<Option<&'e WitnessSet>, RegistryError> {
+    let set = match entry.body() {
+        Body::EmergencyWitnessSet(w) => w,
+        Body::WitnessSet(w) if entry.confirmation().is_some() => w,
+        Body::WitnessSet(_) => {
+            return Err(core_error(
+                ErrorCode::WitnessQuorum,
+                "el cambio de testigos no está confirmado",
+            )
+            .into());
+        }
+        _ => return Err(RuleCode::ClassNotAccepted.into()),
+    };
+    if let Some(current) = store::raw_witness_set(conn, set.number).await? {
+        let current = check_entry(&current, sets)?;
+        if current.id() == entry.id() {
+            return Ok(None);
+        }
+        check_witness_set_replacement(&current, entry)?;
+    }
+    Ok(Some(set))
 }
 
 fn hex_json(bytes: &[u8]) -> Json {

@@ -120,20 +120,26 @@ Está en `services/registry` (`node`). Cada mensaje es un byte de tipo y los cam
 | 1 `Hello` | Llave del nodo (32), `expires_at` (8, el byte alto primero) y firma (64) | 1 `Hello`, con los mismos campos del otro |
 | 2 `Sign` | Una entrada sin confirmar | 3 `Signed`: conjunto (8) y firma (64); o 4 `Confirmed`, con la entrada confirmada |
 | 3 `Confirmed` | Una entrada confirmada | 2 `Done` |
+| 4 `Summary` | Nada | 6 `Summary`: conjunto (8), `id` del cambio (32) y huella de lo confirmado (32) |
+| 5 `WitnessSet` | Número (8) | 7 `WitnessSet`, con sus bytes |
+| 6 `Ids` | Conjunto límite (8) y último identificador conocido (32) | 8 `Ids`: los siguientes, en orden, hasta 32 000 |
+| 7 `Entry` | Identificador (32) y byte desde el que falta (4) | 9 `Part`: tamaño total (4) y hasta 1 MiB |
 
-A `Sign` y `Confirmed` se puede contestar también 5 `Error`, con un código estable.
+A las peticiones 5 y 7 se contesta 10 `Missing` si no se tiene. A todas menos `Hello` se puede contestar también 5 `Error`, con un código estable.
 
 - **Quién es cada nodo.** `Hello` firma `SHA-256(JCS(["social/node/v1", llave de transporte en hexadecimal, expires_at]))` con la llave del nodo. La llave de transporte no se envía: es la de esa conexión, así que copiar la firma en otra no sirve. Vale 24 horas, con 10 minutos de margen entre relojes, y se renueva a la mitad.
 - **Primero, presentarse.** Se presenta quien llama. Se corta a quien pida otra cosa antes, envíe un mensaje roto, no se presente en 60 s o conteste con una llave distinta de la conocida.
 - **Llave de un testigo.** Es la misma con la que firma la lista. Cada uso firma un dominio distinto.
+- **Quien contesta a `Hello` espera** a la primera petición del otro antes de pedirle o repartirle nada: hasta entonces no sabe si ya lo reconoce.
 - **Entrada nueva.** El nodo que la recibe la pide firmar a los testigos conectados, comprueba cada firma, y con más de dos tercios la guarda y la reparte. Si no llega a ese número contesta `E_WITNESSES_UNAVAILABLE` y vale reintentar con la misma entrada.
 - **Turnos.** El administrador hace como mucho 3 peticiones a la vez a un mismo nodo, más `Hello`. Las demás esperan.
 - **Reparto.** Todo nodo comprueba lo que recibe (I-9) y, si es nuevo, lo pasa a los demás en el mismo orden.
+- **Ponerse al día.** `06` §11.8. Con dos nodos a la vez como mucho y 20 minutos con cada uno. Si el reparto pierde algo, llega así. Un testigo debe tener configurados a otros testigos.
 - **Cortes.** Los hace el testigo único al pasar cada hora fija.
-- **Estado.** El administrador sabe si el portero vive, si escucha y cuántos nodos hay conectados, para que la interfaz diga cuál de los dos falla.
+- **Estado.** El administrador sabe si el portero vive, si escucha, cuántos nodos hay conectados y si está al día, para que la interfaz diga cuál de los dos falla.
 - **IP (I-4).** El administrador no guarda ni escribe ninguna dirección. Las que el operador configura están solo en memoria.
 
-**Falta:** ponerse al día tras una ausencia, y con ello las entradas de más de 1 MiB y lo que se pierda en el reparto; acordar los cortes entre varios testigos; el programa ejecutable, que necesita las llaves de arranque de la lista; y volver a abrir un portero que se cierra.
+**Falta:** acordar los cortes entre varios testigos; el programa ejecutable, que necesita las llaves de arranque de la lista; y volver a abrir un portero que se cierra.
 
 ## 4. Durabilidad y réplicas
 
