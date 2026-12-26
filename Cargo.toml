@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "services/*", "tools/xtask", "tools/zone-pipeline", "tools/governor-probe"]
+members = ["crates/*", "services/*", "tools/xtask", "tools/zone-pipeline", "tools/governor-probe", "tools/emergency-key"]
 # fuzz/ es un workspace aparte: cargo-fuzz exige nightly.
 # crates/social-net (el portero) también: libp2p trae criptografía propia (ADR-031).
 exclude = ["fuzz", "crates/social-net"]

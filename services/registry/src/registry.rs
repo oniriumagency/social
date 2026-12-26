@@ -142,27 +142,10 @@ impl Registry {
         now: i64,
     ) -> Result<Outcome, RegistryError> {
         self.require_proofs()?;
-        let mut keys = witnesses.to_vec();
-        keys.sort_unstable();
-        keys.dedup();
         let mut tx = store::begin(&self.pool).await?;
         let sets = store::load_sets(&mut tx, &self.genesis).await?;
         let ids = store::confirmed_ids(&mut tx).await?;
-        let raw = unsigned_entry(
-            "witness_set",
-            vec![
-                ("number", Json::Int(sets.current() + 1)),
-                (
-                    "witnesses",
-                    Json::Array(keys.iter().map(|k| hex_json(k)).collect()),
-                ),
-                (
-                    "confirmed_count",
-                    Json::Int(i64::try_from(ids.len()).unwrap_or(i64::MAX)),
-                ),
-                ("confirmed_digest", hex_json(&confirmed_digest(&ids))),
-            ],
-        );
+        let raw = unsigned_entry("witness_set", set_body(sets.current() + 1, witnesses, &ids));
         let entry = check_entry(&raw, &sets)?;
         let outcome = self.sign_checked(&mut tx, &sets, &entry, &raw, now).await?;
         if let Outcome::Confirmed(raw) = &outcome {
@@ -170,6 +153,35 @@ impl Registry {
         }
         tx.commit().await?;
         Ok(outcome)
+    }
+
+    /// Petición para la llave de emergencia (ADR-034): el conjunto `number`, con lo confirmado
+    /// antes de él que tiene este nodo. Se firma fuera de línea y se aplica con
+    /// [`Self::apply_witness_set`]. `number` es el siguiente si se perdió la llave del
+    /// testigo, o el del cambio que haya que sustituir.
+    ///
+    /// # Errors
+    /// `E_WITNESS_SET_UNKNOWN` si no se conoce el conjunto anterior a `number`.
+    pub async fn emergency_request(
+        &self,
+        witnesses: &[[u8; 32]],
+        number: i64,
+    ) -> Result<Vec<u8>, RegistryError> {
+        let mut conn = self.pool.acquire().await?;
+        let mut tx = store::snapshot(&mut conn).await?;
+        let sets = store::load_sets(&mut tx, &self.genesis).await?;
+        if sets.witness_set(number.saturating_sub(1)).is_none() {
+            return Err(core_error(
+                ErrorCode::WitnessSetUnknown,
+                "no se conoce el conjunto anterior",
+            )
+            .into());
+        }
+        let ids = store::ids_page(&mut tx, number, &[0; 32], i64::MAX).await?;
+        Ok(unsigned_entry(
+            "witness_set.emergency",
+            set_body(number, witnesses, &ids),
+        ))
     }
 
     async fn sign(&self, raw: &[u8], now: i64, own: bool) -> Result<Outcome, RegistryError> {
@@ -486,6 +498,25 @@ fn object(fields: Vec<(&str, Json)>) -> Json {
             .map(|(name, value)| (name.to_owned(), value))
             .collect(),
     )
+}
+
+/// Cuerpo de un cambio de testigos que conserva `ids`.
+fn set_body(number: i64, witnesses: &[Id], ids: &[Id]) -> Vec<(&'static str, Json)> {
+    let mut keys = witnesses.to_vec();
+    keys.sort_unstable();
+    keys.dedup();
+    vec![
+        ("number", Json::Int(number)),
+        (
+            "witnesses",
+            Json::Array(keys.iter().map(|k| hex_json(k)).collect()),
+        ),
+        (
+            "confirmed_count",
+            Json::Int(i64::try_from(ids.len()).unwrap_or(i64::MAX)),
+        ),
+        ("confirmed_digest", hex_json(&confirmed_digest(ids))),
+    ]
 }
 
 /// Entrada de una clase sin firmas de partes, en sus bytes canónicos.

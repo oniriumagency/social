@@ -518,7 +518,8 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
   - Si la roban antes, la carrera entre el ladrón y el dueño no tiene ganador claro: cualquiera de los dos puede buscar un identificador menor. Se resuelve con una versión nueva del software.
   - Lo confirmado que no conozca quien haga el cambio de emergencia deja de valer, y la app lo reenvía. Conviene hacerlo desde el nodo más al día.
   - Cambiar la llave de emergencia pide una versión nueva del software.
-  - Falta la herramienta para crearla y usarla sin conexión. Va con el servicio de F1-T28.
+  - La herramienta es `tools/emergency-key`, sin conexiones de red: crea la llave, comprueba una copia y firma la petición que prepara un nodo. Los pasos están en `docs/runbooks/llave-de-emergencia.md`.
+  - **No lleva contraseña** (decisión del responsable, 2026-12-26): olvidarla la inutilizaría justo cuando hace falta. A cambio, quien encuentre una copia puede usarla.
 - **Invariantes y amenazas.** I-3: la llave nunca toca un nodo ni el repositorio. I-8 e I-9 no cambian. `04` recoge el robo de cada llave.
 
 ## ADR-035. Cómo se hablan el portero y el administrador

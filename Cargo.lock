@@ -603,6 +603,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "emergency-key"
+version = "0.0.0"
+dependencies = [
+ "hex",
+ "social-core",
+ "social-crypto",
+]
+
+[[package]]
 name = "endi"
 version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2209,6 +2218,7 @@ dependencies = [
 name = "social-registry"
 version = "0.0.0"
 dependencies = [
+ "emergency-key",
  "hex",
  "social-core",
  "social-crypto",
