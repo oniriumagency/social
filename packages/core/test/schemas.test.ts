@@ -34,9 +34,18 @@ const kindSchemas = readdirSync(new URL("kinds/", schemaDir)).map((file) => ({
   schema: readJson(new URL(`kinds/${file}`, schemaDir)),
 }));
 
+const listSchemas = readdirSync(new URL("list/", schemaDir)).map((file) => ({
+  cls: file.replace(/\.schema\.json$/, ""),
+  schema: readJson(new URL(`list/${file}`, schemaDir)),
+}));
+
 const ajv = new Ajv2020({ strict: true, allErrors: false });
 const keywords = new Set<string>();
-for (const s of [envelopeSchema, ...kindSchemas.map((k) => k.schema)]) {
+for (const s of [
+  envelopeSchema,
+  ...kindSchemas.map((k) => k.schema),
+  ...listSchemas.map((l) => l.schema),
+]) {
   extensionKeywords(s, keywords);
 }
 for (const keyword of keywords) ajv.addKeyword(keyword);
@@ -120,5 +129,53 @@ describe("esquemas de spec/schemas frente a los vectores dorados", () => {
   it("la lista de reglas no expresables no tiene entradas sobrantes", () => {
     const names = new Set(suites.flatMap((s) => s.invalid ?? []).map((v) => v.name));
     expect(Object.keys(DECLARED_ONLY).filter((n) => !names.has(n))).toEqual([]);
+  });
+});
+
+// Lista de verificación (docs/06 §11): cada clase tiene un esquema de entrada completa.
+const validateList = new Map<string, ValidateFunction>(
+  listSchemas.map(({ cls, schema }) => [cls, ajv.compile(schema)]),
+);
+
+function listAccepts(raw: string): boolean {
+  let entry: unknown;
+  try {
+    entry = JSON.parse(raw);
+  } catch {
+    return false;
+  }
+  const validate = validateList.get((entry as { class?: string }).class ?? "");
+  return validate !== undefined && validate(entry);
+}
+
+const listSuite = JSON.parse(readVectors("list.json")) as {
+  valid: { name: string; entry: string }[];
+  invalid: { name: string; entry: string; expect: { error: string } }[];
+};
+
+const LIST_DECLARED_ONLY: Record<string, string> = {
+  "código igual al orden del campo": "x-field-element",
+  "compromiso cero": "x-field-element",
+  "invitación de arranque con otro código": "x-rules",
+  "corte sin ordenar": "x-sorted",
+  "corte número 2 sin el anterior": "x-rules",
+  "cambio de llave a la misma llave": "x-rules",
+  "cambio de llave con menos de 72 horas": "x-rules (depende de created_at)",
+  "el mismo testigo dos veces": "x-sorted",
+  "testigos sin ordenar": "x-sorted",
+};
+
+describe("esquemas de la lista frente a los vectores dorados", () => {
+  it("toda entrada válida cumple su esquema", () => {
+    expect(listSuite.valid.length).toBeGreaterThan(10);
+    expect(listSuite.valid.filter((v) => !listAccepts(v.entry)).map((v) => v.name)).toEqual([]);
+  });
+
+  it("toda entrada inválida con regla expresable incumple su esquema", () => {
+    const accepted = listSuite.invalid
+      .filter((v) => EXPRESSIBLE.has(v.expect.error) && listAccepts(v.entry))
+      .map((v) => v.name)
+      .sort();
+    expect(accepted).toEqual(Object.keys(LIST_DECLARED_ONLY).sort());
   });
 });

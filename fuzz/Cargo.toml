@@ -44,3 +44,10 @@ path = "fuzz_targets/event_build.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "list_entry"
+path = "fuzz_targets/list_entry.rs"
+test = false
+doc = false
+bench = false

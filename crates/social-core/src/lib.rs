@@ -15,10 +15,12 @@ mod event;
 mod hexfmt;
 pub mod json;
 pub mod kinds;
+pub mod list;
 pub mod schema;
 mod validate;
 pub mod vectors;
 pub mod vectors_ids;
+pub mod vectors_list;
 mod vectors_validation;
 
 pub use error::{CoreError, ErrorCode};

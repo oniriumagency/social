@@ -19,7 +19,10 @@ Especificación normativa de la versión 1 del protocolo. Las palabras DEBE, NO 
 | :-- | :-- | :-- |
 | Raíz de cuenta | Ed25519 | Identifica la cuenta. Firma delegaciones, perfil y rotación. |
 | Dispositivo | Ed25519 | Firma los eventos del día a día. |
-| Registro | Ed25519 (umbral en F5) | Firma atestaciones. |
+| Registro | Ed25519 | Firma `account.attest` hasta que F1-T28 lo sustituya por la lista (§11). |
+| Testigo | Ed25519 | Confirma entradas de la lista (§11). No puede crear cuentas. |
+| Arranque de invitaciones | Ed25519 | Firma las primeras invitaciones de la alfa (§11). |
+| Invitación | Ed25519, de un solo uso | La recibe el invitado como código y firma con ella su inscripción (§11). |
 | Billetera | Ed25519 | Firma intenciones de canje. |
 | Nodo | Ed25519 (identificador de par libp2p) | Identidad en la red de nodos. |
 
@@ -72,7 +75,7 @@ Los puntos 1 a 6 son **validación universal**: cliente, pasarela, indexador y n
 
 | `kind` | Firma | Contenido | Notas |
 | :-- | :-- | :-- | :-- |
-| `account.attest` | Registro | `account`, `tier`, `level`, `epoch`, `expires_at`, `issuer` | `tier`: `alpha`, `base`, `secondary`. `level`: 1, 2 o 3 (`05` §4). Nunca incluye los métodos usados. |
+| `account.attest` | Registro | `account`, `tier`, `level`, `epoch`, `expires_at`, `issuer` | Se retira en F1-T28, cuando la lista (§11) da el nivel. `tier`: `alpha`, `base`, `secondary`. `level`: 1, 2 o 3 (`05` §4). Nunca incluye los métodos usados. |
 | `account.presence` | Registro | `account`, `challenge`, `passed_at` | Resultado de una verificación adicional superada (`05` §6). |
 | `auth.request` | Dispositivo | `purpose`, `nonce` | Efímero: autentica una lectura privada. No se guarda ni se reenvía. `created_at` a menos de 60 segundos. |
 | `account.profile` | Raíz o dispositivo | `name` (≤ 50), `bio` (≤ 300), `avatar` (cid) | Reemplazable: vale el más reciente. |
@@ -129,7 +132,7 @@ Sin sesiones ni cookies. Toda escritura es un evento firmado. Las lecturas de co
 | `GET /v1/info` | Versión de protocolo, llaves del registro, límites, versión de catálogo. |
 
 - **Paginación:** por cursor opaco que codifica `(created_at, id)`. Nunca por desplazamiento.
-- **Errores:** `{ "error": { "code": "E_SIG_INVALID", "message": "..." } }` con códigos estables enumerados en `social-core` (`ErrorCode`). Envoltura (pasos 1 a 4): `E_EVENT_TOO_LARGE`, `E_JSON_INVALID`, `E_JSON_DUPLICATE_KEY`, `E_JSON_FLOAT`, `E_JSON_NULL`, `E_JSON_INT_RANGE`, `E_JSON_NOT_CANONICAL`, `E_SCHEMA`, `E_UNKNOWN_FIELD`, `E_VERSION_UNSUPPORTED`, `E_PUBKEY_INVALID`, `E_ID_MISMATCH`, `E_SIG_INVALID`.
+- **Errores:** `{ "error": { "code": "E_SIG_INVALID", "message": "..." } }` con códigos estables enumerados en `social-core` (`ErrorCode`). Envoltura (pasos 1 a 4): `E_EVENT_TOO_LARGE`, `E_JSON_INVALID`, `E_JSON_DUPLICATE_KEY`, `E_JSON_FLOAT`, `E_JSON_NULL`, `E_JSON_INT_RANGE`, `E_JSON_NOT_CANONICAL`, `E_SCHEMA`, `E_UNKNOWN_FIELD`, `E_VERSION_UNSUPPORTED`, `E_PUBKEY_INVALID`, `E_ID_MISMATCH`, `E_SIG_INVALID`. Lista (§11): `E_ENTRY_TOO_LARGE`, `E_ENTRY_WINDOW`, `E_WITNESS_SET_UNKNOWN`, `E_WITNESS_QUORUM`, `E_CUT_CONTINUITY`, `E_CUT_GROUP`, `E_CUT_TOO_SMALL`, `E_CUT_STALE`.
 - **Códigos propios de la pasarela** (no son de la validación universal): `E_NOT_FOUND` (404, ruta inexistente), `E_METHOD_NOT_ALLOWED` (405), `E_INTERNAL` (500, sin detalle en la respuesta), `E_CLOCK_SKEW` (400, paso 7: `created_at` a más de 10 minutos del reloj) y `E_KIND_NOT_ACCEPTED` (400, `auth.request`, que no se guarda ni se reenvía). Los códigos del núcleo salen con 400, salvo `E_EVENT_TOO_LARGE`, que sale con 413 (confirmado en F1-T03 con todos los vectores dorados por HTTP). Ningún código propio coincide con uno del núcleo, y una prueba lo comprueba.
 - **`POST /v1/events`** (F1-T03). El cuerpo son los bytes canónicos del evento. Se lee como mucho un byte más que el límite; un cuerpo que se corta a medias da `E_JSON_INVALID` (400), no `E_EVENT_TOO_LARGE`. Orden: validación universal (pasos 1 a 6 y límites del tipo), primero solo con las llaves y, si falla en los pasos 5 o 6, otra vez con las delegaciones y atestaciones vigentes en `created_at` (ADR-026); paso 7; tipos efímeros. Responde `201` con `{"id": "..."}` si el evento es nuevo y `200` con el mismo cuerpo si ya estaba. Los límites de frecuencia (paso 8) llegan con F1-T14. Las llaves del registro y de los operadores salen de la configuración (`SOCIAL_REGISTRY_KEYS`, `SOCIAL_OPERATOR_KEYS`).
 - **`GET /v1/info`** devuelve `gateway_version`, `protocol_versions` (las versiones que acepta), `registry_keys` (las de `SOCIAL_REGISTRY_KEYS`; vacía si no hay), `limits` (`max_event_bytes`, `max_tags`) y `catalog_version` (ausente hasta el catálogo v0, F1-T06).
@@ -269,3 +272,103 @@ CREATE TABLE zone_stats (
 - El campo `v` identifica la versión de la envoltura. Un cambio incompatible sube `v` y exige ADR.
 - Los clientes anuncian la versión que entienden y las pasarelas publican las que aceptan en `/v1/info`.
 - Los vectores dorados en `spec/vectors/` son la definición ejecutable. Todo cambio de protocolo empieza por ellos.
+
+## 11. Lista pública de verificación
+
+Quién puede tener cuenta y con qué nivel sale de una lista pública que replican los nodos, sin firmante central (ADR-028, ADR-030, ADR-033). La implementación de referencia es `social_core::list`. Hasta F1-T28 la pasarela sigue usando `account.attest`; después, el paso 6 de §3 usa el nivel de §11.6.
+
+### 11.1 Entrada
+
+```json
+{
+  "v": 1,
+  "id": "<sha256 hex>",
+  "class": "account",
+  "body": { "...": "..." },
+  "sigs": ["<firma Ed25519 hex>"],
+  "proof": "<bytes de la prueba en hex>",
+  "confirmation": { "set": 1, "signatures": [["<testigo>", "<firma>"]] }
+}
+```
+
+- Viaja en su forma canónica JCS exacta, con las reglas de §1. Máximo 1 MiB, o 8 MiB en un corte (`E_ENTRY_TOO_LARGE`).
+- `id = SHA-256(JCS(["social/list/v1", class, body]))`. La prueba, las firmas y la confirmación quedan fuera: una prueba escrita de otra forma sigue siendo la misma entrada.
+- `sigs` lleva las firmas de las partes, tantas y en el orden que fija la clase. Salvo que se diga otra cosa, firman los bytes de `id`.
+- `proof` solo se admite en `account` y `enroll.invite`. Quien guarda una entrada confirmada PUEDE quitarla (ADR-030, punto 11).
+- `confirmation` falta mientras los testigos no han firmado. **Una entrada sin confirmar no da nivel.**
+- **Horas fijas:** los múltiplos de 6 horas (21 600 s) del tiempo Unix.
+- **Elemento:** 32 bytes en big-endian, distintos de cero y menores que el orden del campo del sistema de pruebas. Sin esta regla, un mismo código tendría varias escrituras y serviría más de una vez.
+
+### 11.2 Clases
+
+| `class` | Cuerpo | Firmas | Prueba |
+| :-- | :-- | :-- | :-- |
+| `enroll.invite_root` | `invite_key`, `invite_expires_at`, `code`, `commitment`, `valid_from` | `invite_key`; llave de arranque sobre el permiso | No |
+| `enroll.invite` | `proof_system`, `invite_key`, `invite_expires_at`, `period`, `slot`, `cut`, `code`, `commitment`, `valid_from` | `invite_key` | Sí |
+| `cut` | `group`, `number`, `as_of`, `prev`, `root`, `commitments` | Ninguna | No |
+| `account` | `proof_system`, `account`, `level`, `epoch`, `valid_from`, `level_until`, `valid_until`, `cut`, `code` | `account` | Sí |
+| `rotate` | `event`: el evento `account.rotate` completo | La llave nueva | No |
+| `rotate.cancel` | `account`, `rotate` (id de la entrada), `at` | `account` | No |
+| `witness_set` | `number`, `witnesses`, `confirmed_count`, `confirmed_digest` | Ninguna | No |
+
+- **Permiso de una invitación:** `SHA-256(JCS(["social/invite/v1", invite_key, invite_expires_at]))`. Es lo que firma la llave de arranque, o lo que queda ligado a la prueba de quien invita, antes de conocer al invitado.
+- **`enroll.invite_root`:** `code = SHA-256(JCS(["social/invite/v1", invite_key]))`.
+- **`enroll.invite`:** `period` es el número de periodo de 30 días desde la época Unix y `slot` va de 0 a 9. `invite_expires_at` cae entre el inicio del periodo y 7 días después de su fin. La app usa 7 días desde que se crea; los nodos no pueden comprobarlo, porque la lista no sabe cuándo se creó.
+- **`cut`:** `group` es `level1`, `level2`, `level3` o `inviters`. `commitments` va en orden creciente y sin repetir; ese es el orden de las hojas del árbol. `prev` falta solo en el número 1.
+- **`account`:** los plazos son exactos, no los elige el cliente (`E_ENTRY_WINDOW`): `valid_until` es el menor entre `valid_from` + 100 días y el fin de la época; `level_until`, solo en los niveles 2 y 3, el menor entre `valid_from` + 10 días y `valid_until`. La época `N` va de `N` × 180 días a `(N + 1)` × 180 días de tiempo Unix. Un código de `N` se admite desde 30 días antes de que empiece.
+- **`rotate`:** el evento cumple §3 y §4 y lo firma la raíz que se retira. Firmado por el registro se rechaza (`E_SIGNER_ROLE`) hasta D-21. `effective_at` es una hora fija.
+- **`rotate.cancel`:** `at` es la última hora fija al llegar a los testigos. Vale si `rotate` es de la misma cuenta y `at` es anterior a su `effective_at`. Cualquier nodo lo comprueba después sin conocer la hora de llegada.
+- **`witness_set`:** `number` empieza en 2, porque el conjunto 1 va en el software. Lo confirma el conjunto `number - 1`. `confirmed_digest = SHA-256(JCS(["social/confirmed/v1", ids]))`, con los identificadores confirmados hasta entonces, en orden y sin repetir.
+
+### 11.3 Qué demuestra la prueba
+
+`proof_system` 1 es `semaphore-rs` con ProveKit. La prueba demuestra, contra la `root` del corte citado, que quien la hizo tiene un compromiso en ese corte, y publica un código que depende solo de su identidad y del ámbito.
+
+| Clase | Grupo del corte | Ámbito | Mensaje |
+| :-- | :-- | :-- | :-- |
+| `account` | El de su nivel | `social/v1/acct/0/epoch/<epoch>` | `id` de la entrada |
+| `enroll.invite` | `inviters` | `social/v1/invite/period/<period>/slot/<slot>` | El permiso de la invitación |
+
+La comprobación de la prueba y de `root` llega con F1-T29. Hasta entonces `social-core` solo comprueba la forma y expone este enunciado (`proof_statement`), y ningún servicio acepta entradas.
+
+### 11.4 Comprobar una entrada
+
+Todo nodo aplica, en este orden: tamaño; JSON canónico; envoltura y clase; campos del cuerpo en el orden de la tabla, campos desconocidos y reglas entre campos; `id`; firmas de las partes; confirmación si la lleva; prueba, si la lleva.
+
+**Confirmación.** Cada testigo firma `SHA-256(JCS(["social/witness/v1", set, id]))`. Los testigos van en orden y sin repetir, todos son del conjunto `set` y todas las firmas son válidas. Hacen falta **más de dos tercios** (`E_WITNESS_QUORUM`).
+
+**Antes de firmar**, un testigo comprueba además:
+
+1. **Prueba presente y válida,** contra un corte confirmado que le sirva: grupo correcto (`E_CUT_GROUP`), 20 compromisos o más (`E_CUT_TOO_SMALL`), y que sea el último o tenga como mucho 24 horas (`E_CUT_STALE`).
+2. **Hora de llegada** (`E_ENTRY_WINDOW`): `valid_from` es la primera o la segunda hora fija después de llegar; la invitación no ha vencido; `as_of` de un corte y `at` de una cancelación son la última hora fija; en `rotate`, `created_at` está a menos de 10 minutos de su reloj y `effective_at` entre 72 y 96 horas después de llegar.
+3. **Un código, un uso.** En `enroll`, un código solo sirve para una entrada, y un compromiso solo se inscribe una vez por método. `enroll.invite_root` y `enroll.invite` cuentan como el mismo método, la invitación: así el nivel 2 de prueba no se alarga. En `account`, el código queda unido a la llave de la cuenta, y cada llave tiene un solo código por época.
+4. **Renovación.** `valid_from` es mayor que el de la entrada anterior de esa llave.
+5. **Cambio de época.** Un código de la época siguiente solo se admite para una llave vigente que ya tenga unido el código de la actual.
+6. **Rotación.** Una sola pendiente por llave. La llave nueva no tiene entradas previas y solo puede sustituir a una llave: no aparece como `new_account` en otra rotación. Al surtir efecto, todos los códigos pasan a la llave nueva y no se admite nada más de la retirada. `rotate.cancel` cita una rotación de la misma cuenta y vale solo antes de su `effective_at`.
+7. **Cortes.** Uno por grupo y número, que siga al anterior: contiene todos sus compromisos vigentes y ninguno sin inscripción vigente (`E_CUT_CONTINUITY`).
+
+**Conjuntos retirados.** Una confirmación de un conjunto que ya tiene sucesor solo vale si la entrada está en el `confirmed_digest` de ese sucesor (ADR-030, punto 4). Lo aplica todo nodo, no solo los testigos.
+
+Los puntos 3 a 6 y la regla de los conjuntos retirados necesitan la lista entera y los aplica el servicio de F1-T28; `check_entry` no los comprueba.
+
+### 11.5 A qué grupos pertenece un compromiso
+
+| Clase | `level1` | `level2` | `inviters` |
+| :-- | :-- | :-- | :-- |
+| `enroll.invite_root` | Desde `valid_from`, sin fin | 60 días desde `valid_from` | Desde `valid_from`, sin fin |
+| `enroll.invite` | Desde `valid_from`, sin fin | 60 días desde `valid_from` | No |
+
+Cada método nuevo añade su clase y su fila con un ADR.
+
+### 11.6 Nivel de una cuenta en un instante
+
+1. Si la llave ya se retiró en ese instante, no tiene nivel.
+2. Se toman las entradas `account` confirmadas y vigentes de esa llave y de las llaves a las que sustituye. Si una llave sustituye a más de una, no tiene nivel.
+3. Cuenta la de `valid_from` mayor; si empatan, la de nivel más bajo (ADR-027).
+4. El nivel es el de la entrada hasta `level_until` y 1 después.
+
+### 11.7 Datos y privacidad
+
+- La lista guarda inscripciones y cuentas en tablas separadas y sin claves que las relacionen (I-5). Una cuenta solo cita el corte, nunca su compromiso.
+- `valid_from` en horas fijas, los plazos exactos y los cortes completos existen para no dar pistas sobre quién es quién.
+- Los vectores dorados son `spec/vectors/list.json` y los esquemas, `spec/schemas/list/`.
