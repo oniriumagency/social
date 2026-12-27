@@ -228,6 +228,12 @@ impl Node {
         self.inner.publish(raw).await
     }
 
+    /// Comparó su lista en las últimas 24 horas con un nodo de referencia.
+    #[must_use]
+    pub fn is_fresh(&self) -> bool {
+        self.inner.is_fresh()
+    }
+
     /// Estado de las dos mitades del nodo.
     #[must_use]
     pub fn status(&self) -> Status {
@@ -401,7 +407,7 @@ impl Inner {
     /// Puede recibir altas y firmar. El testigo único siempre puede: sin él la lista no
     /// avanza, así que no hay nada nuevo que esperar.
     async fn is_ready(&self) -> Result<bool, RegistryError> {
-        Ok(self.is_fresh() || self.registry.witnesses().await?.1 == [self.me()])
+        Ok(self.is_fresh() || self.registry.is_only_witness().await?)
     }
 
     fn me(&self) -> [u8; 32] {

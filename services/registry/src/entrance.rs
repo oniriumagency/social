@@ -1,5 +1,5 @@
 //! La entrada de la app a la lista (`docs/06` §11.10, ADR-042): baja el último corte de un
-//! grupo y entrega entradas nuevas.
+//! grupo, entrega entradas nuevas, y deja y recoge invitaciones cifradas.
 //!
 //! Solo escucha en este mismo equipo. Lo que llega de fuera lo trae Tor (ADR-032, F1-T34),
 //! así que aquí nunca se ve de qué dirección viene cada alta (I-4). Tampoco se escribe
@@ -18,17 +18,18 @@ use axum::body::{Body, Bytes, to_bytes};
 use axum::extract::{Path, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use axum::serve::Listener;
-use social_core::ErrorCode;
 use social_core::list::Group;
+use social_core::{ErrorCode, PARCEL_LEN, decode_key};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
 use tokio::time::Sleep;
 
-use crate::node::{MAX_NEW_ENTRY, Node, NodeError};
-use crate::{Registry, RegistryError};
+use crate::node::{Clock, MAX_NEW_ENTRY, Node, NodeError};
+use crate::parcels::MAX_PARCELS;
+use crate::{Kept, Registry, RegistryError};
 
 /// El nodo encendido, o `None` mientras el portero se vuelve a abrir.
 pub type CurrentNode = watch::Receiver<Option<Arc<Node>>>;
@@ -39,15 +40,22 @@ const MAX_CONNECTIONS: usize = 256;
 const LIFETIME: Duration = Duration::from_secs(300);
 /// Entradas que se atienden a la vez. Las demás esperan su turno.
 const WORKERS: usize = 4;
+/// Paquetes que se guardan o se leen a la vez.
+const PORTERS: usize = 4;
 
 const NOT_FOUND: &str = "E_NOT_FOUND";
 const METHOD: &str = "E_METHOD_NOT_ALLOWED";
 const INTERNAL: &str = "E_INTERNAL";
+const PARCEL_SIZE: &str = "E_PARCEL_SIZE";
+const BOX_TAKEN: &str = "E_BOX_TAKEN";
+const BOXES_FULL: &str = "E_BOXES_FULL";
 
 struct Entrance {
     registry: Arc<Registry>,
     node: CurrentNode,
+    clock: Clock,
     workers: Arc<Semaphore>,
+    porters: Semaphore,
     /// El último corte servido de cada grupo: puede pesar 8 MiB y lo piden todos.
     cuts: Mutex<BTreeMap<Group, ([u8; 32], Bytes)>>,
 }
@@ -60,6 +68,7 @@ pub async fn serve_entrance(
     listener: TcpListener,
     registry: Arc<Registry>,
     node: CurrentNode,
+    clock: Clock,
 ) -> io::Result<()> {
     if !listener.local_addr()?.ip().is_loopback() {
         return Err(io::Error::other(
@@ -69,12 +78,15 @@ pub async fn serve_entrance(
     let state = Arc::new(Entrance {
         registry,
         node,
+        clock,
         workers: Arc::new(Semaphore::new(WORKERS)),
+        porters: Semaphore::new(PORTERS),
         cuts: Mutex::default(),
     });
     let router = Router::new()
         .route("/v1/list/cuts/{group}", get(last_cut))
         .route("/v1/list/entries", post(new_entry))
+        .route("/v1/invites/{box}", put(leave_parcel).get(take_parcel))
         .method_not_allowed_fallback(|| async { error(METHOD) })
         .fallback(|| async { error(NOT_FOUND) })
         .with_state(state);
@@ -122,6 +134,51 @@ async fn new_entry(State(state): State<Arc<Entrance>>, body: Body) -> Response {
     }
 }
 
+/// Deja un paquete hasta que venza. Repetir la misma petición devuelve lo mismo.
+async fn leave_parcel(
+    State(state): State<Arc<Entrance>>,
+    Path(name): Path<String>,
+    body: Body,
+) -> Response {
+    let Ok(name) = decode_key(&name) else {
+        return error(NOT_FOUND);
+    };
+    let Ok(parcel) = to_bytes(body, PARCEL_LEN).await else {
+        return error(PARCEL_SIZE);
+    };
+    let Ok(_turn) = state.porters.acquire().await else {
+        return error(INTERNAL);
+    };
+    let kept = state
+        .registry
+        .keep_parcel(&name, &parcel, (state.clock)(), Some(MAX_PARCELS))
+        .await;
+    match kept {
+        Ok(Kept::Stored) => StatusCode::NO_CONTENT.into_response(),
+        Ok(Kept::WrongSize) => error(PARCEL_SIZE),
+        Ok(Kept::Taken) => error(BOX_TAKEN),
+        Ok(Kept::Full) => error(BOXES_FULL),
+        Err(e) => error(e.code()),
+    }
+}
+
+/// El paquete con ese nombre. Solo quien tiene el código puede calcular el nombre.
+async fn take_parcel(State(state): State<Arc<Entrance>>, Path(name): Path<String>) -> Response {
+    let Ok(name) = decode_key(&name) else {
+        return error(NOT_FOUND);
+    };
+    let Ok(_turn) = state.porters.acquire().await else {
+        return error(INTERNAL);
+    };
+    match state.registry.parcel(&name, (state.clock)()).await {
+        Ok(Some(parcel)) => {
+            ([(header::CONTENT_TYPE, "application/octet-stream")], parcel).into_response()
+        }
+        Ok(None) => error(NOT_FOUND),
+        Err(e) => error(e.code()),
+    }
+}
+
 impl Entrance {
     async fn last_cut(&self, group: Group) -> Result<Option<Bytes>, RegistryError> {
         let Some(id) = self.registry.last_cut(group).await? else {
@@ -162,6 +219,9 @@ fn status(code: &str) -> StatusCode {
         METHOD => StatusCode::METHOD_NOT_ALLOWED,
         INTERNAL => StatusCode::INTERNAL_SERVER_ERROR,
         "E_ENTRY_TOO_LARGE" => StatusCode::PAYLOAD_TOO_LARGE,
+        BOX_TAKEN => StatusCode::CONFLICT,
+        // Vale repetir la misma petición más tarde.
+        BOXES_FULL => StatusCode::SERVICE_UNAVAILABLE,
         // No es culpa de la entrada: vale repetir la misma más tarde.
         "E_DB"
         | "E_DB_CORRUPT"

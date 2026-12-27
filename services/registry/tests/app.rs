@@ -221,3 +221,41 @@ async fn it_refuses_a_bad_setup_without_repeating_it(_: PgPoolOptions, options: 
         assert!(!ok && text.contains("otros usuarios"), "{text}");
     }
 }
+
+/// Los paquetes de `starter-key` se guardan con el nodo apagado o encendido.
+#[sqlx::test]
+async fn it_keeps_the_first_invitations(pool: PgPoolOptions, options: PgConnectOptions) {
+    let home = Home::new("invites", &options);
+    let parcels = home.dir.with_file_name("paquetes");
+    std::fs::create_dir(&parcels).unwrap();
+    let import = ["import-invites", parcels.to_str().unwrap()];
+    let (ok, text) = home.run(&import);
+    assert!(!ok && text.contains("E_INVITE_FILE"), "{text}");
+
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    let now = i64::try_from(now.unwrap().as_secs()).unwrap();
+    let offers: Vec<_> = (0..3)
+        .map(|_| social_core::offer_from_root(&key(ROOT), now, None).unwrap())
+        .collect();
+    for offer in &offers {
+        let name = hex::encode(offer.code.box_id().unwrap());
+        std::fs::write(parcels.join(format!("{name}.invite")), &offer.parcel).unwrap();
+    }
+    // Repetirlo no cambia nada.
+    for _ in 0..2 {
+        let (ok, text) = home.run(&import);
+        assert!(ok && text.contains("guardadas: 3"), "{text}");
+    }
+    let list = node(&pool.connect_with(options).await.unwrap(), WITNESS);
+    for offer in &offers {
+        let name = offer.code.box_id().unwrap();
+        assert_eq!(
+            list.parcel(&name, now).await.unwrap().unwrap(),
+            offer.parcel
+        );
+    }
+
+    std::fs::write(parcels.join("otra.invite"), b"x").unwrap();
+    let (ok, text) = home.run(&import);
+    assert!(!ok && text.contains("«otra.invite»"), "{text}");
+}

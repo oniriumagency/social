@@ -481,6 +481,17 @@ impl Registry {
         Ok((set, sets.witness_set(set).unwrap_or_default()))
     }
 
+    /// Este nodo es el testigo único. Sin él la lista no avanza, así que nunca le falta nada.
+    ///
+    /// # Errors
+    /// Un fallo de la base de datos.
+    pub async fn is_only_witness(&self) -> Result<bool, RegistryError> {
+        let Some(key) = &self.witness else {
+            return Ok(false);
+        };
+        Ok(self.witnesses().await?.1 == [key.verifying_key().to_bytes()])
+    }
+
     /// Comprueba la forma y las firmas de una entrada, sin la lista. Devuelve su
     /// identificador.
     ///

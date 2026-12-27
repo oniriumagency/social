@@ -76,6 +76,7 @@ El objetivo no es que una cuenta falsa sea imposible; es que **cueste más de lo
 | Burlar la atestación de la app (`doc-app`) | Medio: exige dispositivos manipulados y datos de documentos | Nivel 2 como máximo; sin puntos. Vigilancia de anomalías. |
 | Cadena de invitaciones de la alfa | Bajo: unas 10 cuentas por periodo de 30 días y por invitado directo tramposo | Los invitados de invitados no invitan (ADR-030); nivel 2 solo 60 días; sin puntos. |
 | Robo de la llave de arranque | Invitaciones sin límite | Fuera de línea y en manos del responsable; esas inscripciones se distinguen en la lista; se corta con una versión nueva que lleve otra llave (ADR-045). |
+| Llenar el buzón de invitaciones | Los miembros no pueden invitar unos 7 días | Tope de paquetes sin borrar los que esperan; el responsable carga los suyos aparte; se revisa antes de abrir la entrada por Tor (ADR-046, F1-T34). |
 | Anillo de avales entre humanos de nivel 3 | Bajo, pero con techo de 1,5 identidades por miembro y época | Cupo por avalista; nivel 2 como máximo; sin puntos. |
 | Punto presencial corrupto | Soborno al operador | Cupo diario, auditoría, retirada de la autorización. |
 | Documento falso con firma válida | Requiere comprometer a un Estado emisor | Lista de emisores aceptados revisable. |

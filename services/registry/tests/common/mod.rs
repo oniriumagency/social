@@ -18,9 +18,11 @@ use social_core::list::{
 };
 use social_core::{Json, UnsignedEvent};
 use social_crypto::{SecretKey32, SigningKey, sha256};
+use social_registry::node::Clock;
 use social_registry::{Genesis, Outcome, ProofSystem, Registry};
 use sqlx::PgPool;
 use sqlx::postgres::PgConnectOptions;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 /// Hora fija de partida: 17 días después de empezar la época 115.
 pub const T0: i64 = 82_871 * MARK;
@@ -337,4 +339,33 @@ pub fn free_addr() -> SocketAddr {
             return addr;
         }
     }
+}
+
+/// Una petición HTTP/1.1. Devuelve el estado y el cuerpo.
+pub async fn http(addr: SocketAddr, method: &str, path: &str, body: &[u8]) -> (u16, Vec<u8>) {
+    let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+    let head = format!(
+        "{method} {path} HTTP/1.1\r\nHost: nodo\r\nConnection: close\r\nContent-Length: {}\r\n\r\n",
+        body.len()
+    );
+    stream.write_all(head.as_bytes()).await.unwrap();
+    // El servidor puede contestar y cerrar sin leer todo un cuerpo demasiado grande.
+    let _ = stream.write_all(body).await;
+    let mut answer = Vec::new();
+    let _ = stream.read_to_end(&mut answer).await;
+    let end = answer.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+    let status = std::str::from_utf8(&answer[9..12]).unwrap();
+    (status.parse().unwrap(), answer[end + 4..].to_vec())
+}
+
+/// Estado y código de una respuesta de error.
+pub fn code(answer: &(u16, Vec<u8>)) -> (u16, String) {
+    let json = Json::parse(&answer.1).unwrap();
+    let error = json.as_object().unwrap()["error"].as_object().unwrap();
+    (answer.0, error["code"].as_str().unwrap().to_owned())
+}
+
+/// Un reloj parado en `at`.
+pub fn fixed(at: i64) -> Clock {
+    Arc::new(move || at)
 }
