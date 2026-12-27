@@ -1,9 +1,12 @@
-//! Llave de emergencia de la lista pública (ADR-034): cómo se escribe para guardarla fuera
-//! de línea y cómo firma una petición de testigos nuevos.
+//! Las dos llaves de la lista pública que guarda el responsable fuera de línea: la de
+//! emergencia (ADR-034), que firma una petición de testigos nuevos, y la de arranque
+//! (ADR-045), que firma las primeras invitaciones. Cómo se escriben, se leen y se usan.
 //!
 //! No abre conexiones de red. Los errores nunca repiten nada de la llave (I-3).
 
 use std::fmt;
+
+pub mod files;
 
 use social_core::list::{Body, ListContext, WitnessSet, check_entry};
 use social_core::{CoreError, Json};
@@ -15,15 +18,40 @@ const PER_LINE: usize = 8;
 /// Caracteres de comprobación al final de cada renglón.
 const CHECK: usize = 4;
 
+/// Una de las llaves. Cada una se escribe distinto, para que no se use una por otra.
+pub struct Paper {
+    /// Letra con que empieza cada renglón.
+    letter: char,
+    title: &'static str,
+    warning: &'static str,
+    domain: &'static [u8],
+}
+
+/// La llave de emergencia, con renglones `K1` a `K4`.
+pub const EMERGENCY: Paper = Paper {
+    letter: 'K',
+    title: "LLAVE DE EMERGENCIA DE SOCIAL",
+    warning: "Quien tenga este texto puede nombrar a los testigos de la lista.",
+    domain: b"social/emergency-key/v1",
+};
+
+/// La llave de arranque, con renglones `A1` a `A4`.
+pub const STARTER: Paper = Paper {
+    letter: 'A',
+    title: "LLAVE DE ARRANQUE DE SOCIAL",
+    warning: "Quien tenga este texto puede invitar a quien quiera, sin límite.",
+    domain: b"social/starter-key/v1",
+};
+
 /// Por qué no se pudo leer la llave o firmar.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
     /// El sistema no dio números al azar.
     Random,
     /// Falta un renglón, o está dos veces.
-    LineMissing(usize),
+    LineMissing(char, usize),
     /// Un renglón tiene un carácter equivocado.
-    LineWrong(usize),
+    LineWrong(char, usize),
     /// La petición no es un cambio de testigos de emergencia sin firmar.
     NotARequest,
     /// La petición no cumple una regla de la lista.
@@ -34,8 +62,10 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Random => write!(f, "el sistema no dio números al azar"),
-            Self::LineMissing(n) => write!(f, "el renglón K{n} falta o está repetido"),
-            Self::LineWrong(n) => write!(f, "el renglón K{n} tiene algún carácter mal escrito"),
+            Self::LineMissing(c, n) => write!(f, "el renglón {c}{n} falta o está repetido"),
+            Self::LineWrong(c, n) => {
+                write!(f, "el renglón {c}{n} tiene algún carácter mal escrito")
+            }
             Self::NotARequest => write!(f, "el archivo no es una petición de testigos nuevos"),
             Self::Invalid(e) => write!(f, "la petición no es válida: {e}"),
         }
@@ -54,17 +84,17 @@ pub fn create() -> Result<SigningKey, Error> {
 
 /// El texto que se guarda en una USB o se imprime.
 #[must_use]
-pub fn to_text(key: &SigningKey) -> SecretBytes {
+pub fn to_text(paper: &Paper, key: &SigningKey) -> SecretBytes {
     let seed = key.to_seed();
     let mut text = String::with_capacity(1024);
-    text.push_str(
-        "LLAVE DE EMERGENCIA DE SOCIAL\n\n\
-         Quien tenga este texto puede nombrar a los testigos de la lista.\n\
+    text.push_str(&format!(
+        "{}\n\n{}\n\
          Guarda dos copias en dos lugares seguros y no lo envíes a nadie.\n\n",
-    );
+        paper.title, paper.warning
+    ));
     for (i, part) in seed.expose().chunks(PER_LINE).enumerate() {
-        text.push_str(&format!("K{}", i + 1));
-        let digits = hex::encode(part) + &check(i, part);
+        text.push_str(&format!("{}{}", paper.letter, i + 1));
+        let digits = hex::encode(part) + &check(paper, i, part);
         for (n, c) in digits.chars().enumerate() {
             if n % 4 == 0 {
                 text.push(' ');
@@ -80,8 +110,8 @@ pub fn to_text(key: &SigningKey) -> SecretBytes {
 }
 
 /// Comprobación de un renglón. Lleva su número, para notar dos renglones cambiados.
-fn check(line: usize, part: &[u8]) -> String {
-    let mut data = b"social/emergency-key/v1".to_vec();
+fn check(paper: &Paper, line: usize, part: &[u8]) -> String {
+    let mut data = paper.domain.to_vec();
     data.push(u8::try_from(line).unwrap_or(u8::MAX));
     data.extend_from_slice(part);
     let mut digits = hex::encode(sha256(&data));
@@ -89,29 +119,29 @@ fn check(line: usize, part: &[u8]) -> String {
     digits
 }
 
-/// Lee la llave de un texto como el de [`to_text`]. Solo mira los renglones `K1` a `K4`; da
-/// igual cómo estén separados y si van en mayúsculas.
+/// Lee la llave de un texto como el de [`to_text`]. Solo mira los cuatro renglones de esa
+/// llave; da igual cómo estén separados y si van en mayúsculas.
 ///
 /// # Errors
 /// El renglón que falta o que está mal escrito.
-pub fn from_text(text: &SecretBytes) -> Result<SigningKey, Error> {
+pub fn from_text(paper: &Paper, text: &SecretBytes) -> Result<SigningKey, Error> {
     let text = String::from_utf8_lossy(text.expose());
     let mut seed = [0u8; LINES * PER_LINE];
     for (i, out) in seed.chunks_mut(PER_LINE).enumerate() {
-        let name = format!("k{}", i + 1);
+        let name = format!("{}{}", paper.letter, i + 1).to_lowercase();
         let mut found = text.lines().filter_map(|line| {
             let line: String = line.split_whitespace().collect::<String>().to_lowercase();
             line.strip_prefix(&name).map(str::to_owned)
         });
         let (Some(digits), None) = (found.next(), found.next()) else {
-            return Err(Error::LineMissing(i + 1));
+            return Err(Error::LineMissing(paper.letter, i + 1));
         };
-        let wrong = Error::LineWrong(i + 1);
+        let wrong = Error::LineWrong(paper.letter, i + 1);
         let (part, sum) = digits
             .split_at_checked(PER_LINE * 2)
             .ok_or_else(|| wrong.clone())?;
         hex::decode_to_slice(part, out).map_err(|_| wrong.clone())?;
-        if check(i, out) != sum {
+        if check(paper, i, out) != sum {
             return Err(wrong);
         }
     }

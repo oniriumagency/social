@@ -132,7 +132,7 @@ Sin sesiones ni cookies. Toda escritura es un evento firmado. Las lecturas de co
 | `GET /v1/info` | Versión de protocolo, llaves del registro, límites, versión de catálogo. |
 
 - **Paginación:** por cursor opaco que codifica `(created_at, id)`. Nunca por desplazamiento.
-- **Errores:** `{ "error": { "code": "E_SIG_INVALID", "message": "..." } }` con códigos estables enumerados en `social-core` (`ErrorCode`). Envoltura (pasos 1 a 4): `E_EVENT_TOO_LARGE`, `E_JSON_INVALID`, `E_JSON_DUPLICATE_KEY`, `E_JSON_FLOAT`, `E_JSON_NULL`, `E_JSON_INT_RANGE`, `E_JSON_NOT_CANONICAL`, `E_SCHEMA`, `E_UNKNOWN_FIELD`, `E_VERSION_UNSUPPORTED`, `E_PUBKEY_INVALID`, `E_ID_MISMATCH`, `E_SIG_INVALID`. Lista (§11): `E_ENTRY_TOO_LARGE`, `E_ENTRY_WINDOW`, `E_WITNESS_SET_UNKNOWN`, `E_WITNESS_QUORUM`, `E_WITNESS_SET_SUCCESSOR`, `E_CUT_CONTINUITY`, `E_CUT_GROUP`, `E_CUT_TOO_SMALL`, `E_CUT_STALE`. Lista, reglas que necesitan la lista entera (`social-registry`, `RuleCode`): `E_PROOF_UNAVAILABLE`, `E_PROOF_MISSING`, `E_PROOF_INVALID`, `E_LIST_INCOMPLETE`, `E_CODE_USED`, `E_KEY_INACTIVE`, `E_ROTATION_REJECTED`, `E_RENEWAL_ORDER`, `E_EPOCH_ORDER`, `E_NOT_WITNESS`, `E_CLASS_NOT_ACCEPTED`, `E_WITNESS_SET_RETIRED`, `E_DIGEST_MISMATCH`.
+- **Errores:** `{ "error": { "code": "E_SIG_INVALID", "message": "..." } }` con códigos estables enumerados en `social-core` (`ErrorCode`). Envoltura (pasos 1 a 4): `E_EVENT_TOO_LARGE`, `E_JSON_INVALID`, `E_JSON_DUPLICATE_KEY`, `E_JSON_FLOAT`, `E_JSON_NULL`, `E_JSON_INT_RANGE`, `E_JSON_NOT_CANONICAL`, `E_SCHEMA`, `E_UNKNOWN_FIELD`, `E_VERSION_UNSUPPORTED`, `E_PUBKEY_INVALID`, `E_ID_MISMATCH`, `E_SIG_INVALID`. Lista (§11): `E_ENTRY_TOO_LARGE`, `E_ENTRY_WINDOW`, `E_WITNESS_SET_UNKNOWN`, `E_WITNESS_QUORUM`, `E_WITNESS_SET_SUCCESSOR`, `E_CUT_CONTINUITY`, `E_CUT_GROUP`, `E_CUT_TOO_SMALL`, `E_CUT_STALE`. Invitaciones (§11.11): `E_INVITE_CODE`. Lista, reglas que necesitan la lista entera (`social-registry`, `RuleCode`): `E_PROOF_UNAVAILABLE`, `E_PROOF_MISSING`, `E_PROOF_INVALID`, `E_LIST_INCOMPLETE`, `E_CODE_USED`, `E_KEY_INACTIVE`, `E_ROTATION_REJECTED`, `E_RENEWAL_ORDER`, `E_EPOCH_ORDER`, `E_NOT_WITNESS`, `E_CLASS_NOT_ACCEPTED`, `E_WITNESS_SET_RETIRED`, `E_DIGEST_MISMATCH`.
 - **Códigos propios de la pasarela** (no son de la validación universal): `E_NOT_FOUND` (404, la ruta no existe, o el evento no está o se borró), `E_METHOD_NOT_ALLOWED` (405), `E_INTERNAL` (500, sin detalle en la respuesta), `E_CLOCK_SKEW` (400, paso 7: `created_at` a más de 10 minutos del reloj) y `E_KIND_NOT_ACCEPTED` (400, `auth.request`, que no se guarda ni se reenvía). Los códigos del núcleo salen con 400, salvo `E_EVENT_TOO_LARGE`, que sale con 413 (confirmado en F1-T03 con todos los vectores dorados por HTTP). Ningún código propio coincide con uno del núcleo, y una prueba lo comprueba. `E_LEVEL_UNAVAILABLE` (503): no se pudo consultar la lista pública (§11.9) y sin ella el evento no tiene nivel suficiente; vale reintentar con el mismo evento.
 - **`POST /v1/events`** (F1-T03). El cuerpo son los bytes canónicos del evento. Se lee como mucho un byte más que el límite; un cuerpo que se corta a medias da `E_JSON_INVALID` (400), no `E_EVENT_TOO_LARGE`. Orden: validación universal (pasos 1 a 6 y límites del tipo), primero solo con las llaves y, si falla en los pasos 5 o 6, otra vez con las delegaciones y atestaciones vigentes en `created_at` (ADR-026); paso 7; tipos efímeros. Responde `201` con `{"id": "..."}` si el evento es nuevo y `200` con el mismo cuerpo si ya estaba. Los límites de frecuencia (paso 8) llegan con F1-T14. Las llaves del registro y de los operadores salen de la configuración (`SOCIAL_REGISTRY_KEYS`, `SOCIAL_OPERATOR_KEYS`).
 - **`GET /v1/events/{id}`** (F1-T17) devuelve los bytes exactos que se recibieron. Un evento con lápida (§5) ya no se sirve.
@@ -352,7 +352,7 @@ Todo nodo aplica, en este orden: tamaño; JSON canónico; envoltura y clase; cam
 
 **Antes de firmar**, un testigo comprueba además:
 
-1. **Prueba presente y válida,** contra un corte confirmado que le sirva: grupo correcto (`E_CUT_GROUP`), 20 compromisos o más (`E_CUT_TOO_SMALL`), y que sea el último o tenga como mucho 24 horas (`E_CUT_STALE`).
+1. **Prueba presente y válida,** contra un corte confirmado que le sirva: grupo correcto (`E_CUT_GROUP`), 20 compromisos o más (`E_CUT_TOO_SMALL`), y que sea el último o tenga como mucho 24 horas (`E_CUT_STALE`). En `enroll.invite` no cuenta la edad al llegar: el corte es, como mucho, 8 días anterior a `invite_expires_at` (ADR-045).
 2. **Hora de llegada** (`E_ENTRY_WINDOW`): `valid_from` es la primera o la segunda hora fija después de llegar; la invitación no ha vencido; `as_of` de un corte y `at` de una cancelación son la última hora fija; en `rotate`, `created_at` está a menos de 10 minutos de su reloj y `effective_at` entre 72 y 96 horas después de llegar.
 3. **Un código, un uso.** En `enroll`, un código solo sirve para una entrada, y un compromiso solo se inscribe una vez por método. `enroll.invite_root` y `enroll.invite` cuentan como el mismo método, la invitación: así el nivel 2 de prueba no se alarga. En `account`, el código queda unido a la llave de la cuenta, y cada llave tiene un solo código por época.
 4. **Renovación.** `valid_from` es mayor que el de la entrada anterior de esa llave.
@@ -440,3 +440,29 @@ La pasarela puede enviar los pasos 1 y 3 juntos, y descarta la respuesta si la c
 - **Errores:** la forma de §6. Con `503` la entrada no tiene culpa y vale repetir la misma: `E_NODE_BEHIND`, `E_WITNESSES_UNAVAILABLE`, `E_LIST_INCOMPLETE`, `E_NOT_WITNESS`, `E_WITNESS_SET_RETIRED`, `E_DB` y `E_DB_CORRUPT`. `E_ENTRY_TOO_LARGE` sale con `413`, `E_METHOD_NOT_ALLOWED` con `405`, `E_INTERNAL` con `500` y los demás códigos de §11.4, con `400`.
 - **Topes:** 256 conexiones, 5 minutos cada una, y 4 entradas a la vez; las demás esperan.
 - **No se registra ninguna petición.**
+
+### 11.11 Códigos de invitación
+
+Quien invita da al invitado un **código** y deja en un nodo un **paquete** cifrado (ADR-045). El formato es universal, porque lo escribe una app y lo lee otra.
+
+**Código.** 16 bytes al azar y 4 de comprobación, los primeros de `SHA-256("social/v1/invite-check" ‖ secreto)`. Se escriben en base 32 de Crockford (`0-9A-Z` sin I, L, O ni U), en ocho grupos de cuatro separados por guiones. Al leerlo se ignoran espacios, guiones y mayúsculas, O vale 0, e I y L valen 1. Si algo no cuadra, `E_INVITE_CODE`.
+
+De los 16 bytes salen, con `HKDF-SHA256` sin sal y 32 bytes de longitud:
+
+| Etiqueta | Qué es |
+| :-- | :-- |
+| `social/v1/invite-key` | Semilla Ed25519 de `invite_key`, la llave de un solo uso |
+| `social/v1/invite-parcel` | Clave del paquete |
+| `social/v1/invite-box` | Nombre del paquete en el nodo |
+
+**Paquete.** XChaCha20-Poly1305 con nonce al azar delante y `social/v1/invite-parcel` como dato asociado. Dentro van siempre 262 144 bytes: longitud de la cabecera (4 bytes, el alto primero), cabecera, longitud de la prueba (4), prueba y ceros hasta el final. Como todos miden lo mismo, el nodo no distingue quién invita. La cabecera es JSON canónico:
+
+| Campo | Cuándo | Qué es |
+| :-- | :-- | :-- |
+| `v` | Siempre | 1 |
+| `expires_at` | Siempre | `invite_expires_at` |
+| `from` | Si quien invita quiso | Su cuenta. **No está comprobada:** solo sirve para preguntar si se quiere seguir |
+| `grant` | Llave de arranque | Su firma sobre el permiso (§11.2). La prueba va vacía |
+| `period`, `slot`, `cut`, `code` | Un miembro | Los de `enroll.invite` |
+
+Los vectores de los códigos están en `spec/vectors/invite.json`.

@@ -7,7 +7,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
-use emergency_key::{Error, from_text, read_request, to_text};
+use emergency_key::{EMERGENCY, Error, from_text, read_request, to_text};
 use social_core::Json;
 use social_crypto::{SecretBytes, SecretKey32, SigningKey, sha256};
 
@@ -114,9 +114,10 @@ fn only_its_owner_can_read_the_key() {
 #[test]
 fn a_copy_written_by_hand_says_which_line_is_wrong() {
     let key = SigningKey::from_seed(&SecretKey32::from_bytes([0x5a; 32]));
-    let good = String::from_utf8(to_text(&key).expose().to_vec()).unwrap();
+    let good = String::from_utf8(to_text(&EMERGENCY, &key).expose().to_vec()).unwrap();
     let read = |text: &str| {
-        from_text(&SecretBytes::new(text.as_bytes().to_vec())).map(|k| k.verifying_key().to_bytes())
+        from_text(&EMERGENCY, &SecretBytes::new(text.as_bytes().to_vec()))
+            .map(|k| k.verifying_key().to_bytes())
     };
     let public = key.verifying_key().to_bytes();
     assert_eq!(read(&good), Ok(public));
@@ -127,20 +128,20 @@ fn a_copy_written_by_hand_says_which_line_is_wrong() {
     let lines: Vec<&str> = good.lines().filter(|l| l.starts_with('K')).collect();
     assert_eq!(lines.len(), 4);
     let typo = good.replace(lines[2], &lines[2].replacen("5a", "5b", 1));
-    assert_eq!(read(&typo), Err(Error::LineWrong(3)));
+    assert_eq!(read(&typo), Err(Error::LineWrong('K', 3)));
     let short = good.replace(lines[1], "K2 5a5a");
-    assert_eq!(read(&short), Err(Error::LineWrong(2)));
+    assert_eq!(read(&short), Err(Error::LineWrong('K', 2)));
     let not_ascii = good.replace(lines[1], "K2 5a5a 5a5a 5a5a 5añ ñ");
-    assert_eq!(read(&not_ascii), Err(Error::LineWrong(2)));
+    assert_eq!(read(&not_ascii), Err(Error::LineWrong('K', 2)));
     // Dos renglones cambiados: sus 8 bytes son iguales, pero la comprobación no.
     let swapped = good.replace(lines[0], &lines[3].replace("K4", "K1"));
-    assert_eq!(read(&swapped), Err(Error::LineWrong(1)));
+    assert_eq!(read(&swapped), Err(Error::LineWrong('K', 1)));
     assert_eq!(
         read(&good.replace(lines[3], "")),
-        Err(Error::LineMissing(4))
+        Err(Error::LineMissing('K', 4))
     );
     let twice = format!("{good}{}", lines[0]);
-    assert_eq!(read(&twice), Err(Error::LineMissing(1)));
+    assert_eq!(read(&twice), Err(Error::LineMissing('K', 1)));
 }
 
 #[test]

@@ -61,6 +61,7 @@
           "E_CUT_GROUP",
           "E_CUT_TOO_SMALL",
           "E_CUT_STALE",
+          "E_INVITE_CODE",
           "E_NOT_FOUND",
           "E_METHOD_NOT_ALLOWED",
           "E_INTERNAL",

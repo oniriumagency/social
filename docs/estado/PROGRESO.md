@@ -5,7 +5,7 @@
 - **Fase actual:** F1 — Core social (alfa cerrada por invitación). G0 aprobada el 2026-12-11 (`G0-informe.md`).
 - **Siguiente compuerta:** G1
 - **País del piloto:** Colombia. Ciudad: Bogotá (D-01, confirmada el 2026-11-24)
-- **Última actualización:** 2026-12-26 (F1-T29 en revisión)
+- **Última actualización:** 2026-12-27 (F1-T30 en revisión)
 
 ## Estados
 
@@ -79,8 +79,8 @@
 | F1-T25 | Pruebas de extremo a extremo | pendiente | | | |
 | F1-T26 | Pruebas de carga | pendiente | | | |
 | F1-T28 | Lista pública replicada | hecha. Las altas empiezan con F1-T29 | Claude Code | [#35](https://github.com/oniriumagency/social/pull/35) (ADR-034), [#36](https://github.com/oniriumagency/social/pull/36), [#37](https://github.com/oniriumagency/social/pull/37) (ADR-035), [#38](https://github.com/oniriumagency/social/pull/38) (ADR-036), [#39](https://github.com/oniriumagency/social/pull/39) (ADR-037), [#40](https://github.com/oniriumagency/social/pull/40) (ADR-038), [#41](https://github.com/oniriumagency/social/pull/41), [#42](https://github.com/oniriumagency/social/pull/42) (ADR-039), [#43](https://github.com/oniriumagency/social/pull/43) | 2026-12-26 |
-| F1-T29 | Grupos y alta anónima | en revisión. Parte 4 de 4: se retira `account.attest` | Claude Code | [#46](https://github.com/oniriumagency/social/pull/46) (ADR-041), [#47](https://github.com/oniriumagency/social/pull/47) (ADR-042), [#48](https://github.com/oniriumagency/social/pull/48) (ADR-043), `tarea/F1-T29-retirar-attest` (ADR-044) | 2026-12-26 |
-| F1-T30 | Invitaciones anónimas de la alfa | pendiente | | | |
+| F1-T29 | Grupos y alta anónima | hecha. Nadie de fuera puede darse de alta hasta F1-T34 | Claude Code | [#46](https://github.com/oniriumagency/social/pull/46) (ADR-041), [#47](https://github.com/oniriumagency/social/pull/47) (ADR-042), [#48](https://github.com/oniriumagency/social/pull/48) (ADR-043), [#49](https://github.com/oniriumagency/social/pull/49) (ADR-044) | 2026-12-26 |
+| F1-T30 | Invitaciones anónimas de la alfa | en revisión. Parte 1 de 3: códigos, paquete cifrado y llave de arranque. Faltan el nodo que guarda el paquete y la app | Claude Code | `tarea/F1-T30-codigos-de-invitacion` (ADR-045) | 2026-12-27 |
 | F1-T31 | Método `chip` | pendiente | | | |
 | F1-T32 | Método `aval` | pendiente | | | |
 | F1-T27 | Preproducción | pendiente | | | |

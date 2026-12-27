@@ -46,7 +46,7 @@ fn validation_vectors_have_not_drifted() {
 #[test]
 fn every_rejection_rule_has_a_vector() {
     use social_core::ErrorCode;
-    let all = format!("{ENVELOPE}{VALIDATION}{LIST}");
+    let all = format!("{ENVELOPE}{VALIDATION}{LIST}{INVITE}");
     for code in ErrorCode::ALL {
         assert!(
             all.contains(&format!("\"error\":\"{}\"", code.as_str())),
@@ -70,13 +70,28 @@ fn account_vectors_pass_and_have_not_drifted() {
     );
 }
 
+const INVITE: &str = include_str!("../../../spec/vectors/invite.json");
+
+/// Regenerarlos con otro resultado dejaría sin valor los códigos ya repartidos (ADR-045).
+#[test]
+fn invite_vectors_pass_and_have_not_drifted() {
+    let report = run_suite(INVITE);
+    assert!(report.ok(), "fallos: {:#?}", report.failures);
+    assert_eq!(report.passed, 12);
+    let generated = social_core::vectors_invite::generate_invite_suite();
+    assert!(
+        generated.as_deref() == Ok(INVITE.replace("\r\n", "\n").as_str()),
+        "spec/vectors/invite.json no coincide con el generador"
+    );
+}
+
 const LIST: &str = include_str!("../../../spec/vectors/list.json");
 
 #[test]
 fn list_vectors_pass_and_have_not_drifted() {
     let report = run_suite(LIST);
     assert!(report.ok(), "fallos: {:#?}", report.failures);
-    assert_eq!(report.passed, 119);
+    assert_eq!(report.passed, 123);
     let generated = social_core::vectors_list::generate_list_suite();
     assert!(
         generated.as_deref() == Ok(LIST.replace("\r\n", "\n").as_str()),

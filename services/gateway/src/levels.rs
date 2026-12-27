@@ -15,8 +15,8 @@ const TIMEOUT: Duration = Duration::from_secs(2);
 /// Puerto (2), clave de la pasarela (32) y clave del servicio (32).
 const FILE_LEN: usize = 66;
 
-/// Nivel de `account` en el instante `at`, o `None` si la lista no le da ninguno. `file` lo escribe el servicio de la lista en
-/// cada arranque, así que se lee en cada pregunta.
+/// Nivel de `account` en el instante `at`, o `None` si la lista no le da ninguno. `file` lo
+/// escribe el servicio de la lista en cada arranque, así que se lee en cada pregunta.
 ///
 /// # Errors
 /// El servicio no contesta, no lo puede saber o no demuestra ser el que escribió `file`. No

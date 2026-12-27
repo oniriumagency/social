@@ -5,7 +5,7 @@ use std::sync::Arc;
 use social_core::ErrorCode;
 use social_core::list::{
     Account, Body, Cut, EPOCH, Entry, RotationRecord, check_account_cut, check_cancel,
-    check_cut_successor,
+    check_cut_successor, check_invite_cut,
 };
 use sqlx::postgres::PgConnection;
 
@@ -95,8 +95,12 @@ pub async fn check_before_signing(
             other => other,
         })?;
     if let Some((id, cut)) = &cut {
-        let latest = store::cut_id(conn, cut.group, None).await? == Some(*id);
-        check_account_cut(cut, cut.group, latest, now)?;
+        if let Body::EnrollInvite(e) = entry.body() {
+            check_invite_cut(cut, e.invite_expires_at)?;
+        } else {
+            let latest = store::cut_id(conn, cut.group, None).await? == Some(*id);
+            check_account_cut(cut, cut.group, latest, now)?;
+        }
     }
     match entry.body() {
         Body::EnrollInviteRoot(e) => {

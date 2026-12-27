@@ -68,6 +68,8 @@ pub enum ErrorCode {
     CutTooSmall,
     /// El corte es antiguo y hay otro más reciente.
     CutStale,
+    /// Un código de invitación mal escrito o incompleto.
+    InviteCode,
 }
 
 impl ErrorCode {
@@ -104,6 +106,7 @@ impl ErrorCode {
         Self::CutGroup,
         Self::CutTooSmall,
         Self::CutStale,
+        Self::InviteCode,
     ];
 
     /// Código textual estable, el que viaja en la API: `{"error":{"code":"E_..."}}`.
@@ -141,6 +144,7 @@ impl ErrorCode {
             Self::CutGroup => "E_CUT_GROUP",
             Self::CutTooSmall => "E_CUT_TOO_SMALL",
             Self::CutStale => "E_CUT_STALE",
+            Self::InviteCode => "E_INVITE_CODE",
         }
     }
 
