@@ -17,7 +17,7 @@ use social_core::{Attestation, ErrorCode, MAX_EVENT_BYTES, validate_event};
 use utoipa::ToSchema;
 
 use crate::error::{ApiCode, ApiError, ErrorBody};
-use crate::levels::{self, Standing};
+use crate::levels;
 use crate::state::AppState;
 use crate::store::{self, Lookup};
 
@@ -62,7 +62,7 @@ pub async fn post_event(
 
     // Primera pasada sin estado de la base, solo con las llaves: rechaza sin consultar la
     // base todo lo que falla en los pasos 1 a 4 (esquema, id, firma). Si solo le falta
-    // estado (delegación o atestación), se carga el de ese evento y se valida de nuevo.
+    // estado (delegación o nivel), se carga el de ese evento y se valida de nuevo.
     // Más estado nunca convierte en válido un evento que ya falló por otra razón.
     let keys_only = store::context(&state.pool, &state.keys, None)
         .await
@@ -135,29 +135,26 @@ pub async fn post_event(
     ))
 }
 
-/// Pone en el contexto el nivel que da la lista pública, que manda sobre `account.attest`.
-/// Falso si no se pudo consultar.
+/// Pone en el contexto el nivel que da la lista pública. Falso si no se pudo consultar, o si
+/// la pasarela no está conectada a ninguna.
 async fn add_level(state: &AppState, lookup: Option<Lookup>, ctx: &mut MemoryContext) -> bool {
-    let (Some(file), Some(l)) = (&state.levels, lookup) else {
+    let Some(l) = lookup else {
         return true;
     };
-    match levels::standing(file, &l.account, l.created_at).await {
-        Ok(Standing::Level(level)) => {
+    let Some(file) = &state.levels else {
+        return false;
+    };
+    match levels::level(file, &l.account, l.created_at).await {
+        Ok(level) => {
             // La lista contesta para ese instante, no por un plazo.
-            let attestation = Attestation {
+            let level = level.map(|level| Attestation {
                 level,
                 valid_from: l.created_at,
                 expires_at: l.created_at.saturating_add(1),
-            };
-            ctx.attestations.insert(l.account, vec![attestation]);
+            });
+            ctx.attestations.insert(l.account, Vec::from_iter(level));
             true
         }
-        // Una llave cambiada por otra no recupera su nivel con una atestación vieja.
-        Ok(Standing::NoLevel) => {
-            ctx.attestations.remove(&l.account);
-            true
-        }
-        Ok(Standing::Unknown) => true,
         Err(err) => {
             tracing::error!(
                 code = "E_LEVEL_UNAVAILABLE",
@@ -174,7 +171,7 @@ fn internal(err: &crate::DbError) -> ApiError {
     ApiError::internal()
 }
 
-/// Códigos de los pasos 5 y 6 que dependen del estado de la base.
+/// Códigos de los pasos 5 y 6, que dependen de la base y de la lista.
 const fn needs_state(code: ErrorCode) -> bool {
     matches!(
         code,

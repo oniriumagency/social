@@ -1,13 +1,13 @@
 //! Almacén de la ingesta en PostgreSQL (F1-T03): el estado que la validación consulta
-//! (delegaciones y atestaciones) y la inserción idempotente de eventos.
+//! (delegaciones) y la inserción idempotente de eventos.
 //!
 //! La validación del núcleo es síncrona y consulta un [`ValidationContext`]. Antes de
 //! validar, la pasarela carga de la base solo lo que ese evento puede consultar (la
-//! delegación de su firmante y la atestación de su cuenta en su instante) en un
-//! [`MemoryContext`], y valida contra él.
+//! delegación de su firmante en su instante) en un [`MemoryContext`], y valida contra él.
+//! El nivel de la cuenta no está en la base: lo da la lista pública ([`crate::levels`]).
 
 use social_core::vectors::MemoryContext;
-use social_core::{Attestation, DeviceGrant, Event, Json};
+use social_core::{DeviceGrant, Event, Json};
 use sqlx::PgPool;
 
 use crate::db::DbError;
@@ -90,32 +90,6 @@ pub async fn context(
         .collect();
     if !history.is_empty() {
         ctx.grants.insert((l.account, l.signer), history);
-    }
-
-    // La atestación vigente en created_at; si se solapan, la más reciente.
-    let attestation = sqlx::query!(
-        r#"SELECT level, valid_from, expires_at FROM attestations
-           WHERE account = $1 AND valid_from <= $2 AND $2 < expires_at
-           ORDER BY valid_from DESC LIMIT 1"#,
-        &l.account[..],
-        l.created_at
-    )
-    .fetch_optional(pool)
-    .await
-    .map_err(|e| DbError::from_sqlx("E_DB", &e))?;
-    if let Some(a) = attestation {
-        let level = u8::try_from(a.level).map_err(|_| DbError {
-            code: "E_DB",
-            detail: "nivel de atestación fuera de rango".to_owned(),
-        })?;
-        ctx.attestations.insert(
-            l.account,
-            vec![Attestation {
-                level,
-                valid_from: a.valid_from,
-                expires_at: a.expires_at,
-            }],
-        );
     }
     Ok(ctx)
 }

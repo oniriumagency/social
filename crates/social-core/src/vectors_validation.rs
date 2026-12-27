@@ -357,14 +357,6 @@ fn without(base: Vec<(&'static str, Json)>, field: &str) -> Json {
 const EVENT_ID: &str = "4b2a3b6c1f0e9d8c7b6a5f4e3d2c1b0a99887766554433221100ffeeddccbbaa";
 
 fn valid_cases() -> Result<Vec<(&'static str, String)>, CoreError> {
-    let attest = obj(vec![
-        ("account", pkh(ROOT_A).into()),
-        ("tier", "base".into()),
-        ("level", Json::Int(3)),
-        ("epoch", Json::Int(42)),
-        ("expires_at", Json::Int(T0 + 30 * DAY)),
-        ("issuer", pkh(REGISTRY).into()),
-    ]);
     let rotate = obj(vec![
         ("new_account", pkh(STRANGER).into()),
         ("effective_at", Json::Int(next_mark(T0 + ROTATE_DELAY))),
@@ -566,10 +558,6 @@ fn valid_cases() -> Result<Vec<(&'static str, String)>, CoreError> {
             )?,
         ),
         (
-            "account.attest del registro",
-            ev(REGISTRY, REGISTRY, T0, "account.attest", attest)?,
-        ),
-        (
             "account.presence del registro",
             ev(
                 REGISTRY,
@@ -730,24 +718,6 @@ fn invalid_cases() -> Result<Vec<(&'static str, String, ErrorCode)>, CoreError> 
             E::Schema,
         ),
         (
-            "atestación de nivel 4",
-            ev(
-                REGISTRY,
-                REGISTRY,
-                T0,
-                "account.attest",
-                obj(vec![
-                    ("account", pkh(ROOT_A).into()),
-                    ("tier", "base".into()),
-                    ("level", Json::Int(4)),
-                    ("epoch", Json::Int(1)),
-                    ("expires_at", Json::Int(T0 + DAY)),
-                    ("issuer", pkh(REGISTRY).into()),
-                ]),
-            )?,
-            E::Schema,
-        ),
-        (
             "coordenadas en el contenido (I-2)",
             ev(
                 ROOT_A,
@@ -833,22 +803,34 @@ fn invalid_cases() -> Result<Vec<(&'static str, String, ErrorCode)>, CoreError> 
             E::SignerRole,
         ),
         (
-            "atestación firmada por quien no es el registro",
+            "presencia firmada por quien no es el registro",
             ev(
                 STRANGER,
                 STRANGER,
                 T0,
-                "account.attest",
+                "account.presence",
                 obj(vec![
                     ("account", pkh(STRANGER).into()),
-                    ("tier", "base".into()),
-                    ("level", Json::Int(3)),
-                    ("epoch", Json::Int(1)),
-                    ("expires_at", Json::Int(T0 + DAY)),
-                    ("issuer", pkh(STRANGER).into()),
+                    ("challenge", "reto-1".into()),
+                    ("passed_at", Json::Int(T0 - 60)),
                 ]),
             )?,
             E::SignerRole,
+        ),
+        // Se retiró (ADR-044): es un tipo desconocido, y el registro no es una cuenta.
+        (
+            "account.attest firmado por el registro",
+            ev(
+                REGISTRY,
+                REGISTRY,
+                T0,
+                "account.attest",
+                obj(vec![
+                    ("account", pkh(ROOT_A).into()),
+                    ("level", Json::Int(3)),
+                ]),
+            )?,
+            E::AttestationMissing,
         ),
         (
             "acción de moderación de quien no es operador",
@@ -1007,13 +989,13 @@ fn invalid_cases() -> Result<Vec<(&'static str, String, ErrorCode)>, CoreError> 
             E::Schema,
         ),
         (
-            "device.grant que delega account.attest",
+            "device.grant que delega account.presence",
             ev(
                 ROOT_A,
                 ROOT_A,
                 T0,
                 "device.grant",
-                grant_root_cap(STRANGER, "account.attest"),
+                grant_root_cap(STRANGER, "account.presence"),
             )?,
             E::Schema,
         ),

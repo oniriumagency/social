@@ -20,7 +20,8 @@ pub const ENV_REGISTRY_KEYS: &str = "SOCIAL_REGISTRY_KEYS";
 /// Llaves públicas de los operadores de moderación (`SOCIAL_OPERATOR_KEYS`).
 pub const ENV_OPERATOR_KEYS: &str = "SOCIAL_OPERATOR_KEYS";
 /// Archivo privado donde el servicio de la lista pública deja cómo preguntarle
-/// (`SOCIAL_REGISTRY_LEVELS`). Vacía, la pasarela solo conoce los niveles de `account.attest`.
+/// (`SOCIAL_REGISTRY_LEVELS`). Vacía, la pasarela no
+/// puede saber ningún nivel y pide reintentar (`E_LEVEL_UNAVAILABLE`).
 pub const ENV_REGISTRY_LEVELS: &str = "SOCIAL_REGISTRY_LEVELS";
 /// Máximo de llaves por lista.
 const MAX_KEYS: usize = 16;
@@ -50,7 +51,7 @@ pub struct Config {
     pub log_format: LogFormat,
     /// Tiempo máximo de espera del cierre ordenado.
     pub shutdown_grace: Duration,
-    /// Llaves públicas del registro (firman `account.attest`).
+    /// Llaves públicas del registro (firman `account.presence`).
     pub registry_keys: Vec<[u8; 32]>,
     /// Llaves públicas de los operadores (firman `mod.action`).
     pub operator_keys: Vec<[u8; 32]>,

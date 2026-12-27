@@ -606,12 +606,7 @@ fn parse_rotate(event: &Json) -> Result<Rotate, CoreError> {
     if event.kind() != "account.rotate" {
         return Err(schema_err("event", "debe ser un account.rotate"));
     }
-    crate::kinds::check_content(
-        event.kind(),
-        event.created_at(),
-        &hex::encode(event.signer()),
-        event.content(),
-    )?;
+    crate::kinds::check_content(event.kind(), event.created_at(), event.content())?;
     event.verify()?;
     if event.signer() != event.account() {
         // La rotación autorizada por el registro queda cerrada hasta D-21 (ADR-030).

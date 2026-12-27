@@ -19,7 +19,7 @@ Especificación normativa de la versión 1 del protocolo. Las palabras DEBE, NO 
 | :-- | :-- | :-- |
 | Raíz de cuenta | Ed25519 | Identifica la cuenta. Firma delegaciones, perfil y rotación. |
 | Dispositivo | Ed25519 | Firma los eventos del día a día. |
-| Registro | Ed25519 | Firma `account.attest` hasta que F1-T28 lo sustituya por la lista (§11). |
+| Registro | Ed25519 | Firma `account.presence`. No da niveles: eso lo hace la lista (§11). Su papel en la recuperación depende de D-21. |
 | Testigo | Ed25519 | Confirma entradas de la lista (§11). No puede crear cuentas. |
 | Arranque de invitaciones | Ed25519 | Firma las primeras invitaciones de la alfa (§11). |
 | Invitación | Ed25519, de un solo uso | La recibe el invitado como código y firma con ella su inscripción (§11). |
@@ -65,7 +65,7 @@ La identidad pública de una cuenta es la llave pública raíz. Para mostrarla s
 3. `id` distinto del calculado.
 4. `sig` inválida para `signer`.
 5. `signer` distinto de `account` y sin `device.grant` vigente y no revocado que cubra `kind` en `created_at`.
-6. `account` sin atestación vigente en `created_at` (excepto los propios eventos de atestación), o con un nivel insuficiente para ese `kind` o ese contenido. Si hay varias vigentes en `created_at`, cuenta la de `valid_from` mayor (la emitida más tarde), aunque su nivel sea menor; si empatan, la de nivel más bajo (D-25, ADR-027).
+6. `account` sin nivel en la lista pública en `created_at` (§11.6), salvo en los tipos que firman el registro o un operador, o con un nivel insuficiente para ese `kind` o ese contenido. Si hay varias entradas vigentes en `created_at`, cuenta la de `valid_from` mayor, aunque su nivel sea menor; si empatan, la de nivel más bajo (D-25, ADR-027).
 7. Solo en la ingesta: `created_at` a más de 10 minutos del reloj del servidor.
 8. Límites del tipo (§4) o de frecuencia (§8).
 
@@ -75,7 +75,6 @@ Los puntos 1 a 6 son **validación universal**: cliente, pasarela, indexador y n
 
 | `kind` | Firma | Contenido | Notas |
 | :-- | :-- | :-- | :-- |
-| `account.attest` | Registro | `account`, `tier`, `level`, `epoch`, `expires_at`, `issuer` | Se retira en F1-T29, cuando se puedan crear cuentas en la lista (§11). `tier`: `alpha`, `base`, `secondary`. `level`: 1, 2 o 3 (`05` §4). Nunca incluye los métodos usados. |
 | `account.presence` | Registro | `account`, `challenge`, `passed_at` | Resultado de una verificación adicional superada (`05` §6). |
 | `auth.request` | Dispositivo | `purpose`, `nonce` | Efímero: autentica una lectura privada. No se guarda ni se reenvía. `created_at` a menos de 60 segundos. |
 | `account.profile` | Raíz o dispositivo | `name` (≤ 50), `bio` (≤ 300), `avatar` (cid) | Reemplazable: vale el más reciente. |
@@ -96,7 +95,8 @@ Reglas:
 - **Límites del tipo** (longitudes, número de imágenes, 90 días de delegación, 72 horas de rotación) se comprueban junto con el esquema y fallan con `E_LIMIT_EXCEEDED`. Que una rotación empiece a una hora fija es parte del formato de `effective_at`: si no, falla con `E_SCHEMA` antes de mirar las 72 horas, también dentro de una entrada `rotate` (§11.3).
 - **Orden con varios fallos.** Dentro del esquema del tipo se comprueban los campos en el orden de la tabla (cada uno: presencia, tipo, formato y límite), después los campos desconocidos y al final las reglas entre campos (plazos, `reply_to` con `root`, texto o imágenes). El primer fallo da el código; los vectores incluyen casos de fallo doble.
 - **Quién firma (paso 5).** «Raíz» exige `signer == account`; «Dispositivo» exige un dispositivo delegado distinto de la raíz; «Raíz o dispositivo» acepta los dos; «Raíz antigua, o registro» acepta solo la raíz o una llave del registro, nunca un dispositivo; «Registro» y «Operador» exigen `signer == account` y una llave publicada del registro o de un operador, y no necesitan atestación de cuenta. `account.rotate` firmado por el registro es la rotación de recuperación. Un tipo desconocido lo puede firmar la raíz o un dispositivo cuya delegación lo cubra. Solo los papeles «Dispositivo» y «Raíz o dispositivo» consultan delegaciones. La delegación que cuenta es la vigente en `created_at`: la del `device.grant` más reciente anterior o igual a ese instante, de modo que renovar una delegación no invalida los eventos firmados con la anterior. Errores: `E_SIGNER_ROLE`, `E_DELEGATION_MISSING`, `E_DELEGATION_REVOKED` (evento con `created_at` igual o posterior a la revocación), `E_DELEGATION_EXPIRED`, `E_DELEGATION_SCOPE`.
-- **Atestación y nivel (paso 6).** `E_ATTESTATION_MISSING` si no hay atestación vigente en `created_at`; con varias vigentes cuenta la de `valid_from` mayor (paso 6); `E_LEVEL_INSUFFICIENT` si el nivel no alcanza para el contenido (nivel 1: sin imágenes ni avatar, `05` §4).
+- **Nivel (paso 6).** `E_ATTESTATION_MISSING` si la cuenta no tiene nivel en `created_at`: el código conserva el nombre que tenía antes de la lista; `E_LEVEL_INSUFFICIENT` si el nivel no alcanza para el contenido (nivel 1: sin imágenes ni avatar, `05` §4).
+- `account.attest` existió hasta F1-T29 y se retiró (ADR-044). Es un tipo desconocido más: nadie debe sacar de él un nivel.
 - Los vectores dorados de `spec/vectors/validation.json` incluyen un caso por cada regla de rechazo.
 - Los esquemas JSON de `spec/schemas/` se generan desde la misma tabla que usa la validación (`pnpm spec:gen`); lo que JSON Schema no puede expresar (grafemas, NFC, reglas entre campos) va en las claves `x-max-graphemes`, `x-nfc` y `x-rules`.
 - No hay edición en la versión 1. Corregir es borrar y volver a publicar.
@@ -216,7 +216,7 @@ CREATE TABLE device_grants (             -- una fila por device.grant (historial
   PRIMARY KEY (account, device, granted_at)
 );
 
-CREATE TABLE attestations (              -- historial de atestaciones; solo el nivel (I-5)
+CREATE TABLE attestations (              -- sin uso desde F1-T29 (ADR-044); se borra en F1-T27
   account    bytea NOT NULL,
   valid_from bigint NOT NULL,
   expires_at bigint NOT NULL,             -- > valid_from
@@ -277,7 +277,7 @@ CREATE TABLE zone_stats (
 
 ## 11. Lista pública de verificación
 
-Quién puede tener cuenta y con qué nivel sale de una lista pública que replican los nodos, sin firmante central (ADR-028, ADR-030, ADR-033). La implementación de referencia es `social_core::list`. Hasta F1-T28 la pasarela sigue usando `account.attest`; después, el paso 6 de §3 usa el nivel de §11.6.
+Quién puede tener cuenta y con qué nivel sale de una lista pública que replican los nodos, sin firmante central (ADR-028, ADR-030, ADR-033). La implementación de referencia es `social_core::list`. El paso 6 de §3 usa el nivel de §11.6.
 
 ### 11.1 Entrada
 
@@ -420,13 +420,12 @@ La pasarela pregunta al servicio de la lista de su mismo equipo por TCP local, e
 | 1 | Pasarela | Su clave (32) |
 | 2 | Servicio | Su clave (32), solo si la del paso 1 es correcta; si no, cierra |
 | 3 | Pasarela | Llave de la cuenta (32) y `created_at` del evento (8, el byte alto primero) |
-| 4 | Servicio | Un byte: de 1 a 3 el nivel (§11.6); 0, conoce la llave y no le da nivel; 254, no la conoce; 255, no se pudo saber |
+| 4 | Servicio | Un byte: de 1 a 3 el nivel (§11.6); 0, no le da ninguno; 255, no se pudo saber |
 
 La pasarela puede enviar los pasos 1 y 3 juntos, y descarta la respuesta si la clave del paso 2 no es la del archivo.
 
 - **Solo viaja el nivel** (I-5): nunca compromisos, códigos ni métodos. La pasarela no lo guarda.
-- **Transición.** Mientras exista `account.attest`, solo cuenta para las llaves que la lista no conoce (254). Una llave que la lista conoce y ya no vale, por ejemplo tras cambiarla por otra, no recupera el nivel con una atestación. Se retira con F1-T29.
-- **«No se pudo saber» no es «no tiene».** Si hace falta la lista y no contesta, la pasarela responde `E_LEVEL_UNAVAILABLE` en lugar de rechazar el evento.
+- **«No se pudo saber» no es «no tiene».** Si hace falta la lista y no contesta, o la pasarela no está conectada a ninguna, la pasarela responde `E_LEVEL_UNAVAILABLE` en lugar de rechazar el evento.
 
 ### 11.10 Por dónde entra la app
 

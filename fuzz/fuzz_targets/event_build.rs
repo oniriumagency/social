@@ -97,7 +97,6 @@ fn value(u: &mut Unstructured<'_>, ty: FieldType) -> Result<Json> {
                 at
             })
         }
-        FieldType::Level => Json::Int(u.int_in_range(0..=4)?),
         FieldType::Bool => Json::Bool(u.arbitrary()?),
         FieldType::Text(_) | FieldType::Ascii(_) => Json::String(text(u)?),
         FieldType::Enum(options) => Json::String(if u.ratio(7, 8)? {

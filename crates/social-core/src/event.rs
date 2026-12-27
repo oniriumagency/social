@@ -157,8 +157,7 @@ impl UnsignedEvent {
 
     /// Esquema y límites del contenido según su tipo.
     pub(crate) fn check_content(&self) -> Result<(), CoreError> {
-        let signer = hex::encode(self.signer);
-        check_content(&self.kind, self.created_at, &signer, &self.content).map(|_| ())
+        check_content(&self.kind, self.created_at, &self.content).map(|_| ())
     }
 
     /// Calcula el identificador y firma con `key`, que debe corresponder a `signer`.
