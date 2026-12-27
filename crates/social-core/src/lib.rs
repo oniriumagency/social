@@ -14,6 +14,8 @@ mod account;
 mod error;
 mod event;
 mod hexfmt;
+#[cfg(feature = "membership")]
+mod join;
 pub mod json;
 pub mod kinds;
 pub mod list;
@@ -23,6 +25,8 @@ pub mod vectors;
 pub mod vectors_account;
 pub mod vectors_ids;
 pub mod vectors_list;
+#[cfg(feature = "membership")]
+pub mod vectors_membership;
 mod vectors_validation;
 
 pub use account::{AccountError, AccountSecret, PhraseLanguage};
@@ -31,6 +35,8 @@ pub use event::{
     ENVELOPE_FIELDS, Event, MAX_EVENT_BYTES, MAX_TAGS, PROTOCOL_VERSION, Tag, UnsignedEvent,
 };
 pub use hexfmt::{decode_key, encode_key};
+#[cfg(feature = "membership")]
+pub use join::check_confirmed_account;
 pub use json::Json;
 pub use validate::{
     Attestation, DeviceGrant, MIN_LEVEL_MEDIA, ValidationContext, validate_event, validate_parsed,

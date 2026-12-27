@@ -14,7 +14,7 @@ export type GatewayCode =
   components["schemas"]["ErrorCode"] | ClientCode | (string & Record<never, never>);
 
 /**
- * Error al hablar con la pasarela. No lleva el mensaje del servidor: la interfaz pone el
+ * Error al hablar con la pasarela o con la entrada del nodo. No lleva el mensaje del servidor: la interfaz pone el
  * suyo según `code`.
  */
 export class GatewayError extends Error {
@@ -47,7 +47,9 @@ export type KeyringCode =
   /** No hay copia cifrada: hace falta la frase. */
   | "E_KEYS_PHRASE_NEEDED"
   /** El navegador no deja guardar, por ejemplo en modo privado. */
-  | "E_KEYS_STORAGE";
+  | "E_KEYS_STORAGE"
+  /** La lista todavía no tiene gente suficiente para que nadie destaque. */
+  | "E_LIST_EMPTY";
 
 export class KeyringError extends Error {
   readonly code: KeyringCode;

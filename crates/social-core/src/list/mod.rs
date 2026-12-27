@@ -19,6 +19,8 @@ pub use entry::{
     RotateCancel, WitnessSet, check_entry, confirmed_digest, invite_grant_digest, invite_root_code,
     witness_message,
 };
+#[cfg(feature = "membership")]
+pub(crate) use entry::{account_scope, entry_id};
 pub use fields::{CLASSES, ClassSpec, ListField, ListFieldType};
 pub use rules::{
     AccountRecord, RotationRecord, check_account_cut, check_cancel, check_cut_successor,

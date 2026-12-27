@@ -61,7 +61,7 @@ export interface Keyring {
   sign(draft: Omit<Draft, "account">): Promise<string>;
   /**
    * Permiso nuevo (`device.grant`) para este navegador. Pide huella o PIN, o la frase si no
-   * hay copia. No renueva la cuenta en la lista: eso llega con F1-T29.
+   * hay copia. La cuenta en la lista se renueva con `createListMembership`.
    */
   renew(label: string, phrase?: string): Promise<KeyringStatus>;
   /** Borra las llaves de este navegador. Sin la frase no hay vuelta atrás. */
@@ -107,7 +107,7 @@ export function createKeyring(options: KeyringOptions = {}): Keyring {
         if (!confirmed) throw new KeyringError("E_KEYS_PHRASE_UNCONFIRMED");
         const key = await createDeviceKey();
         const device = await devicePublicKey(key);
-        const permission = grant(secret, device, label);
+        const permission = deviceGrant(secret, device, now(), label);
         const sealed = passkey ? await seal(secret) : undefined;
         const keys = { account, device, key, ...permission, sealed };
         // Falla si otra pestaña guardó una cuenta mientras tanto.
@@ -118,15 +118,6 @@ export function createKeyring(options: KeyringOptions = {}): Keyring {
       discard() {
         secret.free();
       },
-    };
-  }
-
-  function grant(secret: AccountSecret, device: string, label: string) {
-    const createdAt = now();
-    const grantExpiresAt = createdAt + GRANT_SECONDS;
-    return {
-      grant: secret.grantDevice(device, createdAt, grantExpiresAt, label),
-      grantExpiresAt,
     };
   }
 
@@ -151,7 +142,7 @@ export function createKeyring(options: KeyringOptions = {}): Keyring {
       const secret = phrase === undefined ? await unseal(keys) : AccountSecret.fromPhrase(phrase);
       try {
         if (secret.account() !== keys.account) throw new KeyringError("E_KEYS_OTHER_ACCOUNT");
-        const renewed = { ...keys, ...grant(secret, keys.device, label) };
+        const renewed = { ...keys, ...deviceGrant(secret, keys.device, now(), label) };
         await store.save(renewed);
         return toStatus(renewed);
       } finally {
@@ -160,6 +151,20 @@ export function createKeyring(options: KeyringOptions = {}): Keyring {
     },
 
     forget: () => store.clear(),
+  };
+}
+
+/** Permiso para que este dispositivo firme por la cuenta, por el plazo máximo. */
+export function deviceGrant(
+  secret: Pick<AccountSecret, "grantDevice">,
+  device: string,
+  createdAt: number,
+  label: string,
+): Pick<StoredKeys, "grant" | "grantExpiresAt"> {
+  const grantExpiresAt = createdAt + GRANT_SECONDS;
+  return {
+    grant: secret.grantDevice(device, createdAt, grantExpiresAt, label),
+    grantExpiresAt,
   };
 }
 

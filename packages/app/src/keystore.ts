@@ -1,4 +1,5 @@
 import type { DeviceKeyHandle } from "@social/core";
+import type { Listing } from "@social/core/membership";
 
 import { KeyringError } from "./errors.ts";
 
@@ -12,6 +13,10 @@ export interface StoredKeys {
   grantExpiresAt: number;
   /** Copia cifrada del secreto de la cuenta. Falta si la persona no usa passkey. */
   sealed: { credentialId: Uint8Array; copy: Uint8Array } | undefined;
+  /** Última entrada confirmada en la lista. */
+  listing?: Listing;
+  /** Entrada enviada cuya respuesta no llegó. */
+  sending?: Uint8Array;
 }
 
 /** Dónde se guardan las llaves. En la web, IndexedDB; el escritorio traerá el suyo. */

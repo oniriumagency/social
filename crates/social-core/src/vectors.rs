@@ -512,6 +512,11 @@ pub fn run_suite(text: &str) -> SuiteReport {
         crate::vectors_account::run(&suite, &mut report);
         return report;
     }
+    #[cfg(feature = "membership")]
+    if suite.get("suite").and_then(Json::as_str) == Some("membership") {
+        crate::vectors_membership::run(&suite, &mut report);
+        return report;
+    }
     let list = |name: &str| {
         suite
             .get(name)

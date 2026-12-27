@@ -49,13 +49,17 @@ const STEPS = {
       "-D",
       "warnings",
     ],
-    // El sistema de pruebas usa otro camino en la web (ADR-041).
+    // El módulo de alta (ADR-043). El sistema de pruebas usa otro camino en la web (ADR-041).
     [
       "cargo",
       "clippy",
       "--locked",
       "-p",
       "social-crypto",
+      "-p",
+      "social-core",
+      "-p",
+      "social-core-wasm",
       "--features",
       "membership",
       "--target",

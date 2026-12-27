@@ -32,6 +32,16 @@ fn hash(parts: Vec<Json>) -> [u8; 32] {
     sha256(&Json::Array(parts).to_canonical_vec())
 }
 
+/// Identificador de una entrada: `SHA-256(JCS(["social/list/v1", class, body]))`.
+pub(crate) fn entry_id(class: &str, body: &Json) -> [u8; 32] {
+    hash(vec![ENTRY_DOMAIN.into(), class.into(), body.clone()])
+}
+
+/// Ámbito del código de cuenta de una época (`docs/06` §11.3).
+pub(crate) fn account_scope(epoch: i64) -> String {
+    format!("social/v1/acct/0/epoch/{epoch}")
+}
+
 /// Permiso de una invitación: lo que demuestra o firma quien invita, antes de conocer el
 /// compromiso del invitado. `SHA-256(JCS(["social/invite/v1", invite_key, expires_at]))`.
 #[must_use]
@@ -299,7 +309,7 @@ impl Entry {
                 proof_system: a.proof_system,
                 cut: a.cut,
                 group: Group::for_level(a.level)?,
-                scope: format!("social/v1/acct/0/epoch/{}", a.epoch),
+                scope: account_scope(a.epoch),
                 code: a.code,
                 signal: self.id,
             }),
@@ -376,12 +386,7 @@ pub fn check_entry(bytes: &[u8], ctx: &dyn ListContext) -> Result<Entry, CoreErr
         .ok_or_else(|| schema_err("body", "debe ser un objeto"))?;
     let body = parse_body(spec, body_json)?;
 
-    if hash(vec![
-        ENTRY_DOMAIN.into(),
-        spec.class.into(),
-        Json::Object(body_json.clone()),
-    ]) != id
-    {
+    if entry_id(spec.class, &Json::Object(body_json.clone())) != id {
         return Err(CoreError::new(
             ErrorCode::IdMismatch,
             "id distinto del calculado",

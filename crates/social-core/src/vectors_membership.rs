@@ -1,0 +1,345 @@
+//! Vectores dorados del alta (`spec/vectors/membership.json`, ADR-043): qué identidad anónima
+//! le toca a cada cuenta y qué entrada sale de cada corte. Si la identidad cambia, la gente
+//! pierde su sitio en la lista.
+//!
+//! La prueba no sale igual dos veces, así que no está en el archivo: al ejecutarlos se hace
+//! una de verdad y se compara el `id`, que no la cubre. Los secretos son públicos y solo de
+//! prueba.
+
+use std::collections::BTreeMap;
+
+use social_crypto::{SecretKey32, membership_root};
+
+use crate::account::{AccountError, AccountSecret, PhraseLanguage};
+use crate::list::{EPOCH, EPOCH_OVERLAP, Group, account_scope, check_entry};
+use crate::vectors::SuiteReport;
+use crate::vectors_list::{
+    M0, MemoryListContext, NOW, account_body, commitments, confirm, cut_body, entry, hx, obj, pk,
+    with,
+};
+use crate::{CoreError, ErrorCode, Json, check_confirmed_account};
+
+const WITNESS: u8 = 10;
+const PERSON: [u8; 32] = [0x7f; 32];
+
+fn internal(e: AccountError) -> CoreError {
+    match e {
+        AccountError::Core(e) => e,
+        AccountError::Crypto(e) => CoreError::new(ErrorCode::Schema, e.code()),
+    }
+}
+
+fn person() -> AccountSecret {
+    AccountSecret::from_secret(SecretKey32::from_bytes(PERSON))
+}
+
+/// Corte con `others` compromisos sintéticos y, si `member`, el de la persona.
+fn cut(group: Group, others: usize, member: bool) -> Result<Json, CoreError> {
+    let mut list = commitments(others);
+    if member {
+        list.push(person().membership().map_err(internal)?.commitment());
+    }
+    list.sort_unstable();
+    let root = membership_root(&list).map_err(|e| internal(e.into()))?;
+    let body = cut_body(group, 1, M0 - 12 * 3_600, None, 0);
+    let body = with(&body, "root", Some(hx(&root)));
+    let list = list.iter().map(|c| hx(c)).collect();
+    let body = with(&body, "commitments", Some(Json::Array(list)));
+    Ok(entry("cut", &body, &[]))
+}
+
+struct Case {
+    name: &'static str,
+    cut: Json,
+    now: i64,
+    last_epoch: Option<i64>,
+}
+
+fn case(name: &'static str, cut: Json, now: i64, last_epoch: Option<i64>) -> Case {
+    Case {
+        name,
+        cut,
+        now,
+        last_epoch,
+    }
+}
+
+fn case_json(case: &Case, rest: Vec<(&str, Json)>) -> Json {
+    let mut pairs = vec![
+        ("name", case.name.into()),
+        ("now", Json::Int(case.now)),
+        ("cut", case.cut.clone()),
+    ];
+    if let Some(epoch) = case.last_epoch {
+        pairs.push(("last_epoch", Json::Int(epoch)));
+    }
+    pairs.extend(rest);
+    obj(pairs)
+}
+
+/// La entrada que debe salir, escrita aparte de la implementación.
+fn expected(cut: &Json, level: i64, epoch: i64, valid_from: i64) -> Result<Json, CoreError> {
+    let person = person();
+    let field = |o: &Json, name: &str| o.as_object().and_then(|o| o.get(name)).cloned();
+    let code = person
+        .membership()
+        .map_err(internal)?
+        .code(account_scope(epoch).as_bytes());
+    let mut body = account_body(level, epoch, valid_from);
+    for (name, value) in [
+        ("account", Some(hx(&person.account().map_err(internal)?))),
+        ("cut", field(cut, "id")),
+        ("code", Some(hx(&code))),
+    ] {
+        body = with(&body, name, value);
+    }
+    let unsigned = entry("account", &body, &[]);
+    let id = field(&unsigned, "id")
+        .and_then(|id| id.as_str().map(crate::decode_key))
+        .transpose()?
+        .unwrap_or_default();
+    let signature = person.sign_entry(&id).map_err(internal)?;
+    let sigs = Json::Array(vec![hx(&signature)]);
+    Ok(confirm(&with(&unsigned, "sigs", Some(sigs)), 1, &[WITNESS]))
+}
+
+/// Genera `spec/vectors/membership.json` (`pnpm vectors:gen`).
+///
+/// # Errors
+/// Solo si la derivación falla, que no puede ocurrir.
+pub fn generate_membership_suite() -> Result<String, CoreError> {
+    let epoch = M0.div_euclid(EPOCH);
+    let end = (epoch + 1) * EPOCH;
+    let late = end - EPOCH_OVERLAP;
+    let person = person();
+    let identity = person.membership().map_err(internal)?;
+    let phrase = person.phrase(PhraseLanguage::Spanish).map_err(internal)?;
+    let signed = |group, others, member| {
+        Ok::<_, CoreError>(confirm(&cut(group, others, member)?, 1, &[WITNESS]))
+    };
+    let second = signed(Group::Level2, 19, true)?;
+    let first = signed(Group::Level1, 24, true)?;
+
+    let mut valid = Vec::new();
+    for (case, level, epoch, valid_from) in [
+        (
+            case("alta con nivel 2", second.clone(), NOW, None),
+            2,
+            epoch,
+            M0,
+        ),
+        (case("alta con nivel 1", first, NOW, None), 1, epoch, M0),
+        (
+            case(
+                "a menos de 10 minutos de la hora fija",
+                second.clone(),
+                M0 - 599,
+                None,
+            ),
+            2,
+            epoch,
+            M0 + 6 * 3_600,
+        ),
+        (
+            case("alta en los 30 días finales", second.clone(), late, None),
+            2,
+            epoch,
+            late + 6 * 3_600,
+        ),
+        (
+            case(
+                "renovación en los 30 días finales",
+                second.clone(),
+                late,
+                Some(epoch),
+            ),
+            2,
+            epoch + 1,
+            late + 6 * 3_600,
+        ),
+        (
+            case(
+                "renovación justo antes de los 30 días",
+                second.clone(),
+                late - 7 * 3_600,
+                Some(epoch),
+            ),
+            2,
+            epoch,
+            late - 6 * 3_600,
+        ),
+    ] {
+        let confirmed = expected(&case.cut, level, epoch, valid_from)?;
+        valid.push(case_json(&case, vec![("confirmed", confirmed)]));
+    }
+
+    let foreign = with(
+        &cut_body(Group::Level2, 1, M0 - 12 * 3_600, None, 0),
+        "commitments",
+        second
+            .as_object()
+            .and_then(|o| o.get("body"))
+            .and_then(Json::as_object)
+            .and_then(|b| b.get("commitments"))
+            .cloned(),
+    );
+    let mut invalid = Vec::new();
+    for (name, cut, error) in [
+        (
+            "un corte sin la firma de los testigos",
+            cut(Group::Level2, 19, true)?,
+            "E_WITNESS_QUORUM",
+        ),
+        (
+            "un corte firmado por quien no es testigo",
+            confirm(&cut(Group::Level2, 19, true)?, 1, &[WITNESS + 1]),
+            "E_WITNESS_QUORUM",
+        ),
+        (
+            "un corte con 19 compromisos",
+            signed(Group::Level2, 18, true)?,
+            "E_CUT_TOO_SMALL",
+        ),
+        (
+            "el corte de quienes invitan",
+            signed(Group::Inviters, 19, true)?,
+            "E_CUT_GROUP",
+        ),
+        (
+            "un corte sin la persona",
+            signed(Group::Level2, 20, false)?,
+            "E_CRYPTO_NOT_A_MEMBER",
+        ),
+        (
+            "un corte con otra raíz",
+            confirm(&entry("cut", &foreign, &[]), 1, &[WITNESS]),
+            "E_CRYPTO_PROOF",
+        ),
+    ] {
+        let case = case(name, cut, NOW, None);
+        invalid.push(case_json(&case, vec![("error", error.into())]));
+    }
+
+    let suite = obj(vec![
+        ("suite", "membership".into()),
+        ("secret", hx(&PERSON)),
+        (
+            "phrase",
+            String::from_utf8_lossy(phrase.expose()).into_owned().into(),
+        ),
+        ("commitment", hx(&identity.commitment())),
+        ("witnesses", Json::Array(vec![hx(&pk(WITNESS))])),
+        ("valid", Json::Array(valid)),
+        ("invalid", Json::Array(invalid)),
+    ]);
+    Ok(suite.to_canonical_string() + "\n")
+}
+
+pub(crate) fn run(suite: &BTreeMap<String, Json>, report: &mut SuiteReport) {
+    let mut note = |name: &str, result: Result<(), String>| match result {
+        Ok(()) => report.passed += 1,
+        Err(e) => report.failures.push(format!("{name}: {e}")),
+    };
+    let (secret, ctx) = match setup(suite) {
+        Ok(ready) => ready,
+        Err(e) => return note("identidad", Err(e)),
+    };
+    note("identidad", Ok(()));
+    for (list, check) in [
+        (
+            "valid",
+            check_valid as fn(&AccountSecret, &MemoryListContext, &Json) -> _,
+        ),
+        ("invalid", check_invalid),
+    ] {
+        for vector in suite.get(list).and_then(Json::as_array).unwrap_or_default() {
+            let name = vector
+                .as_object()
+                .and_then(|o| o.get("name"))
+                .and_then(Json::as_str)
+                .unwrap_or("sin nombre");
+            note(name, check(&secret, &ctx, vector));
+        }
+    }
+}
+
+fn setup(suite: &BTreeMap<String, Json>) -> Result<(AccountSecret, MemoryListContext), String> {
+    let text = |name: &str| suite.get(name).and_then(Json::as_str).unwrap_or_default();
+    let secret = crate::decode_key(text("secret")).map_err(|e| e.to_string())?;
+    let secret = AccountSecret::from_secret(SecretKey32::from_bytes(secret));
+    if !secret.matches_phrase(text("phrase")) {
+        return Err("frase distinta".into());
+    }
+    let identity = secret.membership().map_err(|e| e.to_string())?;
+    if hex::encode(identity.commitment()) != text("commitment") {
+        return Err("compromiso distinto".into());
+    }
+    let witnesses = suite
+        .get("witnesses")
+        .and_then(Json::as_array)
+        .unwrap_or_default()
+        .iter()
+        .map(|w| crate::decode_key(w.as_str().unwrap_or_default()))
+        .collect::<Result<_, _>>()
+        .map_err(|e| e.to_string())?;
+    let ctx = MemoryListContext {
+        witness_sets: BTreeMap::from([(1, witnesses)]),
+        ..Default::default()
+    };
+    Ok((secret, ctx))
+}
+
+fn make(
+    secret: &AccountSecret,
+    ctx: &MemoryListContext,
+    vector: &Json,
+) -> Result<Result<Vec<u8>, AccountError>, String> {
+    let vector = vector.as_object().ok_or("no es un objeto")?;
+    let cut = vector.get("cut").ok_or("falta cut")?.to_canonical_vec();
+    let now = vector
+        .get("now")
+        .and_then(Json::as_int)
+        .ok_or("falta now")?;
+    let last_epoch = vector.get("last_epoch").and_then(Json::as_int);
+    Ok(secret.account_entry(ctx, &cut, now, last_epoch))
+}
+
+fn check_valid(
+    secret: &AccountSecret,
+    ctx: &MemoryListContext,
+    vector: &Json,
+) -> Result<(), String> {
+    let made = make(secret, ctx, vector)?.map_err(|e| e.to_string())?;
+    let confirmed = vector
+        .as_object()
+        .and_then(|o| o.get("confirmed"))
+        .ok_or("falta confirmed")?
+        .to_canonical_vec();
+    // Mismo `id`: mismo cuerpo, con sus plazos, su época y su código.
+    check_confirmed_account(&made, &confirmed, ctx).map_err(|e| e.to_string())?;
+    let entry = check_entry(&made, ctx).map_err(|e| e.to_string())?;
+    if entry.proof().is_none() {
+        return Err("sin prueba".into());
+    }
+    match check_confirmed_account(&made, &made, ctx) {
+        Err(e) if e.code == ErrorCode::WitnessQuorum => Ok(()),
+        other => Err(format!("una entrada sin confirmar dio {other:?}")),
+    }
+}
+
+fn check_invalid(
+    secret: &AccountSecret,
+    ctx: &MemoryListContext,
+    vector: &Json,
+) -> Result<(), String> {
+    let expected = vector
+        .as_object()
+        .and_then(|o| o.get("error"))
+        .and_then(Json::as_str)
+        .unwrap_or_default();
+    match make(secret, ctx, vector)? {
+        Err(e) if e.to_string().split(':').next() == Some(expected) => Ok(()),
+        Err(e) => Err(format!("se esperaba {expected} y dio {e}")),
+        Ok(_) => Err("se aceptó".into()),
+    }
+}

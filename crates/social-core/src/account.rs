@@ -164,6 +164,18 @@ impl AccountSecret {
         Ok(secret)
     }
 
+    /// Solo para derivar, dentro de este crate.
+    #[cfg(feature = "membership")]
+    pub(crate) const fn expose(&self) -> &[u8; 32] {
+        self.0.expose()
+    }
+
+    /// Firma de la cuenta sobre el `id` de una entrada de la lista.
+    #[cfg(feature = "membership")]
+    pub(crate) fn sign_entry(&self, id: &[u8; 32]) -> Result<[u8; 64], AccountError> {
+        Ok(self.root()?.sign(id).to_bytes())
+    }
+
     fn root(&self) -> Result<SigningKey, AccountError> {
         let seed = to_key(&hkdf_sha256(self.0.expose(), None, ROOT_INFO, 32)?)?;
         Ok(SigningKey::from_seed(&seed))
@@ -200,7 +212,7 @@ fn seal_aad(account: &[u8; 32]) -> Vec<u8> {
     [SEAL_INFO, account].concat()
 }
 
-fn to_key(bytes: &SecretBytes) -> Result<SecretKey32, CryptoError> {
+pub(crate) fn to_key(bytes: &SecretBytes) -> Result<SecretKey32, CryptoError> {
     let bytes = bytes
         .expose()
         .try_into()

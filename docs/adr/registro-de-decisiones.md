@@ -22,7 +22,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 - **Invariantes y amenazas.** Qué invariante o punto de `04` toca, si toca alguno.
 ```
 
-**Estado.** ADR-001 a ADR-015 salen de la auditoría del 2026-11-23 y el responsable los confirmó en la compuerta G0 el 2026-12-11, con dos notas: ADR-003 queda ligado a D-23 (el proveedor de documento candidato no tiene auditoría pública) y ADR-005 a D-20 (la llave del nodo de libp2p). ADR-016 a ADR-019 son decisiones del responsable del proyecto. ADR-020 y ADR-021 salen de F0-T06 y F0-T07 y los aceptó el responsable el 2026-11-24. ADR-022 y ADR-023 son decisiones del responsable del 2026-12-11 (D-19 y D-21). ADR-024 es una decisión del responsable del 2026-12-11 (D-22). ADR-025 sale de F1-T02 y lo aprobó el responsable el 2026-12-12. ADR-026 sale de F1-T03: el responsable aprobó el plan el 2026-12-12 y acepta al fusionar lo que el PR añadió. ADR-027 es una decisión del responsable del 2026-12-13 (D-25). ADR-028 y ADR-029 son decisiones del responsable del 2026-12-16; ADR-028 sustituye en parte a ADR-012 y amplía ADR-001. ADR-030, ADR-031 y ADR-032 salen de F1-T04: recogen decisiones del responsable del 2026-12-22 y añaden propuestas que cada uno señala; se aceptaron al fusionar su PR el 2026-12-23. ADR-033 sale de F1-T04 y se aceptó al fusionar su PR el 2026-12-26. ADR-034 sale de F1-T28: recoge una decisión del responsable del 2026-12-25 y se aceptó al fusionar su PR el 2026-12-26. ADR-035 sale de F1-T28 y se aceptó al fusionar su PR el 2026-12-26. ADR-036 a ADR-039 salen de F1-T28 y se aceptaron al fusionar sus PR el 2026-12-26. ADR-040 sale de F1-T18: recoge una decisión del responsable del 2026-12-26 y se aceptó al fusionar su PR ese día. ADR-041 sale de F1-T29 y se aceptó al fusionar su PR el 2026-12-26. ADR-042 sale de F1-T29 y se acepta al fusionar su PR.
+**Estado.** ADR-001 a ADR-015 salen de la auditoría del 2026-11-23 y el responsable los confirmó en la compuerta G0 el 2026-12-11, con dos notas: ADR-003 queda ligado a D-23 (el proveedor de documento candidato no tiene auditoría pública) y ADR-005 a D-20 (la llave del nodo de libp2p). ADR-016 a ADR-019 son decisiones del responsable del proyecto. ADR-020 y ADR-021 salen de F0-T06 y F0-T07 y los aceptó el responsable el 2026-11-24. ADR-022 y ADR-023 son decisiones del responsable del 2026-12-11 (D-19 y D-21). ADR-024 es una decisión del responsable del 2026-12-11 (D-22). ADR-025 sale de F1-T02 y lo aprobó el responsable el 2026-12-12. ADR-026 sale de F1-T03: el responsable aprobó el plan el 2026-12-12 y acepta al fusionar lo que el PR añadió. ADR-027 es una decisión del responsable del 2026-12-13 (D-25). ADR-028 y ADR-029 son decisiones del responsable del 2026-12-16; ADR-028 sustituye en parte a ADR-012 y amplía ADR-001. ADR-030, ADR-031 y ADR-032 salen de F1-T04: recogen decisiones del responsable del 2026-12-22 y añaden propuestas que cada uno señala; se aceptaron al fusionar su PR el 2026-12-23. ADR-033 sale de F1-T04 y se aceptó al fusionar su PR el 2026-12-26. ADR-034 sale de F1-T28: recoge una decisión del responsable del 2026-12-25 y se aceptó al fusionar su PR el 2026-12-26. ADR-035 sale de F1-T28 y se aceptó al fusionar su PR el 2026-12-26. ADR-036 a ADR-039 salen de F1-T28 y se aceptaron al fusionar sus PR el 2026-12-26. ADR-040 sale de F1-T18: recoge una decisión del responsable del 2026-12-26 y se aceptó al fusionar su PR ese día. ADR-041 sale de F1-T29 y se aceptó al fusionar su PR el 2026-12-26. ADR-042 sale de F1-T29 y se aceptó al fusionar su PR el 2026-12-26. ADR-043 sale de F1-T29 y se acepta al fusionar su PR.
 
 | ADR | Decisión |
 | :-- | :-- |
@@ -67,6 +67,8 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 | 039 | El nodo es un solo programa que dice qué mitad falla |
 | 040 | La llave raíz en la web: 24 palabras y una copia cifrada que se abre con passkey |
 | 041 | El sistema de pruebas dentro de `social-crypto` |
+| 042 | La entrada de la app a la lista está en el nodo y solo escucha en su equipo |
+| 043 | La app hace el alta en un módulo aparte y desconfía del nodo |
 
 ---
 
@@ -621,7 +623,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 - **Contexto.** ADR-022 dice que la llave raíz no se guarda en el navegador. ADR-030 y ADR-033 dicen que la app renueva la cuenta sola al abrirse, y esa renovación la firma la raíz. Las dos cosas a la vez no se pueden cumplir. Además faltaba decidir qué codifica la frase y quién llama a WebCrypto.
 - **Decisión.**
   1. **Un secreto por cuenta, de 32 bytes al azar.** Las 24 palabras (BIP-39, listas en español e inglés) son ese secreto, no una contraseña. No se usa la derivación de semilla de BIP-39.
-  2. **La raíz se deriva de él:** `HKDF-SHA256(secreto, sin sal, "social/v1/account-root/0")` es su semilla Ed25519. El secreto de identidad saldrá del mismo secreto con otra etiqueta en F1-T29, así que la frase basta para todo. Si la raíz se rotara sin perder la frase, el número final permite otra.
+  2. **La raíz se deriva de él:** `HKDF-SHA256(secreto, sin sal, "social/v1/account-root/0")` es su semilla Ed25519. El secreto de identidad sale del mismo secreto con otra etiqueta (ADR-043), así que la frase basta para todo. Si la raíz se rotara sin perder la frase, el número final permite otra.
   3. **Decisión del responsable: el navegador guarda el secreto cifrado y se abre con huella, rostro o PIN.** La clave sale de la extensión PRF de una passkey, `HKDF-SHA256(salida PRF, sin sal, "social/v1/account-seal")`, y cifra con XChaCha20-Poly1305 atada a la cuenta. Matiza el punto 2 de ADR-022: en el navegador queda una copia que no se abre sin la persona, y la raíz solo está en memoria mientras firma. Publicar no pide nada; renovar pide un toque, como mucho cada 5 o 10 días.
   4. **Sin PRF, la frase.** Quien no tenga passkey compatible escribe las 24 palabras para renovar. Que una passkey sirve se comprueba abriéndola una vez al crearla, no por lo que anuncia.
   5. **La llave de dispositivo es de WebCrypto, no exportable, y se usa desde `social-crypto` compilado a WASM** (vía B de D-19). El núcleo comprueba cada firma del navegador antes de darla por buena. No cambia I-8.
@@ -697,3 +699,29 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
   - El nodo reparte cada entrada en cuanto la confirma. Publicar por grupos y sin hora exacta (ADR-032, punto 4) también es de F1-T34.
   - La descripción de estas dos rutas no está en OpenAPI: el cuerpo son entradas de la lista, que ya tienen sus esquemas en `spec/schemas/list/`.
 - **Invariantes y amenazas.** I-4, I-5 e I-9. `04`, filas del registro y del alta.
+
+## ADR-043. La app hace el alta en un módulo aparte y desconfía del nodo
+
+- **Fecha y estado.** 2026-12-27. El responsable aprobó el 2026-12-26 el plan: la app crea y renueva la cuenta con las 24 palabras o la huella, y descarga unos 2 MB solo cuando hace falta. Los demás detalles son propuestas y se aceptan al fusionar este PR. Tarea relacionada: F1-T29.
+- **Contexto.** La prueba anónima se hace en el dispositivo con un secreto que no puede salir de él (I-3). El sistema de pruebas multiplica por seis lo que hay que descargar, y el nodo que atiende a la app puede ser de cualquiera.
+- **Decisión.**
+  1. **El secreto de identidad sale del secreto de la cuenta:** `HKDF-SHA256(secreto, sin sal, "social/v1/semaphore-identity")`. Las 24 palabras bastan para recuperarlo. Cambiar la etiqueta dejaría a todos fuera de la lista: la fija `membership.json`.
+  2. **Un segundo módulo WASM, con el núcleo entero y el sistema de pruebas,** que se descarga solo para el alta y la renovación. El secreto se abre dentro de él. Si el módulo llevara solo las pruebas, el secreto tendría que pasar por JavaScript de uno a otro.
+  3. **La app exige la firma de los testigos en el corte antes de hacer la prueba.** Un nodo malicioso podría inventar uno con la persona y 19 compromisos falsos, y sabría de quién es la cuenta. También exige los 20 compromisos, comprueba su propia prueba, y comprueba que la respuesta es su misma entrada, confirmada.
+  4. **Las llaves de los testigos van en la app,** como un dato que se le pasa al arrancar. Preguntárselas al nodo no protegería de él.
+  5. **Se baja cada corte entero, el de los tres niveles,** y se usa el más alto en el que esté la persona. Pedir uno solo diría su nivel.
+  6. **Dos pasos.** Primero se descarga todo y después, al pulsar un botón, se pide la huella: algunos navegadores solo la muestran tras un clic. Ese mismo toque renueva el permiso del dispositivo.
+  7. **La entrada se guarda antes de enviarla.** Si se corta la conexión, se repite la misma, sin otra huella y sin riesgo de dos altas. Si la lista la rechaza, se borra.
+  8. **Empieza a valer en la siguiente hora fija que esté a más de 10 minutos,** para que dé tiempo a que llegue. Se pasa al código del ciclo siguiente solo en los 30 días finales y si la cuenta ya tenía el del actual, como piden los testigos (`06` §11.4).
+- **Descartado.**
+  - Un solo módulo con todo: 2 MB más para quien solo entra a leer.
+  - Hacer la prueba en un hilo aparte del navegador: la huella solo se puede pedir desde la página, así que el secreto tendría que viajar entre los dos.
+  - Que el nodo diga si la persona está en la lista: tendría que preguntarle por ella.
+- **Consecuencias.**
+  - **La página no responde mientras hace la prueba,** de medio segundo a unos 3 segundos. La pantalla debe avisarlo antes (F1-T19).
+  - **Nombrar otro conjunto de testigos exige una versión nueva de la app:** solo conoce el primero. Hay que resolverlo antes de nombrar un segundo testigo.
+  - **Todavía no espera a que haya 5 inscripciones nuevas ni un tiempo al azar** (`05` §8, paso 3). Lo primero necesita saber cuándo se inscribió la persona y va en F1-T30; lo segundo va con Tor en F1-T34. Sin eso, un alta inmediata tras inscribirse se podría adivinar: nadie de fuera puede darse de alta hasta entonces.
+  - La app aún no llega a un nodo desde fuera: la entrada solo escucha en su equipo (ADR-042).
+  - En un navegador nuevo, la app no sabe en qué ciclo está la cuenta y usa el actual. Como mucho, renueva una vez más.
+  - El corte que elige la app puede no ser el último. Los testigos lo comprueban y lo rechazan si es viejo.
+- **Invariantes y amenazas.** I-3, I-8 e I-9. `04`, filas del registro y del alta.

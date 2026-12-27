@@ -10,6 +10,11 @@ license.workspace = true
 [lints]
 workspace = true
 
+# El módulo de alta (ADR-043): el núcleo entero más el sistema de pruebas. La app lo descarga
+# solo para crear o renovar la cuenta.
+[features]
+membership = ["social-core/membership"]
+
 [lib]
 crate-type = ["cdylib", "rlib"]
 

@@ -10,6 +10,11 @@ license.workspace = true
 [lints]
 workspace = true
 
+# Alta en la lista pública (ADR-043). Trae el sistema de pruebas (ADR-041): solo la activan
+# el módulo de alta de la web y las pruebas.
+[features]
+membership = ["social-crypto/membership"]
+
 [dependencies]
 hex = "0.4.3"
 serde = "1.0.229"
@@ -19,4 +24,5 @@ unicode-normalization = "0.1.26"
 unicode-segmentation = "1.13.3"
 
 [dev-dependencies]
+social-core = { path = ".", features = ["membership"] }
 proptest = "1.12.0"

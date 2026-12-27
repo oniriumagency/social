@@ -23,9 +23,9 @@ use crate::vectors::SuiteReport;
 use crate::{CoreError, ErrorCode, Json, UnsignedEvent};
 
 /// Hora fija de referencia de los vectores.
-const M0: i64 = 82_871 * MARK;
+pub(crate) const M0: i64 = 82_871 * MARK;
 /// Llegada de una entrada que vale desde `M0`.
-const NOW: i64 = M0 - 3_600;
+pub(crate) const NOW: i64 = M0 - 3_600;
 /// `created_at` de los cambios de llave.
 const ROTATED_AT: i64 = M0 - 300;
 
@@ -67,11 +67,11 @@ fn key(n: u8) -> SigningKey {
     SigningKey::from_seed(&SecretKey32::from_bytes(seed))
 }
 
-fn pk(n: u8) -> [u8; 32] {
+pub(crate) fn pk(n: u8) -> [u8; 32] {
     key(n).verifying_key().to_bytes()
 }
 
-fn hx(bytes: &[u8]) -> Json {
+pub(crate) fn hx(bytes: &[u8]) -> Json {
     hex::encode(bytes).into()
 }
 
@@ -86,7 +86,7 @@ fn element(label: &str) -> [u8; 32] {
     e
 }
 
-fn commitments(n: usize) -> Vec<[u8; 32]> {
+pub(crate) fn commitments(n: usize) -> Vec<[u8; 32]> {
     let mut list: Vec<_> = (0..n)
         .map(|i| element(&format!("compromiso {i}")))
         .collect();
@@ -94,12 +94,12 @@ fn commitments(n: usize) -> Vec<[u8; 32]> {
     list
 }
 
-fn obj(pairs: Vec<(&str, Json)>) -> Json {
+pub(crate) fn obj(pairs: Vec<(&str, Json)>) -> Json {
     Json::Object(pairs.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
 }
 
 /// Copia de un objeto con un campo cambiado, o quitado si `value` es `None`.
-fn with(base: &Json, name: &str, value: Option<Json>) -> Json {
+pub(crate) fn with(base: &Json, name: &str, value: Option<Json>) -> Json {
     let mut map = base.as_object().cloned().unwrap_or_default();
     match value {
         Some(v) => map.insert(name.to_owned(), v),
@@ -115,7 +115,7 @@ fn entry_id(class: &str, body: &Json) -> [u8; 32] {
 }
 
 /// Entrada con las firmas dadas, cada una como (llave, mensaje); `None` firma `id`.
-fn entry(class: &str, body: &Json, signers: &[(u8, Option<[u8; 32]>)]) -> Json {
+pub(crate) fn entry(class: &str, body: &Json, signers: &[(u8, Option<[u8; 32]>)]) -> Json {
     let id = entry_id(class, body);
     let sigs = signers
         .iter()
@@ -130,7 +130,7 @@ fn entry(class: &str, body: &Json, signers: &[(u8, Option<[u8; 32]>)]) -> Json {
     ])
 }
 
-fn confirm(entry: &Json, set: i64, witnesses: &[u8]) -> Json {
+pub(crate) fn confirm(entry: &Json, set: i64, witnesses: &[u8]) -> Json {
     let id = entry
         .as_object()
         .and_then(|o| o.get("id"))
@@ -199,7 +199,7 @@ fn invite_body() -> Json {
     ])
 }
 
-fn account_body(level: i64, epoch: i64, valid_from: i64) -> Json {
+pub(crate) fn account_body(level: i64, epoch: i64, valid_from: i64) -> Json {
     let valid_until = (valid_from + ACCOUNT_VALIDITY).min((epoch + 1) * EPOCH);
     let body = obj(vec![
         ("proof_system", Json::Int(1)),
@@ -218,7 +218,13 @@ fn account_body(level: i64, epoch: i64, valid_from: i64) -> Json {
     with(&body, "level_until", Some(Json::Int(until)))
 }
 
-fn cut_body(group: Group, number: i64, as_of: i64, prev: Option<[u8; 32]>, n: usize) -> Json {
+pub(crate) fn cut_body(
+    group: Group,
+    number: i64,
+    as_of: i64,
+    prev: Option<[u8; 32]>,
+    n: usize,
+) -> Json {
     let list = commitments(n).iter().map(|c| hx(c)).collect();
     let body = obj(vec![
         ("group", group.as_str().into()),

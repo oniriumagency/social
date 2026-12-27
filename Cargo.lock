@@ -5069,6 +5069,7 @@ dependencies = [
  "proptest",
  "serde",
  "serde_json",
+ "social-core",
  "social-crypto",
  "unicode-normalization",
  "unicode-segmentation",

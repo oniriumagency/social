@@ -9,6 +9,7 @@ use social_core::vectors::{generate_envelope_suite, generate_validation_suite};
 use social_core::vectors_account::generate_account_suite;
 use social_core::vectors_ids::generate_ids_suite;
 use social_core::vectors_list::generate_list_suite;
+use social_core::vectors_membership::generate_membership_suite;
 
 const USAGE: &str = "uso: cargo run -p xtask -- <subcomando>\n\nsubcomandos:\n  spec           regenera spec/schemas/ desde social-core\n  spec --check   falla si spec/schemas/ no coincide con lo generado\n  vectors        regenera spec/vectors/ (cambio de protocolo: exige ADR)\n  help           muestra esta ayuda\n";
 
@@ -21,12 +22,13 @@ fn repo_root() -> PathBuf {
 }
 
 fn vectors() -> ExitCode {
-    let suites: [(&str, Generator); 5] = [
+    let suites: [(&str, Generator); 6] = [
         ("envelope.json", generate_envelope_suite),
         ("validation.json", generate_validation_suite),
         ("ids.json", generate_ids_suite),
         ("list.json", generate_list_suite),
         ("account.json", generate_account_suite),
+        ("membership.json", generate_membership_suite),
     ];
     for (file, generate) in suites {
         let suite = match generate() {

@@ -289,8 +289,8 @@ Hay **un grupo por nivel**. Una identidad está en el de su nivel y en los infer
 **Tecnología:** el protocolo Semaphore tal como lo implementa `semaphore-rs` con ProveKit, en la alfa (ADR-030). Permite probar "soy miembro del grupo" sin decir cuál, y produce un código determinista por **ámbito** que no depende del grupo.
 
 1. El cliente genera la llave raíz de la cuenta (Ed25519).
-2. Descarga el corte entero del grupo de su nivel. Así nunca revela cuál es su lugar. El corte debe tener 20 compromisos o más.
-3. Espera a que haya 5 inscripciones nuevas en el grupo, contando la suya, y después un tiempo al azar. Como mucho, la cuenta sirve 24 horas después de la inscripción.
+2. Descarga el corte entero del grupo de su nivel. Así nunca revela cuál es su lugar. El corte debe tener 20 compromisos o más y la firma de los testigos: la app lo comprueba antes de hacer la prueba, porque un corte inventado la delataría (ADR-043).
+3. Espera a que haya 5 inscripciones nuevas en el grupo, contando la suya, y después un tiempo al azar. Como mucho, la cuenta sirve 24 horas después de la inscripción. (Aún no está hecho: F1-T30 y F1-T34.)
 4. Genera la prueba para el ámbito `social/v1/acct/0/epoch/<N>`, ligada a toda la entrada, y la firma con la llave de la cuenta.
 5. La envía **por Tor**. Los testigos comprueban que el código no está unido a otra llave y firman.
 6. Cualquiera comprueba el nivel de la cuenta con la entrada y las firmas de los testigos, sin consultar a nadie.
@@ -322,7 +322,7 @@ En F4, cada identidad de nivel 3 crea una billetera con el ámbito `social/v1/wa
 | :-- | :-- | :-- |
 | Secreto de cuenta | 32 bytes al azar. En web, cifrado en el navegador; lo abre una passkey con huella, rostro o PIN (ADR-040). En escritorio, almacén seguro del sistema operativo | Frase de recuperación de 24 palabras, que es el propio secreto; guardianes (paso 3) |
 | Llave raíz de cuenta | No se guarda: se deriva del secreto de cuenta cada vez que firma | Igual que el secreto de cuenta |
-| Secreto de identidad | No se guarda: se derivará del secreto de cuenta con otra etiqueta (F1-T29) | Igual que el secreto de cuenta |
+| Secreto de identidad | No se guarda: se deriva del secreto de cuenta con otra etiqueta, solo para el alta y la renovación (ADR-043) | Igual que el secreto de cuenta |
 | Llave de dispositivo | En cada dispositivo, nunca se copia. En web, no extraíble y atada al navegador: otro navegador es otro dispositivo (ADR-022) | No se recupera: se emite una nueva |
 | Llave de billetera | Aparte del secreto de cuenta, para no enlazarlas (I-5). Se diseña en F4 | Se diseña en F4 |
 
