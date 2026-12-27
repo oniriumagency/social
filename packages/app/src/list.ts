@@ -2,11 +2,11 @@ import type { Listing, MembershipModule, OpenSecret } from "@social/core/members
 import { CoreError } from "@social/core";
 import { loadMembership } from "@social/core/membership";
 
-import { GatewayError, KeyringError, invalidResponse } from "./errors.ts";
-import { createHttp } from "./http.ts";
+import { KeyringError, invalidResponse } from "./errors.ts";
 import { deviceGrant } from "./keyring.ts";
-import { browserKeyStore } from "./keystore.ts";
-import type { KeyStore, StoredKeys } from "./keystore.ts";
+import type { StoredKeys } from "./keystore.ts";
+import { createListNode, isRejection, withSecret } from "./node.ts";
+import type { NodeOptions } from "./node.ts";
 
 /** Dónde está la cuenta en la lista pública. Horas en segundos. */
 export interface ListStatus {
@@ -31,12 +31,18 @@ export interface FinishOptions {
 /** Lo que falta para terminar. */
 export type Preparation =
   /** Quedaba un envío a medias y ya está confirmado: no hay que pedir nada. */
-  | { done: true; status: ListStatus }
+  | { state: "listed"; status: ListStatus }
+  /**
+   * La persona se acaba de inscribir y todavía hay poca gente nueva: si diera de alta su
+   * cuenta ahora, se podría adivinar que es suya. Vuelve a preparar más tarde. A la hora
+   * `until`, en segundos, ya no espera a nadie más.
+   */
+  | { state: "waiting"; until: number }
   /**
    * Todo descargado. `finish` pide la huella o el PIN: llámalo al pulsar un botón, que
    * algunos navegadores lo exigen.
    */
-  | { done: false; finish(options: FinishOptions): Promise<ListStatus> };
+  | { state: "ready"; finish(options: FinishOptions): Promise<ListStatus> };
 
 export interface ListMembership {
   /** Lo último que se confirmó desde este navegador. `undefined` si no hay nada. */
@@ -45,63 +51,13 @@ export interface ListMembership {
   prepare(signal?: AbortSignal): Promise<Preparation>;
 }
 
-export interface ListOptions {
-  /** Entrada del nodo (`docs/06` §11.10). */
-  baseUrl: string;
-  /** Llaves públicas de los testigos. Van en la app: preguntárselas al nodo no protege. */
-  witnesses: readonly string[];
-  store?: KeyStore;
-  /** Hora actual, en segundos. */
-  now?: () => number;
-  timeoutMs?: number;
-}
-
 const DAY = 24 * 60 * 60;
-/** Un corte grande por una conexión lenta. */
-const DEFAULT_TIMEOUT_MS = 120_000;
-/** El máximo de un corte (`docs/06` §11.1). */
-const MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
 /** Del nivel más alto al más bajo: se pide el mejor que la persona tenga. */
 const GROUPS = ["level3", "level2", "level1"] as const;
 
-export function createListMembership(options: ListOptions): ListMembership {
-  const { witnesses } = options;
-  const store = options.store ?? browserKeyStore();
-  const now = options.now ?? (() => Math.floor(Date.now() / 1000));
-  const http = createHttp({
-    baseUrl: options.baseUrl,
-    timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-    maxResponseBytes: MAX_RESPONSE_BYTES,
-  });
-
-  async function loaded(): Promise<StoredKeys> {
-    const keys = await store.load();
-    if (keys === undefined) throw new KeyringError("E_KEYS_MISSING");
-    return keys;
-  }
-
-  /**
-   * Los cortes que haya. Se bajan enteros: pedir solo una parte diría quién pregunta. Todos
-   * tienen que ser recientes y no anteriores a los ya vistos, antes de usar ninguno.
-   */
-  async function cuts(module: MembershipModule, signal?: AbortSignal): Promise<Uint8Array[]> {
-    const found: Uint8Array[] = [];
-    const seen = { ...(await loaded()).cuts };
-    for (const group of GROUPS) {
-      try {
-        const { bytes } = await http.call(`/v1/list/cuts/${group}`, {}, signal);
-        seen[group] = module.checkCut(witnesses, bytes, group, now(), seen[group]);
-        found.push(bytes);
-      } catch (err) {
-        // Un grupo que ya tuvo cortes no deja de tenerlos.
-        const missing = err instanceof GatewayError && err.code === "E_NOT_FOUND";
-        if (!missing || seen[group] !== undefined) throw err;
-      }
-    }
-    if (found.length === 0) throw new KeyringError("E_LIST_EMPTY");
-    await store.save({ ...(await loaded()), cuts: seen });
-    return found;
-  }
+export function createListMembership(options: NodeOptions): ListMembership {
+  const node = createListNode(options);
+  const { witnesses, now } = node;
 
   /** Entrega la entrada guardada y anota la respuesta. Repetirla no crea otra cuenta. */
   async function deliver(
@@ -109,15 +65,12 @@ export function createListMembership(options: ListOptions): ListMembership {
     entry: Uint8Array,
     signal?: AbortSignal,
   ): Promise<ListStatus> {
-    const headers = { "content-type": "application/json" };
-    const body = new Uint8Array(entry);
     let answer: Uint8Array;
     try {
-      const init = { method: "POST", headers, body };
-      answer = (await http.call("/v1/list/entries", init, signal)).bytes;
+      answer = await node.send(entry, signal);
     } catch (err) {
       // La rechazaron: repetirla no sirve. Si fue un corte de red, se guarda para después.
-      if (isRejection(err)) await saveWithoutSending({});
+      if (isRejection(err)) await node.update(withoutSending);
       throw err;
     }
     let listing: Listing;
@@ -126,14 +79,12 @@ export function createListMembership(options: ListOptions): ListMembership {
     } catch (err) {
       throw err instanceof CoreError ? invalidResponse(err) : err;
     }
-    await saveWithoutSending({ listing });
+    await node.update((keys) => {
+      const listed = { ...withoutSending(keys), listing };
+      delete listed.enrolled;
+      return listed;
+    });
     return toStatus(listing);
-  }
-
-  async function saveWithoutSending(changes: Partial<StoredKeys>): Promise<void> {
-    const keys = { ...(await loaded()), ...changes };
-    delete keys.sending;
-    await store.save(keys);
   }
 
   async function finish(
@@ -142,21 +93,15 @@ export function createListMembership(options: ListOptions): ListMembership {
     { label, phrase }: FinishOptions,
     signal?: AbortSignal,
   ): Promise<ListStatus> {
-    const keys = await loaded();
-    const secret = await module.unlock(howToUnlock(keys, phrase));
-    let entry: Uint8Array;
-    let grant: Pick<StoredKeys, "grant" | "grantExpiresAt">;
-    try {
-      if (secret.account() !== keys.account) throw new KeyringError("E_KEYS_OTHER_ACCOUNT");
-      const at = now();
-      entry = bestEntry(secret, downloaded, at, keys.listing?.epoch);
-      grant = deviceGrant(secret, keys.device, at, label);
-    } finally {
-      secret.free();
-    }
+    const keys = await node.loaded();
+    const at = now();
+    const { entry, grant } = await withSecret(module, keys, phrase, (secret) => ({
+      entry: bestEntry(secret, downloaded, at, keys.listing?.epoch),
+      grant: deviceGrant(secret, keys.device, at, label),
+    }));
     // Se guarda antes de enviar: si se corta la conexión, se repite la misma sin pedir otra
     // vez la huella, y sin que la cuenta quede a medias.
-    await store.save({ ...keys, ...grant, sending: entry });
+    await node.update((keys) => ({ ...keys, ...grant, sending: entry }));
     return deliver(module, entry, signal);
   }
 
@@ -183,36 +128,40 @@ export function createListMembership(options: ListOptions): ListMembership {
 
   return {
     async status() {
-      const listing = (await store.load())?.listing;
+      const listing = (await node.store.load())?.listing;
       return listing === undefined ? undefined : toStatus(listing);
     },
 
     async prepare(signal) {
-      const { sending } = await loaded();
+      const { sending, enrolled, listing } = await node.loaded();
       const module = await loadMembership();
       if (sending !== undefined) {
         try {
-          return { done: true, status: await deliver(module, sending, signal) };
+          return { state: "listed", status: await deliver(module, sending, signal) };
         } catch (err) {
           // Ya no vale, por ejemplo porque pasó su hora: se hace otra.
           if (!isRejection(err)) throw err;
         }
       }
-      const downloaded = await cuts(module, signal);
-      return { done: false, finish: (how) => finish(module, downloaded, how, signal) };
+      // Se bajan enteros y todos: pedir solo una parte, o un solo nivel, diría quién pregunta.
+      const cuts = await node.cuts(module, GROUPS, signal);
+      if (enrolled !== undefined && listing === undefined) {
+        const { at, before } = enrolled;
+        const cut = cuts.get("level2");
+        const until = module.accountWait({ witnesses, before, cut, enrolled: at, now: now() });
+        if (until !== undefined) return { state: "waiting", until };
+      }
+      if (cuts.size === 0) throw new KeyringError("E_LIST_EMPTY");
+      const downloaded = [...cuts.values()];
+      return { state: "ready", finish: (how) => finish(module, downloaded, how, signal) };
     },
   };
 }
 
-/** La lista rechazó la entrada: ni un corte de red ni una respuesta que no se entiende. */
-function isRejection(err: unknown): boolean {
-  return err instanceof GatewayError && !err.retryable && err.code !== "E_RESPONSE_INVALID";
-}
-
-function howToUnlock({ sealed, account }: StoredKeys, phrase: string | undefined) {
-  if (phrase !== undefined) return { phrase };
-  if (sealed === undefined) throw new KeyringError("E_KEYS_PHRASE_NEEDED");
-  return { ...sealed, account };
+function withoutSending(keys: StoredKeys): StoredKeys {
+  const rest = { ...keys };
+  delete rest.sending;
+  return rest;
 }
 
 function toStatus(listing: Listing): ListStatus {

@@ -158,6 +158,8 @@ pub struct Offer {
     pub code: InviteCode,
     /// Lo que guarda el nodo con el nombre [`InviteCode::box_id`].
     pub parcel: Vec<u8>,
+    /// Hasta cuándo se puede usar.
+    pub expires_at: i64,
 }
 
 /// Quién responde por la invitación.
@@ -302,5 +304,9 @@ pub fn offer_from_root(
         grant: Grant::Root(root.sign(&digest).to_bytes()),
     };
     let parcel = invite.seal(&code)?;
-    Ok(Offer { code, parcel })
+    Ok(Offer {
+        code,
+        parcel,
+        expires_at,
+    })
 }

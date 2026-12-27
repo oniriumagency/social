@@ -49,7 +49,9 @@ export type KeyringCode =
   /** El navegador no deja guardar, por ejemplo en modo privado. */
   | "E_KEYS_STORAGE"
   /** La lista todavía no tiene gente suficiente para que nadie destaque. */
-  | "E_LIST_EMPTY";
+  | "E_LIST_EMPTY"
+  /** Ya gastó las 10 invitaciones de estos 30 días. */
+  | "E_INVITE_LIMIT";
 
 export class KeyringError extends Error {
   readonly code: KeyringCode;

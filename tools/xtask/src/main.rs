@@ -1,6 +1,7 @@
 //! Tareas de mantenimiento del repositorio escritas en Rust para que funcionen igual
 //! en Windows, macOS y Linux (ADR-015: sin scripts de shell).
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -10,9 +11,9 @@ use social_core::vectors_account::generate_account_suite;
 use social_core::vectors_ids::generate_ids_suite;
 use social_core::vectors_invite::generate_invite_suite;
 use social_core::vectors_list::generate_list_suite;
-use social_core::vectors_membership::generate_membership_suite;
+use social_core::vectors_membership::{generate_guest, generate_membership_suite};
 
-const USAGE: &str = "uso: cargo run -p xtask -- <subcomando>\n\nsubcomandos:\n  spec           regenera spec/schemas/ desde social-core\n  spec --check   falla si spec/schemas/ no coincide con lo generado\n  vectors        regenera spec/vectors/ (cambio de protocolo: exige ADR)\n  help           muestra esta ayuda\n";
+const USAGE: &str = "uso: cargo run -p xtask -- <subcomando>\n\nsubcomandos:\n  spec           regenera spec/schemas/ desde social-core\n  spec --check   falla si spec/schemas/ no coincide con lo generado\n  vectors        regenera spec/vectors/ (cambio de protocolo: exige ADR)\n  guest          escribe una invitación de prueba (la usa packages/app)\n  help           muestra esta ayuda\n";
 
 type Generator = fn() -> Result<String, CoreError>;
 
@@ -48,6 +49,23 @@ fn vectors() -> ExitCode {
         eprintln!("xtask vectors: escrito {}", path.display());
     }
     ExitCode::SUCCESS
+}
+
+fn guest() -> ExitCode {
+    let written = generate_guest()
+        .map_err(|e| e.to_string())
+        .and_then(|guest| {
+            std::io::stdout()
+                .write_all(guest.as_bytes())
+                .map_err(|e| e.to_string())
+        });
+    match written {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("xtask guest: {e}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 /// Archivos `*.json` bajo `dir`, como rutas relativas con `/`.
@@ -124,6 +142,7 @@ fn main() -> ExitCode {
     let arg = std::env::args().nth(1);
     match arg.as_deref() {
         Some("vectors") => vectors(),
+        Some("guest") => guest(),
         Some("spec") => match std::env::args().nth(2).as_deref() {
             None => spec(false),
             Some("--check") => spec(true),

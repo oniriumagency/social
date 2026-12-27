@@ -62,7 +62,10 @@ async fn an_invitation_waits_for_its_guest(pool: PgPool) {
         list.drop_old_parcels(T0 + INVITE_VALIDITY).await.unwrap(),
         0
     );
-    let gone = T0 + INVITE_VALIDITY + MARK;
+    // Con un margen, por si el reloj de quien invita iba adelantado.
+    let gone = T0 + INVITE_VALIDITY + 2 * MARK;
+    time.store(gone - 1, Ordering::Relaxed);
+    assert_eq!(http(addr, "GET", &mine, b"").await.0, 200);
     time.store(gone, Ordering::Relaxed);
     assert_eq!(http(addr, "GET", &mine, b"").await.0, 404);
     assert_eq!(list.drop_old_parcels(gone).await.unwrap(), 1);
@@ -114,7 +117,7 @@ async fn it_never_holds_more_than_its_limit(pool: PgPool) {
     let own = list.keep_parcel(&[9; 32], &parcel, T0, None).await.unwrap();
     assert_eq!(own, Kept::Stored);
     // Lo vencido deja sitio.
-    let later = T0 + INVITE_VALIDITY + MARK;
+    let later = T0 + INVITE_VALIDITY + 2 * MARK;
     let new = list.keep_parcel(&[10; 32], &parcel, later, Some(3)).await;
     assert_eq!(new.unwrap(), Kept::Stored);
 }

@@ -1,6 +1,7 @@
 /**
  * @social/app: lo que comparten la web y el escritorio. De momento, el cliente de la
- * pasarela, la caché de lo consultado, las llaves de este navegador y el alta en la lista.
+ * pasarela, la caché de lo consultado, las llaves de este navegador, el alta en la lista y las
+ * invitaciones.
  */
 
 export { createGatewayClient } from "./client.ts";
@@ -16,13 +17,16 @@ export type {
   PendingAccount,
   SetupOptions,
 } from "./keyring.ts";
-export type { KeyStore, StoredKeys } from "./keystore.ts";
-export { createListMembership } from "./list.ts";
+export type { Enrollment, KeyStore, SentInvite, StoredKeys } from "./keystore.ts";
+export { createInvitations } from "./invitations.ts";
 export type {
-  FinishOptions,
-  ListMembership,
-  ListOptions,
-  ListStatus,
-  Preparation,
-} from "./list.ts";
+  Invitation,
+  InvitationOptions,
+  Invitations,
+  InviteDraft,
+  OpenedInvite,
+} from "./invitations.ts";
+export { createListMembership } from "./list.ts";
+export type { FinishOptions, ListMembership, ListStatus, Preparation } from "./list.ts";
+export type { NodeOptions } from "./node.ts";
 export { createQueryClient, eventQuery, infoQuery } from "./queries.ts";

@@ -142,7 +142,7 @@ impl AccountSecret {
 }
 
 /// Usa un texto secreto que llega de JavaScript y borra después la copia de WASM.
-fn with_text<T>(text: String, use_it: impl FnOnce(&str) -> T) -> T {
+pub(crate) fn with_text<T>(text: String, use_it: impl FnOnce(&str) -> T) -> T {
     let bytes = SecretBytes::new(text.into_bytes());
     use_it(core::str::from_utf8(bytes.expose()).unwrap_or_default())
 }
