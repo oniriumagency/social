@@ -2,7 +2,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { runVectorSuite } from "../src/index.ts";
-import { loadCoreInNode, readVectors } from "./load.ts";
+import { loadCoreInNode, loadMembershipInNode, readVectors } from "./load.ts";
 
 beforeAll(loadCoreInNode);
 
@@ -20,4 +20,11 @@ describe("vectores dorados en WASM (Node)", () => {
       expect(report.passed).toBe(expected);
     });
   }
+
+  it("membership.json, en el módulo de alta", async () => {
+    const membership = await loadMembershipInNode();
+    const report = membership.runVectorSuite(readVectors("membership.json"));
+    expect(report.failures).toEqual([]);
+    expect(report.passed).toBe(14);
+  });
 });

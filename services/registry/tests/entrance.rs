@@ -11,9 +11,9 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::{Duration, Instant};
 
 use common::*;
-use social_core::Json;
-use social_core::list::next_mark;
-use social_crypto::{MembershipIdentity, SecretKey32};
+use social_core::list::{Body, Group, check_entry, last_mark, next_mark};
+use social_core::vectors_list::MemoryListContext;
+use social_core::{AccountSecret, Json, check_confirmed_account, check_offered_cut};
 use social_registry::node::{MAX_NEW_ENTRY, Node, NodeConfig};
 use social_registry::{Membership, serve_entrance};
 use sqlx::PgPool;
@@ -55,8 +55,13 @@ async fn a_person_joins_and_gets_an_account(pool: PgPool) {
     let (current, node) = watch::channel(None);
     tokio::spawn(serve_entrance(listener, Arc::clone(&list), node));
 
-    let person = |n: u8| MembershipIdentity::new(SecretKey32::from_bytes([n + 1; 32]));
-    let join = |n: u8| invite_commitment(100 + u32::from(n), &person(n).commitment(), T0);
+    let people: Vec<_> = (0..20)
+        .map(|_| AccountSecret::generate().unwrap())
+        .collect();
+    let join = |n: usize| {
+        let commitment = people[n].membership().unwrap().commitment();
+        invite_commitment(100 + u32::try_from(n).unwrap(), &commitment, T0)
+    };
     // Con el portero cerrado, vale repetir más tarde.
     let answer = http(addr, "POST", ENTRIES, &join(0)).await;
     assert_eq!(code(&answer), (503, "E_NODE_BEHIND".to_owned()));
@@ -86,48 +91,80 @@ async fn a_person_joins_and_gets_an_account(pool: PgPool) {
     let answer = http(addr, "GET", CUT, b"").await;
     assert_eq!(code(&answer), (404, "E_NOT_FOUND".to_owned()));
 
-    // A la hora fija, el nodo publica el corte y la app hace la prueba con él.
+    // A la hora fija, el nodo publica el corte y la app hace con él lo mismo que en la web.
+    let app = MemoryListContext {
+        witness_sets: [(1, vec![pk(WITNESS)])].into(),
+        ..Default::default()
+    };
     let now = next_mark(T0) + 60;
     time.store(now, Ordering::Relaxed);
+    let cut = cut_of(addr, now, &app).await;
+    let me = &people[7];
+    let account = me.account().unwrap();
+    let sent = me.account_entry(&app, &cut, now, None).unwrap();
+    let (status, answer) = http(addr, "POST", ENTRIES, &sent).await;
+    assert_eq!(status, 200);
+    let first = check_confirmed_account(&sent, &answer, &app).unwrap();
+    assert_eq!((first.level, first.account), (2, account));
+    assert_eq!(
+        list.level(&account, first.valid_from).await.unwrap(),
+        Some(2)
+    );
+
+    // La misma persona, con una prueba buena, no saca otra cuenta.
+    let a = Acct {
+        account: BOB,
+        ..alice(id_of(&cut), now)
+    };
+    let scope = format!("social/v1/acct/0/epoch/{}", a.epoch);
+    let entry = check_entry(&cut, &app).unwrap();
+    let Body::Cut(members) = entry.body() else {
+        panic!("no es un corte");
+    };
+    let identity = me.membership().unwrap();
+    let double = account_with(&a, &first.code, |id| {
+        let made = identity.prove(&members.commitments, scope.as_bytes(), id);
+        Some(made.unwrap().proof)
+    });
+    let answer = http(addr, "POST", ENTRIES, &double).await;
+    assert_eq!(code(&answer), (400, "E_CODE_USED".to_owned()));
+
+    // Días después la misma persona renueva, y vuelve a tener el nivel 2 por delante. El corte
+    // de entonces ya no sirve. Aunque nadie más se haya inscrito, el nodo publica otro.
+    let later = now + 6 * 86_400;
+    time.store(later, Ordering::Relaxed);
+    let stale = me.account_entry(&app, &cut, later, None).unwrap_err();
+    assert!(stale.to_string().starts_with("E_CUT_STALE"));
+    let cut = cut_of(addr, later, &app).await;
+    let sent = me
+        .account_entry(&app, &cut, later, Some(first.epoch))
+        .unwrap();
+    let (status, answer) = http(addr, "POST", ENTRIES, &sent).await;
+    assert_eq!(status, 200);
+    let renewed = check_confirmed_account(&sent, &answer, &app).unwrap();
+    assert_eq!(renewed.code, first.code);
+    let last = renewed.level_until.unwrap() - 1;
+    assert!(last > first.level_until.unwrap());
+    assert_eq!(list.level(&account, last).await.unwrap(), Some(2));
+}
+
+/// Espera al corte de la última hora fija.
+async fn cut_of(addr: SocketAddr, now: i64, app: &MemoryListContext) -> Vec<u8> {
     let limit = Instant::now() + Duration::from_secs(40);
-    let cut = loop {
+    loop {
         let (status, raw) = http(addr, "GET", CUT, b"").await;
-        if status == 200 {
-            break raw;
+        if status == 200
+            && let Body::Cut(cut) = check_entry(&raw, app).unwrap().body()
+            && cut.as_of == last_mark(now)
+        {
+            check_offered_cut(&raw, Group::Level2, app, now, Some(cut.number)).unwrap();
+            let next = Some(cut.number + 1);
+            assert!(check_offered_cut(&raw, Group::Level2, app, now, next).is_err());
+            return raw;
         }
         assert!(Instant::now() < limit, "no hay corte");
         tokio::time::sleep(Duration::from_millis(100)).await;
-    };
-    let parsed = Json::parse(&cut).unwrap();
-    let body = parsed.as_object().unwrap()["body"].as_object().unwrap();
-    let members: Vec<[u8; 32]> = body["commitments"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|c| {
-            hex::decode(c.as_str().unwrap())
-                .unwrap()
-                .try_into()
-                .unwrap()
-        })
-        .collect();
-    let account = |who: u32| {
-        let a = Acct {
-            account: who,
-            ..alice(id_of(&cut), now)
-        };
-        let scope = format!("social/v1/acct/0/epoch/{}", a.epoch);
-        let me = person(7);
-        account_with(&a, &me.code(scope.as_bytes()), |id| {
-            Some(me.prove(&members, scope.as_bytes(), id).unwrap().proof)
-        })
-    };
-    let made = http(addr, "POST", ENTRIES, &account(ALICE)).await;
-    assert_eq!(made.0, 200);
-    let starts = next_mark(now);
-    assert_eq!(list.level(&pk(ALICE), starts).await.unwrap(), Some(2));
-    let answer = http(addr, "POST", ENTRIES, &account(BOB)).await;
-    assert_eq!(code(&answer), (400, "E_CODE_USED".to_owned()));
+    }
 }
 
 #[sqlx::test]

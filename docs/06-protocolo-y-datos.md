@@ -336,7 +336,7 @@ Quién puede tener cuenta y con qué nivel sale de una lista pública que replic
 **Valores exactos de `proof_system` 1** (implementación de referencia: `social_crypto`, característica `membership`):
 
 - `campo(x)` es Keccak-256 de los bytes `x` sin su último byte, leído como entero. El ámbito entra como `campo` de su texto UTF-8 y el mensaje como `campo` de sus 32 bytes.
-- La identidad son los dos elementos que `semaphore-rs` deriva del secreto de identidad de 32 bytes. El compromiso es `Poseidon(Poseidon(nullifier, trapdoor))` y el código, `Poseidon(campo(ámbito), nullifier)`.
+- El secreto de identidad son 32 bytes: `HKDF-SHA256(secreto de cuenta, sin sal, "social/v1/semaphore-identity")` (ADR-043). La identidad son los dos elementos que `semaphore-rs` deriva de él. El compromiso es `Poseidon(Poseidon(nullifier, trapdoor))` y el código, `Poseidon(campo(ámbito), nullifier)`.
 - `root` es la raíz de un árbol binario de Poseidon de profundidad 30, con los compromisos en su orden a partir de la primera hoja y ceros en las demás.
 - `proof` son los bytes CBOR de la prueba de ProveKit 1.2.1, unos 200 KB, hecha con los datos del circuito de `third_party/semaphore-rs/assets/30` (ADR-041). Los datos públicos que lleva dentro se ignoran: se comprueba contra los de la entrada. Por eso una misma prueba admite varias escrituras: sus bytes no identifican nada, y el `id` de la entrada no los cubre.
 
@@ -437,7 +437,7 @@ La pasarela puede enviar los pasos 1 y 3 juntos, y descarta la respuesta si la c
 | `GET /v1/list/cuts/{grupo}` | El último corte confirmado de `level1`, `level2`, `level3` o `inviters`, entero y en sus bytes canónicos. `E_NOT_FOUND` (404) si no hay. |
 | `POST /v1/list/entries` | El cuerpo es una entrada sin confirmar. Responde `200` con la entrada confirmada. Repetir la petición devuelve lo mismo. |
 
-- **La app baja el corte entero** y busca en él su compromiso. Pedir solo su parte diría cuál es.
+- **La app baja el corte entero** y busca en él su compromiso. Pedir solo su parte diría cuál es. Antes de usarlo exige la firma de los testigos, con las llaves que trae la app, que tenga menos de 24 horas y que no sea anterior al último que vio de ese grupo (ADR-043).
 - **Errores:** la forma de §6. Con `503` la entrada no tiene culpa y vale repetir la misma: `E_NODE_BEHIND`, `E_WITNESSES_UNAVAILABLE`, `E_LIST_INCOMPLETE`, `E_NOT_WITNESS`, `E_WITNESS_SET_RETIRED`, `E_DB` y `E_DB_CORRUPT`. `E_ENTRY_TOO_LARGE` sale con `413`, `E_METHOD_NOT_ALLOWED` con `405`, `E_INTERNAL` con `500` y los demás códigos de §11.4, con `400`.
 - **Topes:** 256 conexiones, 5 minutos cada una, y 4 entradas a la vez; las demás esperan.
 - **No se registra ninguna petición.**

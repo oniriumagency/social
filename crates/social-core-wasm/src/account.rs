@@ -20,7 +20,7 @@ pub(crate) fn key(hex: &str) -> Result<[u8; 32], JsError> {
     clippy::cast_possible_truncation,
     reason = "se comprueba antes que es un entero exacto"
 )]
-fn seconds(value: f64) -> Result<i64, JsError> {
+pub(crate) fn seconds(value: f64) -> Result<i64, JsError> {
     if value.fract() == 0.0 && value.abs() <= 9_007_199_254_740_991.0 {
         Ok(value as i64)
     } else {
@@ -34,7 +34,7 @@ pub struct Lock(pub(crate) SecretKey32);
 
 /// Secreto de una cuenta. Hay que llamar a `free()` al terminar.
 #[wasm_bindgen]
-pub struct AccountSecret(social_core::AccountSecret);
+pub struct AccountSecret(pub(crate) social_core::AccountSecret);
 
 #[wasm_bindgen]
 impl AccountSecret {

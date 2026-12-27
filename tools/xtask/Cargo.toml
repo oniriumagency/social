@@ -11,4 +11,4 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-social-core = { path = "../../crates/social-core" }
+social-core = { path = "../../crates/social-core", features = ["membership"] }

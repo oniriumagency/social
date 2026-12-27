@@ -27,3 +27,5 @@ path = "src/main.rs"
 
 [dev-dependencies]
 emergency-key = { path = "../../tools/emergency-key" }
+# El alta como la hace la app (ADR-043).
+social-core = { path = "../../crates/social-core", features = ["membership"] }

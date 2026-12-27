@@ -98,3 +98,18 @@ fn id_corpus_passes_and_has_not_drifted() {
         "spec/vectors/ids.json no coincide con el generador"
     );
 }
+
+const MEMBERSHIP: &str = include_str!("../../../spec/vectors/membership.json");
+
+/// Regenerarlos con otra identidad dejaría a la gente fuera de la lista (ADR-043).
+#[test]
+fn membership_vectors_pass_and_have_not_drifted() {
+    let report = run_suite(MEMBERSHIP);
+    assert!(report.ok(), "fallos: {:#?}", report.failures);
+    assert_eq!(report.passed, 14);
+    let generated = social_core::vectors_membership::generate_membership_suite();
+    assert!(
+        generated.as_deref() == Ok(MEMBERSHIP.replace("\r\n", "\n").as_str()),
+        "spec/vectors/membership.json no coincide con el generador"
+    );
+}

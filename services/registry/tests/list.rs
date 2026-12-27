@@ -100,6 +100,12 @@ async fn an_account_needs_a_group_of_twenty_and_a_valid_proof(pool: PgPool) {
     // Sin cambios no hay corte nuevo.
     let unchanged = node.propose_cut(Group::Level2, now).await.unwrap();
     assert!(unchanged.is_none());
+    let soon = node.propose_cut(Group::Level2, now + MARK).await.unwrap();
+    assert!(soon.is_none());
+    // A las 12 horas se repite, para que la app tenga uno reciente.
+    let now = now + 2 * MARK;
+    let again = node.propose_cut(Group::Level2, now).await.unwrap().unwrap();
+    assert_ne!(id_of(&confirmed(again)), cuts[1]);
 
     accept(&node, &invite(500, "persona 20", now), now).await;
     let now = next_mark(now) + 60;

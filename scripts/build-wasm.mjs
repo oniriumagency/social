@@ -40,28 +40,38 @@ if (installed !== pinned) {
   process.exit(1);
 }
 
-run("cargo", [
-  "build",
-  "--locked",
-  "--release",
-  "--package",
-  "social-core-wasm",
-  "--target",
-  "wasm32-unknown-unknown",
-]);
-if (!existsSync(wasm)) {
-  console.error(`build-wasm: no se generó ${wasm}.`);
-  process.exit(1);
+/**
+ * Compila el núcleo con las características dadas y genera sus enlaces con el nombre `name`.
+ */
+function build(name, features) {
+  run("cargo", [
+    "build",
+    "--locked",
+    "--release",
+    "--package",
+    "social-core-wasm",
+    "--target",
+    "wasm32-unknown-unknown",
+    ...features.flatMap((feature) => ["--features", feature]),
+  ]);
+  if (!existsSync(wasm)) {
+    console.error(`build-wasm: no se generó ${wasm}.`);
+    process.exit(1);
+  }
+  // Rutas relativas a `root` (el cwd): con `shell` en Windows, una ruta absoluta con
+  // espacios se partiría en varios argumentos.
+  run("wasm-bindgen", [
+    "--target",
+    "web",
+    "--out-dir",
+    relative(root, outDir),
+    "--out-name",
+    name,
+    relative(root, wasm),
+  ]);
 }
-// Rutas relativas a `root` (el cwd): con `shell` en Windows, una ruta absoluta con
-// espacios se partiría en varios argumentos.
-run("wasm-bindgen", [
-  "--target",
-  "web",
-  "--out-dir",
-  relative(root, outDir),
-  "--out-name",
-  "social_core",
-  relative(root, wasm),
-]);
+
+build("social_core", []);
+// El módulo de alta, con el sistema de pruebas (ADR-043). Va aparte porque pesa unos 2 MB más.
+build("social_membership", ["membership"]);
 console.log(`build-wasm: listo en ${outDir}`);
