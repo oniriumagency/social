@@ -1,6 +1,6 @@
 //! Vectores dorados del alta (`spec/vectors/membership.json`, ADR-043): qué identidad anónima
-//! le toca a cada cuenta y qué entrada sale de cada corte. Si la identidad cambia, la gente
-//! pierde su sitio en la lista.
+//! le toca a cada cuenta, qué entrada sale de cada corte y cuánto espera quien se acaba de
+//! inscribir. Si la identidad cambia, la gente pierde su sitio en la lista.
 //!
 //! La prueba no sale igual dos veces, así que no está en el archivo: al ejecutarlos se hace
 //! una de verdad y se compara el `id`, que no la cubre. Los secretos son públicos y solo de
@@ -14,10 +14,12 @@ use crate::account::{AccountError, AccountSecret, PhraseLanguage};
 use crate::list::{EPOCH, EPOCH_OVERLAP, Group, account_scope, check_entry};
 use crate::vectors::SuiteReport;
 use crate::vectors_list::{
-    M0, MemoryListContext, NOW, account_body, commitments, confirm, cut_body, entry, hx, obj, pk,
-    with,
+    M0, MemoryListContext, NOW, ROOT_INVITER, account_body, commitments, confirm, cut_body, entry,
+    hx, key, obj, pk, with,
 };
-use crate::{CoreError, ErrorCode, Json, check_confirmed_account};
+use crate::{
+    CoreError, ErrorCode, Invite, Json, account_wait, check_confirmed_account, offer_from_root,
+};
 
 const WITNESS: u8 = 10;
 const PERSON: [u8; 32] = [0x7f; 32];
@@ -229,6 +231,7 @@ pub fn generate_membership_suite() -> Result<String, CoreError> {
 
     let suite = obj(vec![
         ("suite", "membership".into()),
+        ("wait", Json::Array(wait_vectors()?)),
         ("secret", hx(&PERSON)),
         (
             "phrase",
@@ -240,6 +243,140 @@ pub fn generate_membership_suite() -> Result<String, CoreError> {
         ("invalid", Json::Array(invalid)),
     ]);
     Ok(suite.to_canonical_string() + "\n")
+}
+
+/// Quien se inscribió en [`NOW`] entra en el corte de [`M0`].
+fn wait_vectors() -> Result<Vec<Json>, CoreError> {
+    let level2 = |others, member, as_of| {
+        Ok::<_, CoreError>(confirm(
+            &cut(Group::Level2, others, member, as_of)?,
+            1,
+            &[WITNESS],
+        ))
+    };
+    let hour = 3_600;
+    let before = level2(3, false, M0 - 12 * hour)?;
+    let (four, five) = (level2(6, true, M0)?, level2(7, true, M0)?);
+    let other_group = confirm(&cut(Group::Level1, 7, true, M0)?, 1, &[WITNESS]);
+    // Diez minutos antes de la hora fija anterior a la última que cabe en 24 horas.
+    let until = M0 + 12 * hour - 600;
+    let (soon, wait) = (M0 + 60, Some(("until", Json::Int(until))));
+    let error = |code: &str| Some(("error", Json::from(code)));
+    let cases = [
+        (
+            "cinco inscripciones nuevas",
+            Some(&before),
+            Some(&five),
+            soon,
+            None,
+        ),
+        (
+            "cuatro inscripciones nuevas",
+            Some(&before),
+            Some(&four),
+            soon,
+            wait.clone(),
+        ),
+        (
+            "el nodo dice que no había corte antes",
+            None,
+            Some(&level2(19, true, M0)?),
+            soon,
+            wait.clone(),
+        ),
+        (
+            "el corte de antes tiene 12 horas",
+            Some(&level2(3, false, M0 - 18 * hour)?),
+            Some(&five),
+            soon,
+            None,
+        ),
+        (
+            "el corte de antes es viejo",
+            Some(&level2(3, false, M0 - 24 * hour)?),
+            Some(&five),
+            soon,
+            wait.clone(),
+        ),
+        ("todavía no hay corte", None, None, soon, wait.clone()),
+        (
+            "un corte de antes de su hora fija",
+            None,
+            Some(&level2(19, false, M0 - 6 * hour)?),
+            soon,
+            wait.clone(),
+        ),
+        (
+            "un segundo antes del límite",
+            Some(&before),
+            Some(&four),
+            until - 1,
+            wait,
+        ),
+        ("en el límite", Some(&before), Some(&four), until, None),
+        (
+            "un corte de otro grupo",
+            Some(&before),
+            Some(&other_group),
+            soon,
+            error("E_CUT_GROUP"),
+        ),
+        (
+            "un corte sin la firma de los testigos",
+            Some(&before),
+            Some(&cut(Group::Level2, 7, true, M0)?),
+            soon,
+            error("E_WITNESS_QUORUM"),
+        ),
+    ];
+    Ok(cases
+        .into_iter()
+        .map(|(name, before, cut, now, result)| {
+            let mut pairs = vec![
+                ("name", name.into()),
+                ("enrolled", Json::Int(NOW)),
+                ("now", Json::Int(now)),
+            ];
+            pairs.extend(before.map(|cut| ("before", cut.clone())));
+            pairs.extend(cut.map(|cut| ("cut", cut.clone())));
+            pairs.extend(result);
+            obj(pairs)
+        })
+        .collect())
+}
+
+/// Una invitación de arranque para la persona de los vectores y su inscripción confirmada,
+/// para probar la app sin un nodo de verdad. No sale igual dos veces: el código es al azar.
+///
+/// # Errors
+/// Si el sistema no entrega aleatoriedad.
+pub fn generate_guest() -> Result<String, CoreError> {
+    let root = key(ROOT_INVITER);
+    let from = [0x44; 32];
+    let offer = offer_from_root(&root, NOW, Some(from)).map_err(internal)?;
+    let invite = Invite::open(&offer.code, &offer.parcel).map_err(internal)?;
+    let ctx = MemoryListContext {
+        invite_root_key: pk(ROOT_INVITER),
+        ..Default::default()
+    };
+    let sent = person()
+        .enroll_entry(&ctx, &offer.code, &invite, NOW)
+        .map_err(internal)?;
+    let guest = obj(vec![
+        ("now", Json::Int(NOW)),
+        ("invite_root_key", hx(&pk(ROOT_INVITER))),
+        ("from", hx(&from)),
+        (
+            "code",
+            String::from_utf8_lossy(offer.code.to_text().expose())
+                .into_owned()
+                .into(),
+        ),
+        ("box", hx(&offer.code.box_id().map_err(internal)?)),
+        ("parcel", hx(&offer.parcel)),
+        ("confirmed", confirm(&Json::parse(&sent)?, 1, &[WITNESS])),
+    ]);
+    Ok(guest.to_canonical_string() + "\n")
 }
 
 pub(crate) fn run(suite: &BTreeMap<String, Json>, report: &mut SuiteReport) {
@@ -258,6 +395,7 @@ pub(crate) fn run(suite: &BTreeMap<String, Json>, report: &mut SuiteReport) {
             check_valid as fn(&AccountSecret, &MemoryListContext, &Json) -> _,
         ),
         ("invalid", check_invalid),
+        ("wait", check_wait),
     ] {
         for vector in suite.get(list).and_then(Json::as_array).unwrap_or_default() {
             let name = vector
@@ -331,6 +469,25 @@ fn check_valid(
     match check_confirmed_account(&made, &made, ctx) {
         Err(e) if e.code == ErrorCode::WitnessQuorum => Ok(()),
         other => Err(format!("una entrada sin confirmar dio {other:?}")),
+    }
+}
+
+fn check_wait(_: &AccountSecret, ctx: &MemoryListContext, vector: &Json) -> Result<(), String> {
+    let vector = vector.as_object().ok_or("no es un objeto")?;
+    let cut = |name: &str| vector.get(name).map(Json::to_canonical_vec);
+    let int = |name: &str| vector.get(name).and_then(Json::as_int);
+    let waits = account_wait(
+        ctx,
+        cut("before").as_deref(),
+        cut("cut").as_deref(),
+        int("enrolled").ok_or("falta enrolled")?,
+        int("now").ok_or("falta now")?,
+    );
+    let expected = vector.get("error").and_then(Json::as_str);
+    match waits {
+        Ok(until) if expected.is_none() && until == int("until") => Ok(()),
+        Err(e) if Some(e.code.as_str()) == expected => Ok(()),
+        other => Err(format!("dio {other:?}")),
     }
 }
 

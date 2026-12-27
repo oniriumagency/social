@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use social_core::list::{
-    Body, Entry, Group, ListContext, MARK, RotationRecord, WitnessSet, check_entry,
+    Body, CUT_REFRESH, Entry, Group, ListContext, RotationRecord, WitnessSet, check_entry,
     check_reception, check_witness_set_replacement, confirmed_digest, last_mark, level_at,
     witness_message,
 };
@@ -15,10 +15,6 @@ use sqlx::{PgPool, Row};
 use crate::error::core_error;
 use crate::store::{self, Id, Sets};
 use crate::{ProofSystem, RegistryError, RuleCode, proofs, rules};
-
-/// Edad a la que se repite un corte aunque no haya cambiado nada. La app los admite hasta las
-/// 24 horas: queda margen si el testigo se para un rato.
-const CUT_REFRESH: i64 = 2 * MARK;
 
 /// Lo que viene fijado en el software: de aquí parte la lista de todo nodo.
 #[derive(Debug, Clone, PartialEq, Eq)]

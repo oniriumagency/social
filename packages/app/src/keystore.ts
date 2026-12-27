@@ -19,6 +19,30 @@ export interface StoredKeys {
   listing?: Listing;
   /** Entrada enviada cuya respuesta no llegó. */
   sending?: Uint8Array;
+  /** Inscripción con una invitación. Se borra al dar de alta la cuenta. */
+  enrolled?: Enrollment;
+  /** Invitaciones hechas desde este navegador. */
+  invites?: SentInvite[];
+}
+
+export interface Enrollment {
+  /** Hora de la inscripción, en segundos. */
+  at: number;
+  /** Corte del nivel 2 que había entonces, para contar quién más se inscribe. */
+  before: Uint8Array | undefined;
+  /** La entrada, mientras no se sepa si llegó. */
+  entry?: Uint8Array;
+}
+
+export interface SentInvite {
+  /** Periodo de 30 días y casilla que gastó. */
+  period: number;
+  slot: number;
+  expiresAt: number;
+  /** Se borra al vencer. */
+  code?: string;
+  /** El paquete, mientras no se sepa si llegó al nodo. */
+  pending?: { box: string; parcel: Uint8Array };
 }
 
 /** Dónde se guardan las llaves. En la web, IndexedDB; el escritorio traerá el suyo. */

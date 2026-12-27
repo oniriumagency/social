@@ -481,5 +481,5 @@ El nodo guarda los paquetes de §11.11 hasta que vencen (ADR-046). No son parte 
 `{nombre}` es el de §11.11, en hexadecimal en minúsculas. No hace falta decir quién se es: solo quien tiene el código puede calcularlo.
 
 - **Errores:** `E_PARCEL_SIZE` (400) si no mide 262 184 bytes; `E_BOX_TAKEN` (409) si ya hay otro distinto con ese nombre, y se conserva el primero; `E_BOXES_FULL` (503) si no caben más; `E_NOT_FOUND` (404) si no está, venció o el nombre no es válido.
-- **Vencimiento:** 7 días desde que se dejó, redondeados a la hora fija siguiente (00, 06, 12 o 18 UTC). No se guarda la hora de llegada ni si alguien lo recogió.
+- **Vencimiento:** 7 días y 6 horas desde que se dejó, redondeados a la hora fija siguiente (00, 06, 12 o 18 UTC). El margen es por si el reloj de quien invita va adelantado. No se guarda la hora de llegada ni si alguien lo recogió.
 - **Tope:** 2 048 paquetes, unos 512 MiB. No cuenta para los que carga el responsable con `social-node import-invites`.

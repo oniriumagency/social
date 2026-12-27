@@ -31,7 +31,7 @@ pub(crate) const NOW: i64 = M0 - 3_600;
 const ROTATED_AT: i64 = M0 - 300;
 
 const INVITE: u8 = 1;
-const ROOT_INVITER: u8 = 2;
+pub(crate) const ROOT_INVITER: u8 = 2;
 const ACCOUNT: u8 = 3;
 const NEW_ACCOUNT: u8 = 4;
 const STRANGER: u8 = 5;
@@ -61,7 +61,7 @@ impl ListContext for MemoryListContext {
     }
 }
 
-fn key(n: u8) -> SigningKey {
+pub(crate) fn key(n: u8) -> SigningKey {
     let mut seed = [0u8; 32];
     seed[0] = n;
     seed[31] = 0x3e;

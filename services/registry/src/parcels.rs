@@ -5,7 +5,7 @@
 //! hora.
 
 use social_core::PARCEL_LEN;
-use social_core::list::{INVITE_VALIDITY, next_mark};
+use social_core::list::{INVITE_VALIDITY, MARK, next_mark};
 
 use crate::{Registry, RegistryError};
 
@@ -73,7 +73,8 @@ impl Registry {
                     )
                     .bind(&name[..])
                     .bind(parcel)
-                    .bind(next_mark(now.saturating_add(INVITE_VALIDITY)))
+                    // Con una hora fija de más, por si el reloj de quien invita va adelantado.
+                    .bind(next_mark(now.saturating_add(INVITE_VALIDITY + MARK)))
                     .execute(&mut *tx)
                     .await?;
                     Kept::Stored

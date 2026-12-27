@@ -1,7 +1,7 @@
 /**
- * Alta y renovación en la lista pública (ADR-043). Es otro módulo WASM, de unos 2 MB, con el
- * núcleo entero y el sistema de pruebas: se descarga solo al dar de alta o renovar. El
- * secreto se abre aquí mismo y no pasa por JavaScript de un módulo a otro.
+ * Invitaciones, alta y renovación en la lista pública (ADR-043 y ADR-047). Es otro módulo
+ * WASM, de unos 2 MB, con el núcleo entero y el sistema de pruebas: se descarga solo cuando
+ * hace falta. El secreto se abre aquí mismo y no pasa por JavaScript de un módulo a otro.
  */
 
 import { call, callAsync } from "./error.ts";
@@ -35,6 +35,45 @@ export interface EntryRequest {
   lastEpoch: number | undefined;
 }
 
+export interface OfferRequest {
+  witnesses: readonly string[];
+  /** Último corte de quienes invitan, en los bytes exactos que llegaron. */
+  cut: Uint8Array;
+  now: number;
+  /** De 0 a 9, sin repetir en el mismo periodo de 30 días. */
+  slot: number;
+  /** Decir al invitado cuál es la cuenta de quien invita. */
+  share: boolean;
+}
+
+/** Una invitación recién hecha. */
+export interface InviteOffer {
+  /** Lo que se da al invitado. Es un secreto: quien lo tenga puede usarlo. */
+  code: string;
+  /** Lo que guarda el nodo. */
+  parcel: Uint8Array;
+  /** Hasta cuándo se puede usar, en segundos. */
+  expiresAt: number;
+}
+
+/** Lo que se ve de una invitación al abrirla. */
+export interface InviteInfo {
+  expires_at: number;
+  /** Cuenta que dice ser la de quien invita. No está comprobado. */
+  from?: string;
+}
+
+export interface WaitRequest {
+  witnesses: readonly string[];
+  /** Corte del nivel 2 que había al inscribirse, si había. */
+  before: Uint8Array | undefined;
+  /** El último corte del nivel 2, si hay. */
+  cut: Uint8Array | undefined;
+  /** Hora a la que la persona se inscribió. */
+  enrolled: number;
+  now: number;
+}
+
 /** El secreto abierto. Quien lo pide llama a `free()` en cuanto termina, que lo borra. */
 export interface OpenSecret {
   account(): string;
@@ -45,6 +84,10 @@ export interface OpenSecret {
    * ese corte.
    */
   accountEntry(request: EntryRequest): Uint8Array;
+  /** Invita con una casilla libre. Hace una prueba, así que también tarda. */
+  offerInvite(request: OfferRequest): InviteOffer;
+  /** Entrada que inscribe a la persona. Falla con `E_ENTRY_WINDOW` si la invitación venció. */
+  enrollEntry(inviteRootKey: string, code: string, parcel: Uint8Array, now: number): Uint8Array;
   free(): void;
 }
 
@@ -64,6 +107,24 @@ export interface MembershipModule {
   ): number;
   /** Comprueba que `answer` es la entrada `sent`, confirmada por los testigos. */
   checkConfirmed(witnesses: readonly string[], sent: Uint8Array, answer: Uint8Array): Listing;
+  /** Periodo de 30 días en que cae `now` y cuántas casillas tiene, desde la 0. */
+  inviteSlots(now: number): { period: number; count: number };
+  /** Nombre del paquete de un código en el nodo. Falla con `E_INVITE_CODE` si está mal copiado. */
+  inviteBox(code: string): string;
+  /** Falla con `E_CRYPTO_AEAD` si el paquete no es el de ese código o está dañado. */
+  openInvite(code: string, parcel: Uint8Array): InviteInfo;
+  /** Comprueba que `answer` es la inscripción `sent`, confirmada por los testigos. */
+  checkEnrolled(
+    witnesses: readonly string[],
+    inviteRootKey: string,
+    sent: Uint8Array,
+    answer: Uint8Array,
+  ): void;
+  /**
+   * Hasta cuándo espera, como mucho, quien se acaba de inscribir antes de dar de alta su
+   * cuenta. `undefined` si ya puede.
+   */
+  accountWait(request: WaitRequest): number | undefined;
   /** Ejecuta un archivo de vectores dorados con este módulo. */
   runVectorSuite(text: string): { passed: number; failures: string[] };
 }
@@ -88,6 +149,20 @@ async function load(source?: CoreSource): Promise<MembershipModule> {
       call(() => wasm.checkOfferedCut([...witnesses], cut, group, now, seen)),
     checkConfirmed: (witnesses, sent, answer) =>
       JSON.parse(call(() => wasm.checkConfirmedAccount([...witnesses], sent, answer))) as Listing,
+    inviteSlots: (now) => ({
+      period: call(() => wasm.invitePeriod(now)),
+      count: wasm.inviteSlots(),
+    }),
+    inviteBox: (code) => call(() => wasm.inviteBox(code)),
+    openInvite: (code, parcel) =>
+      JSON.parse(call(() => wasm.openInvite(code, parcel))) as InviteInfo,
+    checkEnrolled: (witnesses, inviteRootKey, sent, answer) => {
+      call(() => {
+        wasm.checkConfirmedEnrollment([...witnesses], inviteRootKey, sent, answer);
+      });
+    },
+    accountWait: ({ witnesses, before, cut, enrolled, now }) =>
+      call(() => wasm.accountWait([...witnesses], before, cut, enrolled, now)),
     runVectorSuite: (text) =>
       JSON.parse(wasm.runVectorSuite(text)) as { passed: number; failures: string[] },
   };
@@ -110,6 +185,16 @@ function open(secret: AccountSecret): OpenSecret {
       call(() => secret.grantDevice(device, createdAt, expiresAt, label)),
     accountEntry: ({ witnesses, cut, now, lastEpoch }) =>
       call(() => secret.accountEntry([...witnesses], cut, now, lastEpoch)),
+    offerInvite: ({ witnesses, cut, now, slot, share }) => {
+      const offer = call(() => secret.offerInvite([...witnesses], cut, now, slot, share));
+      try {
+        return { code: offer.code as string, parcel: offer.parcel, expiresAt: offer.expiresAt };
+      } finally {
+        offer.free();
+      }
+    },
+    enrollEntry: (inviteRootKey, code, parcel, now) =>
+      call(() => secret.enrollEntry(inviteRootKey, code, parcel, now)),
     free: () => {
       secret.free();
     },

@@ -10,10 +10,10 @@ use crate::account::{AccountError, AccountSecret, to_key};
 use crate::hexfmt::encode_key;
 use crate::invite::{Grant, Invite, InviteCode, Offer};
 use crate::list::{
-    ACCOUNT_VALIDITY, Account, Body, CUT_MAX_AGE, Cut, EPOCH, EPOCH_OVERLAP, Entry, Group,
-    INVITE_PERIOD, INVITE_SLOTS, INVITE_VALIDITY, LEVEL_VALIDITY, LIST_VERSION, ListContext,
-    PROOF_SYSTEM_1, account_scope, check_account_cut, check_entry, entry_id, invite_grant_digest,
-    invite_root_code, invite_scope, next_mark,
+    ACCOUNT_VALIDITY, Account, Body, CUT_MAX_AGE, CUT_REFRESH, Cut, EPOCH, EPOCH_OVERLAP, Entry,
+    Group, INVITE_PERIOD, INVITE_SLOTS, INVITE_VALIDITY, LEVEL_VALIDITY, LIST_VERSION, ListContext,
+    MARK, PROOF_SYSTEM_1, account_scope, check_account_cut, check_entry, entry_id,
+    invite_grant_digest, invite_root_code, invite_scope, last_mark, next_mark,
 };
 use crate::{CoreError, ErrorCode, Json};
 
@@ -23,6 +23,13 @@ const IDENTITY_INFO: &[u8] = b"social/v1/semaphore-identity";
 /// Lo que puede tardar una entrada en llegar a los testigos: 10 minutos. Si la hora fija está
 /// más cerca, se usa la siguiente, que también se admite.
 const DELIVERY: i64 = 600;
+
+/// Inscripciones nuevas que tiene que haber en el grupo, contando la propia, para que el alta
+/// de una cuenta no señale a quien se acaba de inscribir (`docs/05` §8).
+const COMPANY: usize = 5;
+
+/// Lo que tarda como mucho en servir la cuenta desde la inscripción: 24 horas.
+const ACCOUNT_WAIT: i64 = 86_400;
 
 impl AccountSecret {
     /// Identidad anónima de la persona. Es siempre la misma para la misma frase.
@@ -60,7 +67,7 @@ impl AccountSecret {
         let level = (1..=3)
             .find(|level| Group::for_level(*level) == Some(cut.group))
             .ok_or_else(|| CoreError::new(ErrorCode::CutGroup, "no es el grupo de un nivel"))?;
-        let valid_from = next_mark(now.saturating_add(DELIVERY));
+        let valid_from = first_mark(now);
         let epoch = entry_epoch(valid_from, last_epoch);
         let scope = account_scope(epoch);
         let identity = self.membership()?;
@@ -159,7 +166,11 @@ impl AccountSecret {
             },
         };
         let parcel = invite.seal(&code)?;
-        Ok(Offer { code, parcel })
+        Ok(Offer {
+            code,
+            parcel,
+            expires_at,
+        })
     }
 
     /// Entrada que inscribe a esta persona con la invitación `invite`, abierta con `code`, en
@@ -182,7 +193,7 @@ impl AccountSecret {
             return Err(CoreError::new(ErrorCode::EntryWindow, "la invitación venció").into());
         }
         let key = code.invite_key()?;
-        let valid_from = next_mark(now.saturating_add(DELIVERY));
+        let valid_from = first_mark(now);
         let mut body = vec![
             ("invite_key", encode_key(&key).into()),
             ("invite_expires_at", Json::Int(invite.expires_at)),
@@ -267,15 +278,87 @@ pub fn check_confirmed_account(
     answer: &[u8],
     ctx: &dyn ListContext,
 ) -> Result<Account, CoreError> {
+    match same_confirmed(sent, answer, ctx)?.body() {
+        Body::Account(account) => Ok(account.clone()),
+        _ => Err(CoreError::new(ErrorCode::Schema, "no es una cuenta")),
+    }
+}
+
+/// Comprueba que `answer` es la inscripción `sent`, confirmada por los testigos.
+///
+/// # Errors
+/// Los mismos que [`check_confirmed_account`].
+pub fn check_confirmed_enrollment(
+    sent: &[u8],
+    answer: &[u8],
+    ctx: &dyn ListContext,
+) -> Result<(), CoreError> {
+    match same_confirmed(sent, answer, ctx)?.body() {
+        Body::EnrollInviteRoot(_) | Body::EnrollInvite(_) => Ok(()),
+        _ => Err(CoreError::new(ErrorCode::Schema, "no es una inscripción")),
+    }
+}
+
+/// Si quien hizo su inscripción a la hora `enrolled` debe esperar todavía antes de dar de alta
+/// su cuenta. Devuelve la hora a la que ya no espera a nadie más, o `None` si puede hacerlo.
+///
+/// Espera a que haya cinco inscripciones nuevas, contando la suya: si se diera de alta sola,
+/// se sabría de quién es la cuenta. Como mucho, hasta la última hora que permite que la cuenta
+/// sirva a las 24 horas de inscribirse.
+///
+/// `before` es el corte del nivel 2 que había al inscribirse y `cut`, el último; `None` si el
+/// nodo dijo que no había. Sin un `before` reciente no se puede saber quién es nuevo, y se
+/// espera hasta el final.
+///
+/// # Errors
+/// Los de [`check_entry`]; `E_WITNESS_QUORUM` si un corte no está confirmado; `E_CUT_GROUP` si
+/// no es del nivel 2, que es donde entran los invitados.
+pub fn account_wait(
+    ctx: &dyn ListContext,
+    before: Option<&[u8]>,
+    cut: Option<&[u8]>,
+    enrolled: i64,
+    now: i64,
+) -> Result<Option<i64>, CoreError> {
+    let last = last_mark(enrolled.saturating_add(ACCOUNT_WAIT));
+    let until = last.saturating_sub(MARK).saturating_sub(DELIVERY);
+    if now >= until {
+        return Ok(None);
+    }
+    let level2 = |cut: Option<&[u8]>| {
+        let Some(cut) = cut else { return Ok(None) };
+        match confirmed_cut(cut, ctx)?.1 {
+            cut if cut.group == Group::Level2 => Ok(Some(cut)),
+            _ => Err(CoreError::new(ErrorCode::CutGroup, "no es del nivel 2")),
+        }
+    };
+    let (before, cut) = (level2(before)?, level2(cut)?);
+    // El de antes lo eligió el nodo. Si falta o es viejo, gente que ya estaba parecería nueva.
+    let oldest = last_mark(enrolled).saturating_sub(CUT_REFRESH);
+    let before = before.filter(|cut| cut.as_of >= oldest);
+    // En un corte anterior a esa hora todavía no está la persona.
+    let cut = cut.filter(|cut| cut.as_of >= first_mark(enrolled));
+    let (Some(before), Some(cut)) = (before, cut) else {
+        return Ok(Some(until));
+    };
+    // Los compromisos van en orden.
+    let known = |c: &[u8; 32]| before.commitments.binary_search(c).is_ok();
+    let new = cut.commitments.iter().filter(|c| !known(c)).count();
+    Ok((new < COMPANY).then_some(until))
+}
+
+/// Primera hora fija a la que llega a tiempo una entrada hecha ahora.
+const fn first_mark(now: i64) -> i64 {
+    next_mark(now.saturating_add(DELIVERY))
+}
+
+fn same_confirmed(sent: &[u8], answer: &[u8], ctx: &dyn ListContext) -> Result<Entry, CoreError> {
     let (sent, answer) = (check_entry(sent, ctx)?, check_entry(answer, ctx)?);
     if sent.id() != answer.id() {
         return Err(CoreError::new(ErrorCode::IdMismatch, "es otra entrada"));
     }
     confirmed(&answer)?;
-    match answer.body() {
-        Body::Account(account) => Ok(account.clone()),
-        _ => Err(CoreError::new(ErrorCode::Schema, "no es una cuenta")),
-    }
+    Ok(answer)
 }
 
 fn confirmed(entry: &Entry) -> Result<(), CoreError> {

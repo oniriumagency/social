@@ -13,9 +13,12 @@ use std::time::{Duration, Instant};
 use common::*;
 use social_core::list::{Body, Group, check_entry, last_mark, next_mark};
 use social_core::vectors_list::MemoryListContext;
-use social_core::{AccountSecret, check_confirmed_account, check_offered_cut};
+use social_core::{
+    AccountSecret, Invite, account_wait, check_confirmed_account, check_confirmed_enrollment,
+    check_offered_cut, encode_key, offer_from_root,
+};
 use social_registry::node::{MAX_NEW_ENTRY, Node, NodeConfig};
-use social_registry::{Membership, serve_entrance};
+use social_registry::{Membership, Registry, serve_entrance};
 use sqlx::PgPool;
 use tokio::net::TcpListener;
 use tokio::sync::watch;
@@ -43,18 +46,7 @@ async fn a_person_joins_and_gets_an_account(pool: PgPool) {
     assert_eq!(code(&answer), (503, "E_NODE_BEHIND".to_owned()));
 
     let time = Arc::new(AtomicI64::new(T0));
-    let clock = Arc::clone(&time);
-    let config = NodeConfig {
-        door: door(),
-        key: key(WITNESS),
-        listen: vec![],
-        max_incoming: 0,
-        known: vec![],
-        tick: Duration::from_millis(200),
-    };
-    let clock = Arc::new(move || clock.load(Ordering::Relaxed));
-    let node = Node::start(Arc::clone(&list), config, clock).await.unwrap();
-    current.send_replace(Some(Arc::new(node)));
+    current.send_replace(Some(start(&list, &time).await));
 
     let first = http(addr, "POST", ENTRIES, &join(0)).await;
     assert_eq!(first.0, 200);
@@ -122,6 +114,89 @@ async fn a_person_joins_and_gets_an_account(pool: PgPool) {
     let last = renewed.level_until.unwrap() - 1;
     assert!(last > first.level_until.unwrap());
     assert_eq!(list.level(&account, last).await.unwrap(), Some(2));
+}
+
+/// Un nodo completo, testigo único, con la hora `time`.
+async fn start(list: &Arc<Registry>, time: &Arc<AtomicI64>) -> Arc<Node> {
+    let config = NodeConfig {
+        door: door(),
+        key: key(WITNESS),
+        listen: vec![],
+        max_incoming: 0,
+        known: vec![],
+        tick: Duration::from_millis(200),
+    };
+    let time = Arc::clone(time);
+    let clock = Arc::new(move || time.load(Ordering::Relaxed));
+    let node = Node::start(Arc::clone(list), config, clock).await;
+    Arc::new(node.unwrap())
+}
+
+/// El recorrido de un invitado: recoge su invitación, se inscribe con ella, espera a que
+/// lleguen otros y entonces crea la cuenta (ADR-047).
+#[sqlx::test]
+async fn a_guest_enrolls_and_waits_for_company(pool: PgPool) {
+    let list = Arc::new(node_with(&pool, &[WITNESS], Arc::new(Membership), WITNESS));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let time = Arc::new(AtomicI64::new(T0));
+    let (_current, node) = watch::channel(Some(start(&list, &time).await));
+    let clock = Arc::clone(&time);
+    let clock = Arc::new(move || clock.load(Ordering::Relaxed));
+    tokio::spawn(serve_entrance(listener, Arc::clone(&list), node, clock));
+    let app = MemoryListContext {
+        invite_root_key: pk(ROOT),
+        witness_sets: [(1, vec![pk(WITNESS)])].into(),
+        ..Default::default()
+    };
+    let enroll = async |now: i64| {
+        let offer = offer_from_root(&key(ROOT), now, None).unwrap();
+        let path = format!("/v1/invites/{}", encode_key(&offer.code.box_id().unwrap()));
+        assert_eq!(http(addr, "PUT", &path, &offer.parcel).await.0, 204);
+        let (_, parcel) = http(addr, "GET", &path, b"").await;
+        let invite = Invite::open(&offer.code, &parcel).unwrap();
+        let who = AccountSecret::generate().unwrap();
+        let sent = who.enroll_entry(&app, &offer.code, &invite, now).unwrap();
+        let (status, answer) = http(addr, "POST", ENTRIES, &sent).await;
+        assert_eq!(status, 200);
+        check_confirmed_enrollment(&sent, &answer, &app).unwrap();
+        // Lo que no está confirmado no vale.
+        assert!(check_confirmed_enrollment(&sent, &sent, &app).is_err());
+        who
+    };
+    for _ in 0..19 {
+        enroll(T0).await;
+    }
+    let enrolled = next_mark(T0) + 60;
+    time.store(enrolled, Ordering::Relaxed);
+    let before = cut_of(addr, enrolled, &app).await;
+    let guest = enroll(enrolled).await;
+    let wait =
+        |cut: &[u8], now| account_wait(&app, Some(&before[..]), Some(cut), enrolled, now).unwrap();
+    let until = wait(&before, enrolled).unwrap();
+
+    // En el corte siguiente está sola: su cuenta la delataría.
+    let mut now = next_mark(enrolled) + 60;
+    time.store(now, Ordering::Relaxed);
+    assert_eq!(wait(&cut_of(addr, now, &app).await, now), Some(until));
+    for _ in 0..4 {
+        enroll(now).await;
+    }
+    now = next_mark(now) + 60;
+    time.store(now, Ordering::Relaxed);
+    let cut = cut_of(addr, now, &app).await;
+    assert_eq!(wait(&cut, now), None);
+    let sent = guest.account_entry(&app, &cut, now, None).unwrap();
+    assert_eq!(http(addr, "POST", ENTRIES, &sent).await.0, 200);
+
+    // Si no hubiera llegado nadie más, a esa hora aún da tiempo a servir en 24 horas.
+    assert_eq!(wait(&before, until), None);
+    let alone = guest.account_entry(&app, &cut, until, None).unwrap();
+    let entry = check_entry(&alone, &app).unwrap();
+    let Body::Account(account) = entry.body() else {
+        panic!("no es una cuenta");
+    };
+    assert!(account.valid_from <= enrolled + 86_400);
 }
 
 /// Espera al corte de la última hora fija.
