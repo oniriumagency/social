@@ -1,7 +1,7 @@
 //! Lista de prueba. Llaves, compromisos y pruebas sintéticos.
 //!
-//! El sistema de pruebas llega con F1-T29. Aquí lo sustituye [`TestProofs`], que solo
-//! existe en las pruebas: el crate solo ofrece `NoProofs`, que lo rechaza todo.
+//! Para que las pruebas de las reglas sean rápidas, [`TestProofs`] sustituye al sistema de
+//! pruebas. Solo existe aquí. El de verdad se prueba en `accounts.rs`.
 
 // Cada archivo de pruebas usa una parte.
 #![allow(dead_code, clippy::unwrap_used, clippy::panic)]
@@ -78,6 +78,17 @@ pub fn obj(fields: Vec<(&str, Json)>) -> Json {
 
 /// Entrada con las firmas dadas, cada una como (llave, mensaje); `None` firma `id`.
 pub fn entry(class: &str, body: Json, signers: &[(u32, Option<[u8; 32]>)], prove: bool) -> Vec<u8> {
+    let proof = |id: &[u8; 32]| prove.then(|| proof_for(id));
+    entry_with(class, body, signers, proof)
+}
+
+/// Como [`entry`], con la prueba que haga `prove` para el identificador.
+pub fn entry_with(
+    class: &str,
+    body: Json,
+    signers: &[(u32, Option<[u8; 32]>)],
+    prove: impl FnOnce(&[u8; 32]) -> Option<Vec<u8>>,
+) -> Vec<u8> {
     let id = sha256(
         &Json::Array(vec!["social/list/v1".into(), class.into(), body.clone()]).to_canonical_vec(),
     );
@@ -92,8 +103,8 @@ pub fn entry(class: &str, body: Json, signers: &[(u32, Option<[u8; 32]>)], prove
         ("body", body),
         ("sigs", Json::Array(sigs)),
     ];
-    if prove {
-        fields.push(("proof", hx(&proof_for(&id))));
+    if let Some(proof) = prove(&id) {
+        fields.push(("proof", hx(&proof)));
     }
     obj(fields).to_canonical_vec()
 }
@@ -116,13 +127,17 @@ pub fn id_of(raw: &[u8]) -> [u8; 32] {
 }
 
 pub fn invite(invite_key: u32, commitment: &str, now: i64) -> Vec<u8> {
+    invite_commitment(invite_key, &element(commitment), now)
+}
+
+pub fn invite_commitment(invite_key: u32, commitment: &[u8; 32], now: i64) -> Vec<u8> {
     let expires_at = now + DAY;
     let k = pk(invite_key);
     let body = obj(vec![
         ("invite_key", hx(&k)),
         ("invite_expires_at", Json::Int(expires_at)),
         ("code", hx(&invite_root_code(&k))),
-        ("commitment", hx(&element(commitment))),
+        ("commitment", hx(commitment)),
         ("valid_from", Json::Int(next_mark(now))),
     ]);
     let grant = invite_grant_digest(&k, expires_at);
@@ -155,6 +170,12 @@ pub async fn peer_with(
     set: &[u32],
     me: u32,
 ) -> Registry {
+    let pool = peer_pool(options, schema).await;
+    node_with(&pool, set, Arc::new(TestProofs), me)
+}
+
+/// Base de datos vacía de otro nodo.
+pub async fn peer_pool(options: &PgConnectOptions, schema: &'static str) -> PgPool {
     let admin = PgPool::connect_with(options.clone()).await.unwrap();
     sqlx::query(sqlx::AssertSqlSafe(format!("CREATE SCHEMA {schema}")))
         .execute(&admin)
@@ -164,7 +185,7 @@ pub async fn peer_with(
     let options = options.clone().options([("search_path", schema)]);
     let pool = PgPool::connect_with(options).await.unwrap();
     social_registry::MIGRATOR.run(&pool).await.unwrap();
-    node_with(&pool, set, Arc::new(TestProofs), me)
+    pool
 }
 
 pub struct Acct {
@@ -189,6 +210,14 @@ pub fn alice(cut: [u8; 32], now: i64) -> Acct {
 }
 
 pub fn account(a: &Acct) -> Vec<u8> {
+    account_with(a, &element(a.code), |id| Some(proof_for(id)))
+}
+
+pub fn account_with(
+    a: &Acct,
+    code: &[u8; 32],
+    prove: impl FnOnce(&[u8; 32]) -> Option<Vec<u8>>,
+) -> Vec<u8> {
     let valid_until = (a.valid_from + ACCOUNT_VALIDITY).min((a.epoch + 1) * EPOCH);
     let mut body = vec![
         ("proof_system", Json::Int(1)),
@@ -198,13 +227,13 @@ pub fn account(a: &Acct) -> Vec<u8> {
         ("valid_from", Json::Int(a.valid_from)),
         ("valid_until", Json::Int(valid_until)),
         ("cut", hx(&a.cut)),
-        ("code", hx(&element(a.code))),
+        ("code", hx(code)),
     ];
     if a.level > 1 {
         let until = (a.valid_from + LEVEL_VALIDITY).min(valid_until);
         body.push(("level_until", Json::Int(until)));
     }
-    entry("account", obj(body), &[(a.account, None)], true)
+    entry_with("account", obj(body), &[(a.account, None)], prove)
 }
 
 pub fn rotate(from: u32, to: u32, created_at: i64, effective_at: i64) -> Vec<u8> {

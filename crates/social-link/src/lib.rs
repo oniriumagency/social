@@ -34,7 +34,8 @@ pub enum Command {
         /// unos 4 MiB. Las que pide `Dial` no gastan estas plazas.
         max_incoming: u16,
     },
-    /// Llama a otro nodo. La respuesta es `Connected` o `DialFailed`.
+    /// Llama a otro nodo. La respuesta es `Connected` o `DialFailed`. Repetirla mientras está
+    /// en curso o ya conectada no abre otra conexión; en curso, hay una sola respuesta.
     Dial { addr: SocketAddr },
     /// Envía una petición a un nodo conectado. La respuesta es `Response` o `Failed`.
     Request {

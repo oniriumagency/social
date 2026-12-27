@@ -41,7 +41,7 @@ Viven en `spec/vectors/` como JSON. Son la definición ejecutable del protocolo.
 
 - Hay vectores válidos e inválidos. Cada inválido indica el código de error exacto.
 - Las llaves de los vectores son públicas y solo de prueba. Están marcadas para que el escáner de secretos las ignore.
-- `list.json` cubre la lista de verificación (`06` §11): entradas válidas e inválidas, y reglas con reloj o entre entradas. Las pruebas de pertenencia son bytes de relleno hasta F1-T29.
+- `list.json` cubre la lista de verificación (`06` §11): entradas válidas e inválidas, y reglas con reloj o entre entradas. Sus pruebas de pertenencia son bytes de relleno: las de verdad se prueban en `social-crypto` y en `services/registry` (`accounts.rs`).
 - `account.json` fija qué frase y qué llave raíz le tocan a cada secreto (ADR-040). Si cambia, la gente pierde su cuenta.
 - Cambiar un vector existente es un cambio de protocolo y exige ADR.
 

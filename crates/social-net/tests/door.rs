@@ -426,3 +426,25 @@ fn a_broken_channel_closes_it_with_an_error() {
 fn the_transport_key_changes_on_every_start() {
     assert_ne!(Door::spawn().key, Door::spawn().key);
 }
+
+/// Si la conexión o la presentación tardan, el administrador repite la llamada. No puede
+/// gastar otra plaza: con dos por nodo, tres nodos de una misma casa no cabrían.
+#[test]
+fn calling_again_does_not_open_another_connection() {
+    let (server, addr) = Door::start(true);
+    let mut nodes: Vec<_> = (0..4).map(|_| Door::start(false).0).collect();
+    for node in &mut nodes {
+        for _ in 0..3 {
+            node.send(&Command::Dial { addr });
+        }
+        let connected = Event::Connected {
+            peer: server.key,
+            dialed: Some(addr),
+        };
+        assert_eq!(node.next(), connected);
+        node.dial(addr, server.key);
+    }
+    for node in &nodes {
+        node.quiet(Duration::from_millis(300));
+    }
+}

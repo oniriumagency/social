@@ -103,8 +103,8 @@ struct Waiting {
 struct Door {
     swarm: Swarm<Behaviour>,
     dialing: HashMap<ConnectionId, Dialing>,
-    /// Conexiones abiertas que pidió el administrador.
-    outgoing: HashSet<ConnectionId>,
+    /// Conexiones abiertas que pidió el administrador, con quién y a qué dirección.
+    outgoing: HashMap<ConnectionId, (TransportKey, SocketAddr)>,
     asked: HashMap<OutboundRequestId, u64>,
     waiting: HashMap<u64, Waiting>,
     next_id: u64,
@@ -205,7 +205,7 @@ impl Door {
         Ok(Self {
             swarm,
             dialing: HashMap::new(),
-            outgoing: HashSet::new(),
+            outgoing: HashMap::new(),
             asked: HashMap::new(),
             waiting: HashMap::new(),
             next_id: 0,
@@ -232,7 +232,20 @@ impl Door {
         match command {
             // `serve` ya trató `Start`.
             Command::Start { .. } => {}
-            Command::Dial { addr } => return self.dial(Dialing { addr, tcp: false }),
+            Command::Dial { addr } => {
+                // Repetir una llamada no abre otra conexión: gastaría en el otro nodo una de
+                // las pocas plazas por origen.
+                if let Some((peer, _)) = self.outgoing.values().find(|(_, a)| *a == addr) {
+                    return vec![Event::Connected {
+                        peer: *peer,
+                        dialed: Some(addr),
+                    }];
+                }
+                // En curso: vale la respuesta de la primera.
+                if self.dialing.values().all(|d| d.addr != addr) {
+                    return self.dial(Dialing { addr, tcp: false });
+                }
+            }
             Command::Request { id, peer, body } => {
                 let Some(peer) = peer_id(&peer).filter(|p| self.swarm.is_connected(p)) else {
                     return vec![Event::Failed { id }];
@@ -308,8 +321,8 @@ impl Door {
                         .into_iter()
                         .collect();
                 };
-                if dialed.is_some() {
-                    self.outgoing.insert(connection_id);
+                if let Some(addr) = dialed {
+                    self.outgoing.insert(connection_id, (peer, addr));
                 }
                 if num_established.get() == 1 || dialed.is_some() {
                     return vec![Event::Connected { peer, dialed }];
@@ -366,7 +379,7 @@ impl Door {
                 let Some(key) = transport_key(&peer) else {
                     return Vec::new();
                 };
-                let from_outside = !self.outgoing.contains(&connection_id);
+                let from_outside = !self.outgoing.contains_key(&connection_id);
                 let from_peer = self.waiting.values().filter(|w| w.peer == peer).count();
                 let total = self.waiting.values().filter(|w| w.from_outside).count();
                 if from_peer >= MAX_WAITING_PER_PEER || (from_outside && total >= MAX_WAITING) {

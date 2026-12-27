@@ -22,7 +22,8 @@ use social_crypto::SigningKey;
 use social_link::{Command, Event, LinkError, TransportKey};
 use tokio::sync::{Semaphore, mpsc};
 use tokio::task::{AbortHandle, JoinSet};
-use wire::{MAX_ENTRY_IN_MESSAGE, MAX_NEW_ENTRY, PASS_VALIDITY, Pass, Reply, Request, verify};
+pub use wire::MAX_NEW_ENTRY;
+use wire::{MAX_ENTRY_IN_MESSAGE, PASS_VALIDITY, Pass, Reply, Request, verify};
 
 use crate::{Outcome, Registry, RegistryError};
 

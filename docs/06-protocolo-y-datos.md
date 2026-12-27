@@ -340,7 +340,9 @@ Quién puede tener cuenta y con qué nivel sale de una lista pública que replic
 - `root` es la raíz de un árbol binario de Poseidon de profundidad 30, con los compromisos en su orden a partir de la primera hoja y ceros en las demás.
 - `proof` son los bytes CBOR de la prueba de ProveKit 1.2.1, unos 200 KB, hecha con los datos del circuito de `third_party/semaphore-rs/assets/30` (ADR-041). Los datos públicos que lleva dentro se ignoran: se comprueba contra los de la entrada. Por eso una misma prueba admite varias escrituras: sus bytes no identifican nada, y el `id` de la entrada no los cubre.
 
-La comprobación de la prueba y de `root` llega con F1-T29. Hasta entonces `social-core` solo comprueba la forma y expone este enunciado (`proof_statement`), y ningún servicio acepta entradas.
+`social-core` solo comprueba la forma y expone este enunciado (`proof_statement`). La prueba y `root` las comprueba cada nodo en `services/registry`, con `social_crypto`.
+
+**Una prueba falsa solo invalida esa copia.** Como el `id` no cubre la prueba, cualquiera puede reenviar una entrada buena con la prueba estropeada. El nodo rechaza la copia (`E_PROOF_INVALID`) sin anotar nada contra el `id`, y un testigo comprueba la prueba cada vez que se le pide una firma, también si ya firmó esa entrada.
 
 ### 11.4 Comprobar una entrada
 
@@ -425,3 +427,17 @@ La pasarela puede enviar los pasos 1 y 3 juntos, y descarta la respuesta si la c
 - **Solo viaja el nivel** (I-5): nunca compromisos, códigos ni métodos. La pasarela no lo guarda.
 - **Transición.** Mientras exista `account.attest`, solo cuenta para las llaves que la lista no conoce (254). Una llave que la lista conoce y ya no vale, por ejemplo tras cambiarla por otra, no recupera el nivel con una atestación. Se retira con F1-T29.
 - **«No se pudo saber» no es «no tiene».** Si hace falta la lista y no contesta, la pasarela responde `E_LEVEL_UNAVAILABLE` en lugar de rechazar el evento.
+
+### 11.10 Por dónde entra la app
+
+`social-node` atiende a la app por HTTP/1.1 en `SOCIAL_NODE_ENTRANCE` (ADR-042). Solo admite direcciones de su mismo equipo: lo de fuera llega por Tor (ADR-032).
+
+| Método y ruta | Función |
+| :-- | :-- |
+| `GET /v1/list/cuts/{grupo}` | El último corte confirmado de `level1`, `level2`, `level3` o `inviters`, entero y en sus bytes canónicos. `E_NOT_FOUND` (404) si no hay. |
+| `POST /v1/list/entries` | El cuerpo es una entrada sin confirmar. Responde `200` con la entrada confirmada. Repetir la petición devuelve lo mismo. |
+
+- **La app baja el corte entero** y busca en él su compromiso. Pedir solo su parte diría cuál es.
+- **Errores:** la forma de §6. Con `503` la entrada no tiene culpa y vale repetir la misma: `E_NODE_BEHIND`, `E_WITNESSES_UNAVAILABLE`, `E_LIST_INCOMPLETE`, `E_NOT_WITNESS`, `E_WITNESS_SET_RETIRED`, `E_DB` y `E_DB_CORRUPT`. `E_ENTRY_TOO_LARGE` sale con `413`, `E_METHOD_NOT_ALLOWED` con `405`, `E_INTERNAL` con `500` y los demás códigos de §11.4, con `400`.
+- **Topes:** 256 conexiones, 5 minutos cada una, y 4 entradas a la vez; las demás esperan.
+- **No se registra ninguna petición.**

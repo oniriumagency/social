@@ -104,7 +104,7 @@ El nodo son dos programas (ADR-031, ADR-035). El **administrador** comprueba, fi
 - **La red está cerrada hasta `Start`.** Esa orden fija las direcciones y el máximo de conexiones.
 - **Entre porteros:** protocolo `/social/node/1`. Un flujo por petición; cada sentido lleva 4 bytes de longitud (sin signo, el byte alto primero) y el contenido. Cada dirección se atiende por QUIC y por TCP (Noise y Yamux) con el mismo puerto; quien llama prueba QUIC y después TCP. `ListenFailed` significa que falló al menos uno de los dos.
 - **Topes de entrada:** 4 conexiones por dirección de origen (en IPv6, por red /64), 16 a medio abrir, y las que fije `Start` en total. La llave de transporte es gratis, así que contar solo por llave no frenaría a nadie. La dirección solo vive en memoria mientras dura la conexión (I-4).
-- **Las llamadas propias van aparte:** 32 plazas que nadie de fuera puede ocupar, para que el nodo siempre llegue a los testigos.
+- **Las llamadas propias van aparte:** 32 plazas que nadie de fuera puede ocupar, para que el nodo siempre llegue a los testigos. Repetir una llamada en curso o ya conectada no abre otra conexión: gastaría plazas en el otro nodo.
 - **Peticiones:** 4 a la vez por nodo en cada sentido (8 flujos por conexión), 30 s cada una, y 64 sin contestar entre todas las que llegan por conexiones ajenas. Cada conexión puede ocupar unos 8 MiB; cuenta para elegir el máximo de `Start`. Una conexión sin uso se cierra a los 10 minutos.
 - **La llave de transporte** nace en memoria en cada arranque. No dice quién es el nodo: eso lo comprueba el administrador.
 - **IP (I-4).** El portero no escribe registros. Al administrador solo le dice sus propias direcciones y las que él mismo mandó llamar, nunca la de quien se conecta.
@@ -147,6 +147,7 @@ A las peticiones 5 y 7 se contesta 10 `Missing` si no se tiene. A todas menos `H
 
 - **Si el portero se cierra,** se vuelve a abrir, con una espera de 1 s que se dobla hasta 60 s. La lista sigue funcionando mientras tanto.
 - **Estado.** Deja escrito en su carpeta si la lista responde, si el portero vive y escucha, cuántos nodos hay conectados y si está al día, sin direcciones ni llaves. Se escribe al cambiar y cada 10 s; con más de 30 s sin novedades, el nodo está apagado.
+- **Entrada de la app.** Dos operaciones por HTTP, solo desde el mismo equipo (`06` §11.10, ADR-042).
 - **Carpeta privada.** Guarda la llave del nodo, el estado y el archivo de niveles. No admite dos nodos a la vez.
 - **Llaves de la red.** Van en el software cuando el responsable las cree. Hasta entonces, `SOCIAL_NODE_NETWORK` da un archivo.
 

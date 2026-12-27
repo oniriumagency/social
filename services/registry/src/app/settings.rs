@@ -15,6 +15,8 @@ pub const ENV_LISTEN: &str = "SOCIAL_NODE_LISTEN";
 pub const ENV_KNOWN: &str = "SOCIAL_NODE_KNOWN";
 pub const ENV_MAX_INCOMING: &str = "SOCIAL_NODE_MAX_INCOMING";
 pub const ENV_DOOR: &str = "SOCIAL_NODE_DOOR";
+/// Dirección de este equipo donde atiende a la app. Vacía, no atiende.
+pub const ENV_ENTRANCE: &str = "SOCIAL_NODE_ENTRANCE";
 pub const ENV_NETWORK: &str = "SOCIAL_NODE_NETWORK";
 
 /// Llaves públicas de la red (ADR-030, ADR-029 y ADR-034), con la forma de
@@ -145,6 +147,20 @@ pub fn net(lookup: Lookup<'_>) -> Result<Net, Invalid> {
     })
 }
 
+pub fn entrance(lookup: Lookup<'_>) -> Result<Option<SocketAddr>, Invalid> {
+    get(lookup, ENV_ENTRANCE)
+        .map(|v| {
+            v.parse()
+                .ok()
+                .filter(|a: &SocketAddr| a.ip().is_loopback() && a.port() != 0)
+                .ok_or(Invalid(
+                    ENV_ENTRANCE,
+                    "una dirección de este mismo equipo con puerto, por ejemplo 127.0.0.1:8790",
+                ))
+        })
+        .transpose()
+}
+
 fn list<T>(lookup: Lookup<'_>, name: &str, parse: impl Fn(&str) -> Option<T>) -> Option<Vec<T>> {
     get(lookup, name).map_or(Some(Vec::new()), |v| {
         v.split(',').map(|item| parse(item.trim())).collect()
@@ -192,5 +208,13 @@ mod tests {
         let error = read("", "192.0.2.1:4001").err().unwrap();
         assert_eq!(error.0, ENV_KNOWN);
         assert!(!error.1.contains("192.0.2.1"));
+
+        // La entrada de la app no se abre a la red: lo de fuera llega por Tor.
+        let entrance = |v: &'static str| entrance(&move |_| Some(v.to_owned()));
+        assert!(entrance("127.0.0.1:8790").unwrap().is_some());
+        assert_eq!(entrance("").unwrap(), None);
+        for bad in ["0.0.0.0:8790", "192.0.2.1:8790", "127.0.0.1:0", "8790"] {
+            assert_eq!(entrance(bad).unwrap_err().0, ENV_ENTRANCE);
+        }
     }
 }

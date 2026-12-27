@@ -2,7 +2,7 @@
 
 `social-node` es un solo programa que enciende las dos mitades del nodo: el **administrador**, que comprueba y guarda la lista, y el **portero** (`social-net`), que habla con otros nodos. Si el portero se cierra, lo vuelve a abrir.
 
-Hasta la Fase 3 solo se enciende a propósito, en testigos y servidores, nunca dentro de la app (ADR-035). Hasta F1-T29 no admite altas.
+Hasta la Fase 3 solo se enciende a propósito, en testigos y servidores, nunca dentro de la app (ADR-035).
 
 ## Preparar
 
@@ -17,6 +17,7 @@ Hasta la Fase 3 solo se enciende a propósito, en testigos y servidores, nunca d
 | `SOCIAL_NODE_LISTEN` | Direcciones en las que escucha. Vacía, si solo llama a otros |
 | `SOCIAL_NODE_KNOWN` | Nodos a los que llama: `llave@dirección:puerto`, separados por comas |
 | `SOCIAL_NODE_MAX_INCOMING` | Conexiones de otros a la vez. 32 por defecto, 256 como mucho. Cada una puede ocupar unos 8 MiB de memoria: con 256, unos 2 GiB |
+| `SOCIAL_NODE_ENTRANCE` | Dirección de este equipo donde atiende a la app, por ejemplo `127.0.0.1:8790`. No admite otras. Vacía, no atiende |
 | `SOCIAL_NODE_DOOR` | Ruta del portero, si no está en la misma carpeta |
 | `SOCIAL_NODE_NETWORK` | Archivo con las llaves públicas de la red. Obligatoria mientras el programa no traiga las de la alfa |
 
@@ -41,6 +42,7 @@ La pasarela del mismo equipo pregunta los niveles con `SOCIAL_REGISTRY_LEVELS=<S
 | El portero: se cerró o no arranca | Se reintenta solo, cada minuto como mucho. Si sigue, comprueba que `social-net` está en su sitio |
 | El portero: no puede escuchar | Otro programa usa el puerto, o la dirección no es de este equipo. Corrige y vuelve a encender |
 | La pasarela contesta 503 | El nodo está apagado: el archivo de niveles que dejó ya no vale. Enciéndelo |
+| `E_ENTRANCE` | Otro programa usa el puerto de `SOCIAL_NODE_ENTRANCE`. Elige otro |
 | `E_DB_SCHEMA` | La base de datos es de una versión más nueva del programa. No se puede volver a la anterior: usa la nueva |
 | `E_CONFIG` | La variable que nombra falta o está mal |
 | `E_FILE` … ya hay un nodo encendido | Hay otro con la misma carpeta |

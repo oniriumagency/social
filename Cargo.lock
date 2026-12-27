@@ -5146,6 +5146,7 @@ dependencies = [
 name = "social-registry"
 version = "0.0.0"
 dependencies = [
+ "axum",
  "emergency-key",
  "hex",
  "social-core",

@@ -133,7 +133,7 @@ pub struct Cut {
     pub as_of: i64,
     /// Identificador del corte anterior.
     pub prev: Option<[u8; 32]>,
-    /// Raíz del árbol. La comprueba el sistema de pruebas (F1-T29).
+    /// Raíz del árbol. La comprueba `services/registry`.
     pub root: [u8; 32],
     /// Compromisos, en orden y sin repetir.
     pub commitments: Vec<[u8; 32]>,

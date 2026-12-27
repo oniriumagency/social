@@ -18,9 +18,14 @@ use settings::{Invalid, Lookup, Net};
 use social_crypto::SigningKey;
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
+use tokio::net::TcpListener;
+use tokio::sync::watch;
 
 use crate::node::{DEFAULT_TICK, Node, NodeConfig};
-use crate::{Genesis, MIGRATOR, NoProofs, Registry, RegistryError, private, serve_levels};
+use crate::{
+    CurrentNode, Genesis, MIGRATOR, Membership, Registry, RegistryError, private, serve_entrance,
+    serve_levels,
+};
 
 const USAGE: &str = "\
 uso:
@@ -53,6 +58,8 @@ enum Failure {
     Config(Invalid),
     File(io::Error),
     Database(&'static str),
+    /// No se pudo abrir la entrada de la app.
+    Entrance,
     Registry(RegistryError),
     /// El nodo está apagado o una mitad falla: ya se dijo.
     Unhealthy,
@@ -103,6 +110,9 @@ pub async fn run(args: &[String], lookup: impl Fn(&str) -> Option<String>) -> Ex
         }
         Failure::File(e) => eprintln!("E_FILE: {e}"),
         Failure::Database(code) => eprintln!("{code}: la base de datos de la lista no responde"),
+        Failure::Entrance => eprintln!(
+            "E_ENTRANCE: no se puede escuchar en SOCIAL_NODE_ENTRANCE; puede que otro programa use ese puerto"
+        ),
         Failure::Registry(e) => eprintln!("{}", e.code()),
         Failure::Unhealthy => {}
     }
@@ -178,8 +188,7 @@ async fn connect(lookup: Lookup<'_>) -> Result<PgPool, Failure> {
 }
 
 fn registry(pool: PgPool, genesis: Genesis, witness: Option<SigningKey>) -> Registry {
-    // El sistema de pruebas llega con F1-T29. Hasta entonces no se admite ninguna entrada.
-    Registry::new(pool, genesis, Arc::new(NoProofs), witness)
+    Registry::new(pool, genesis, Arc::new(Membership), witness)
 }
 
 async fn request(
@@ -219,21 +228,43 @@ async fn apply(lookup: Lookup<'_>, file: &str) -> Result<(), Failure> {
 
 async fn serve(lookup: Lookup<'_>) -> Result<(), Failure> {
     let net = settings::net(lookup)?;
+    let entrance = settings::entrance(lookup)?;
     let genesis = settings::network(lookup)?;
     let home = Home::open(lookup)?;
     let _lock = private::lock(&home.0.join("lock"))?;
     let key = home.key()?;
     let list = Arc::new(registry(connect(lookup).await?, genesis, Some(copy(&key))));
     let (levels, health) = (home.levels(), home.health());
+    let entrance = match entrance {
+        Some(addr) => Some(
+            TcpListener::bind(addr)
+                .await
+                .map_err(|_| Failure::Entrance)?,
+        ),
+        None => None,
+    };
+    let (current, node) = watch::channel(None);
     say("Nodo encendido. Para ver cómo está: social-node status")?;
     let result = tokio::select! {
         result = serve_levels(Arc::clone(&list), &levels) => result,
-        () = keep_open(&list, &net, &key, &health) => Ok(()),
+        result = open_entrance(entrance, Arc::clone(&list), node) => result,
+        () = keep_open(&list, &net, &key, &health, &current) => Ok(()),
         () = stop_signal() => Ok(()),
     };
     // Apagado desde ya, sin esperar a que caduque.
     let _ = std::fs::remove_file(&health);
     Ok(result?)
+}
+
+async fn open_entrance(
+    listener: Option<TcpListener>,
+    list: Arc<Registry>,
+    node: CurrentNode,
+) -> io::Result<()> {
+    match listener {
+        Some(listener) => serve_entrance(listener, list, node).await,
+        None => std::future::pending().await,
+    }
 }
 
 /// `SigningKey` no se clona, para que cada copia se vea.
@@ -242,7 +273,13 @@ fn copy(key: &SigningKey) -> SigningKey {
 }
 
 /// Mantiene abierto el portero y deja escrito cómo está el nodo.
-async fn keep_open(list: &Arc<Registry>, net: &Net, key: &SigningKey, file: &Path) {
+async fn keep_open(
+    list: &Arc<Registry>,
+    net: &Net,
+    key: &SigningKey,
+    file: &Path,
+    current: &watch::Sender<Option<Arc<Node>>>,
+) {
     let mut wait = FIRST_WAIT;
     let mut last = (Health::default(), i64::MIN);
     loop {
@@ -256,22 +293,27 @@ async fn keep_open(list: &Arc<Registry>, net: &Net, key: &SigningKey, file: &Pat
         };
         let opened = Instant::now();
         match Node::start(Arc::clone(list), config, Arc::new(now)).await {
-            Ok(node) => loop {
-                let status = node.status();
-                let health = Health {
-                    list: list.witnesses().await.is_ok(),
-                    door: status.door,
-                    listening: status.listening || net.listen.is_empty(),
-                    nodes: status.nodes,
-                    synced: status.synced,
-                };
-                note(file, health, &mut last);
-                if !status.door {
-                    eprintln!("E_DOOR_CLOSED: el portero se cerró; se vuelve a abrir");
-                    break;
+            Ok(node) => {
+                let node = Arc::new(node);
+                current.send_replace(Some(Arc::clone(&node)));
+                loop {
+                    let status = node.status();
+                    let health = Health {
+                        list: list.witnesses().await.is_ok(),
+                        door: status.door,
+                        listening: status.listening || net.listen.is_empty(),
+                        nodes: status.nodes,
+                        synced: status.synced,
+                    };
+                    note(file, health, &mut last);
+                    if !status.door {
+                        eprintln!("E_DOOR_CLOSED: el portero se cerró; se vuelve a abrir");
+                        break;
+                    }
+                    tokio::time::sleep(WATCH).await;
                 }
-                tokio::time::sleep(WATCH).await;
-            },
+                current.send_replace(None);
+            }
             Err(e) => eprintln!("{}: el portero no arranca; se vuelve a intentar", e.code()),
         }
         if opened.elapsed() >= STEADY {

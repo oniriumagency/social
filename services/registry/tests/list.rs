@@ -10,7 +10,7 @@ use common::*;
 
 use social_core::kinds::DAY;
 use social_core::list::{
-    ACCOUNT_VALIDITY, EPOCH, Group, LEVEL_VALIDITY, MARK, last_mark, next_mark,
+    ACCOUNT_VALIDITY, EPOCH, Group, LEVEL_VALIDITY, MARK, last_mark, next_mark, witness_message,
 };
 use social_crypto::sha256;
 use social_registry::{NoProofs, Outcome, Registry, RegistryError};
@@ -449,4 +449,52 @@ async fn contradictions_end_the_same_in_every_node(_: PgPoolOptions, options: Pg
     }
     assert_eq!(claims[0].len(), 3);
     assert_eq!(claims[0], claims[1]);
+}
+
+/// El identificador no cubre la prueba: una copia estropeada no puede ocupar el sitio de la
+/// buena, ni un testigo firma una que no comprobó.
+#[sqlx::test]
+async fn a_copy_with_a_bad_proof_harms_nobody(_: PgPoolOptions, options: PgConnectOptions) {
+    let witness = peer(&options, "testigo", WITNESS).await;
+    let (raws, cuts, now) = populate(&witness, 20, T0).await;
+    let raw = accept(&witness, &account(&alice(cuts[1], now)), now).await;
+    let proof = hex::encode(proof_for(&id_of(&raw)));
+    let text = String::from_utf8(raw.clone()).unwrap();
+    let bad = text.replace(&proof, &hex::encode([9u8; 32])).into_bytes();
+
+    // Al aplicar un cambio de testigos con la copia mala en espera, se descarta y vale la
+    // buena que llegue después.
+    let other = peer(&options, "otro", THIEF).await;
+    import_all(&other, raws, now).await;
+    other.stage(&bad, &id_of(&raw)).await.unwrap();
+    let ids = witness.ids().await.unwrap();
+    let set = emergency(2, NEW_WITNESS, &ids);
+    let applied = other.apply_witness_set(&set, &ids, now).await;
+    assert_eq!(code(applied), "E_PROOF_INVALID");
+    assert_eq!(other.missing(&ids, 2).await.unwrap(), vec![id_of(&raw)]);
+    other.stage(&raw, &id_of(&raw)).await.unwrap();
+    assert!(other.apply_witness_set(&set, &ids, now).await.unwrap());
+}
+
+/// Con varios testigos, repetir una petición ya firmada con otra prueba no da otra firma.
+#[sqlx::test]
+async fn a_signed_entry_needs_its_proof_every_time(o: PgPoolOptions, options: PgConnectOptions) {
+    let pool = o.connect_with(options.clone()).await.unwrap();
+    let alone = peer(&options, "solo", WITNESS).await;
+    let (raws, cuts, now) = populate(&alone, 20, T0).await;
+    // La misma lista, confirmada por los dos testigos.
+    let set = [WITNESS, 60];
+    let node = node_with(&pool, &set, Arc::new(TestProofs), WITNESS);
+    for raw in &raws {
+        let raw = without(raw, "confirmation");
+        let message = witness_message(1, &id_of(&raw));
+        let signatures = set.map(|w| (pk(w), key(w).sign(&message).to_bytes()));
+        let raw = node.confirm(&raw, 1, signatures.to_vec()).unwrap();
+        assert!(node.import(&raw, now).await.unwrap());
+    }
+    let good = account(&alice(cuts[1], now));
+    let first = node.submit(&good, now).await.unwrap();
+    assert_eq!(node.submit(&good, now).await.unwrap(), first);
+    let missing = without(&good, "proof");
+    assert_eq!(refuse(&node, &missing, now).await, "E_PROOF_MISSING");
 }
