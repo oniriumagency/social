@@ -1,6 +1,6 @@
 [package]
 name = "emergency-key"
-description = "Crea y usa sin conexión la llave de emergencia de la lista pública (ADR-034)"
+description = "Crea y usa sin conexión las llaves de emergencia y de arranque de la lista pública (ADR-034, ADR-045)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

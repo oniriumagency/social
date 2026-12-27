@@ -5,11 +5,12 @@
 mod common;
 
 use common::*;
+use emergency_key::{EMERGENCY as PAPER, from_text, to_text};
 use sqlx::PgPool;
 
 /// Lo que hace la herramienta sin conexión, con la llave leída de su texto.
 fn sign_offline(request: &[u8]) -> Vec<u8> {
-    let key = emergency_key::from_text(&emergency_key::to_text(&key(EMERGENCY))).unwrap();
+    let key = from_text(&PAPER, &to_text(&PAPER, &key(EMERGENCY))).unwrap();
     let request = emergency_key::read_request(request).unwrap();
     emergency_key::sign(&request, &key).unwrap()
 }

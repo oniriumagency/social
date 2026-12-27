@@ -2,7 +2,7 @@
 //! una cuenta y nivel de una cuenta en un instante.
 
 use super::entry::{Account, Body, Cut, Entry, Rotate, RotateCancel};
-use super::{CUT_MAX_AGE, Group, MARK, MIN_CUT_SIZE, last_mark, next_mark};
+use super::{CUT_MAX_AGE, Group, INVITE_VALIDITY, MARK, MIN_CUT_SIZE, last_mark, next_mark};
 use crate::kinds::ROTATE_DELAY;
 use crate::{CoreError, ErrorCode};
 
@@ -198,6 +198,20 @@ pub fn check_account_cut(
         ));
     }
     Ok(())
+}
+
+/// Comprueba que el corte sirve para una invitación que vence en `expires_at`: es el de
+/// quienes invitan, tiene al menos 20 compromisos y no es más de 8 días anterior a ese
+/// vencimiento, que son los 7 de una invitación y las 24 horas de un corte (ADR-045).
+///
+/// No mira la hora actual: la prueba se hizo al invitar y se canjea hasta 7 días después,
+/// cuando ese corte ya no sirve para una cuenta.
+///
+/// # Errors
+/// `E_CUT_GROUP`, `E_CUT_TOO_SMALL` o `E_CUT_STALE`.
+pub fn check_invite_cut(cut: &Cut, expires_at: i64) -> Result<(), CoreError> {
+    let made = expires_at.saturating_sub(INVITE_VALIDITY);
+    check_account_cut(cut, Group::Inviters, false, made)
 }
 
 /// Entrada `account` confirmada, reducida a lo que decide el nivel.

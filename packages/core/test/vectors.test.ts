@@ -11,8 +11,9 @@ describe("vectores dorados en WASM (Node)", () => {
     ["envelope.json", 33],
     ["validation.json", 66],
     ["ids.json", 128],
-    ["list.json", 119],
+    ["list.json", 123],
     ["account.json", 8],
+    ["invite.json", 12],
   ] as const) {
     it(file, () => {
       const report = runVectorSuite(readVectors(file));

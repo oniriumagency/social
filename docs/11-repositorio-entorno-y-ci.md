@@ -68,7 +68,7 @@ social/
 │   ├── i18n/                  Textos (es, en)
 │   └── config/                ESLint, TypeScript, Tailwind compartidos
 ├── tools/
-│   ├── emergency-key/         Llave de emergencia de la lista, sin conexión (ADR-034)
+│   ├── emergency-key/         Llaves de emergencia y de arranque de la lista, sin conexión (ADR-034, ADR-045)
 │   ├── zone-pipeline/         Construcción del catálogo de zonas
 │   └── xtask/                 Tareas de mantenimiento en Rust
 ├── third_party/               Copias de bibliotecas ajenas con cambios mínimos (ADR-041)

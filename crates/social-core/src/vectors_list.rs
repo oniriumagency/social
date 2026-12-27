@@ -14,10 +14,11 @@ use social_crypto::{SecretKey32, SigningKey, sha256};
 use crate::hexfmt::decode_fixed;
 use crate::kinds::{DAY, ROTATE_DELAY};
 use crate::list::{
-    ACCOUNT_VALIDITY, AccountRecord, Body, Cut, EPOCH, Group, INVITE_PERIOD, LEVEL_VALIDITY,
-    ListContext, MARK, MAX_ENTRY_BYTES, RotationRecord, check_account_cut, check_cancel,
-    check_cut_successor, check_entry, check_reception, check_witness_set_replacement,
-    confirmed_digest, invite_grant_digest, invite_root_code, level_at, witness_message,
+    ACCOUNT_VALIDITY, AccountRecord, Body, Cut, EPOCH, Group, INVITE_PERIOD, INVITE_VALIDITY,
+    LEVEL_VALIDITY, ListContext, MARK, MAX_ENTRY_BYTES, RotationRecord, check_account_cut,
+    check_cancel, check_cut_successor, check_entry, check_invite_cut, check_reception,
+    check_witness_set_replacement, confirmed_digest, invite_grant_digest, invite_root_code,
+    level_at, witness_message,
 };
 use crate::vectors::SuiteReport;
 use crate::{CoreError, ErrorCode, Json, UnsignedEvent};
@@ -1121,6 +1122,50 @@ fn cut_rules() -> Vec<Rule> {
                 level: None,
             }),
     );
+    let expires_at = |made: i64| made + INVITE_VALIDITY;
+    let invites = [
+        (
+            "invitación hecha con un corte de 24 horas",
+            20,
+            Group::Inviters,
+            M0 + DAY,
+            None,
+        ),
+        (
+            "invitación hecha con un corte de más de 24 horas",
+            20,
+            Group::Inviters,
+            M0 + DAY + 1,
+            Some(ErrorCode::CutStale),
+        ),
+        (
+            "invitación con 19 compromisos",
+            19,
+            Group::Inviters,
+            M0,
+            Some(ErrorCode::CutTooSmall),
+        ),
+        (
+            "invitación con el corte de un nivel",
+            20,
+            Group::Level1,
+            M0,
+            Some(ErrorCode::CutGroup),
+        ),
+    ];
+    rules.extend(invites.into_iter().map(|(name, n, group, made, error)| {
+        let cut = entry("cut", &cut_body(group, 1, M0, None, n), &[]);
+        Rule {
+            name,
+            rule: "invite_cut",
+            input: obj(vec![
+                ("cut", cut.to_canonical_string().into()),
+                ("expires_at", Json::Int(expires_at(made))),
+            ]),
+            error,
+            level: None,
+        }
+    }));
     rules
 }
 
@@ -1382,6 +1427,10 @@ fn run_rule(v: &Object, ctx: &MemoryListContext) -> Option<Result<i64, CoreError
             let group = Group::parse(str_of(input, "group"))?;
             let latest = input.get("is_latest")?.as_bool()?;
             Some(check_account_cut(&cut, group, latest, int(input, "now")?).map(|()| 0))
+        }
+        "invite_cut" => {
+            let (_, cut) = cut_of("cut")?;
+            Some(check_invite_cut(&cut, int(input, "expires_at")?).map(|()| 0))
         }
         "size" => {
             let zeros = usize::try_from(int(input, "proof_zero_bytes")?)

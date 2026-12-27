@@ -42,6 +42,11 @@ pub(crate) fn account_scope(epoch: i64) -> String {
     format!("social/v1/acct/0/epoch/{epoch}")
 }
 
+/// Ámbito del código de una casilla de invitación (`docs/06` §11.3).
+pub(crate) fn invite_scope(period: i64, slot: i64) -> String {
+    format!("social/v1/invite/period/{period}/slot/{slot}")
+}
+
 /// Permiso de una invitación: lo que demuestra o firma quien invita, antes de conocer el
 /// compromiso del invitado. `SHA-256(JCS(["social/invite/v1", invite_key, expires_at]))`.
 #[must_use]
@@ -317,7 +322,7 @@ impl Entry {
                 proof_system: e.proof_system,
                 cut: e.cut,
                 group: Group::Inviters,
-                scope: format!("social/v1/invite/period/{}/slot/{}", e.period, e.slot),
+                scope: invite_scope(e.period, e.slot),
                 code: e.code,
                 signal: invite_grant_digest(&e.invite_key, e.invite_expires_at),
             }),

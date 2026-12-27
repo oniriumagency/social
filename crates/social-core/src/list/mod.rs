@@ -20,11 +20,11 @@ pub use entry::{
     witness_message,
 };
 #[cfg(feature = "membership")]
-pub(crate) use entry::{account_scope, entry_id};
+pub(crate) use entry::{account_scope, entry_id, invite_scope};
 pub use fields::{CLASSES, ClassSpec, ListField, ListFieldType};
 pub use rules::{
     AccountRecord, RotationRecord, check_account_cut, check_cancel, check_cut_successor,
-    check_reception, check_witness_set_replacement, level_at,
+    check_invite_cut, check_reception, check_witness_set_replacement, level_at,
 };
 
 use crate::kinds::DAY;

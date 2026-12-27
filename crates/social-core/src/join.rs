@@ -1,5 +1,5 @@
-//! Alta y renovación de una cuenta en la lista pública, desde el dispositivo (`docs/06` §11,
-//! ADR-043).
+//! Inscripción con una invitación, alta y renovación de una cuenta en la lista pública, e
+//! invitar a otros, desde el dispositivo (`docs/06` §11, ADR-043 y ADR-045).
 //!
 //! El secreto de identidad sale del secreto de la cuenta y no abandona este módulo: fuera
 //! solo se ven el compromiso, el código y la prueba.
@@ -8,10 +8,12 @@ use social_crypto::{MembershipIdentity, SecretKey32, hkdf_sha256, verify_members
 
 use crate::account::{AccountError, AccountSecret, to_key};
 use crate::hexfmt::encode_key;
+use crate::invite::{Grant, Invite, InviteCode, Offer};
 use crate::list::{
     ACCOUNT_VALIDITY, Account, Body, CUT_MAX_AGE, Cut, EPOCH, EPOCH_OVERLAP, Entry, Group,
-    LEVEL_VALIDITY, LIST_VERSION, ListContext, PROOF_SYSTEM_1, account_scope, check_account_cut,
-    check_entry, entry_id, next_mark,
+    INVITE_PERIOD, INVITE_SLOTS, INVITE_VALIDITY, LEVEL_VALIDITY, LIST_VERSION, ListContext,
+    PROOF_SYSTEM_1, account_scope, check_account_cut, check_entry, entry_id, invite_grant_digest,
+    invite_root_code, invite_scope, next_mark,
 };
 use crate::{CoreError, ErrorCode, Json};
 
@@ -99,6 +101,132 @@ impl AccountSecret {
         ])
         .to_canonical_vec();
         // Lo mismo que hará el nodo: nada mal formado sale de aquí.
+        check_entry(&entry, ctx)?;
+        Ok(entry)
+    }
+
+    /// Invitación anónima de esta persona, con la casilla `slot` (de 0 a 9) del periodo de
+    /// 30 días en que cae `now`. `cut` es el último corte de quienes invitan. Con `share`, el
+    /// paquete dice cuál es esta cuenta.
+    ///
+    /// Repetir la casilla da una invitación con el mismo código en la lista: de las dos, solo
+    /// sirve la que se use primero.
+    ///
+    /// # Errors
+    /// Los de [`check_entry`] y [`check_account_cut`] sobre el corte; `E_LIMIT_EXCEEDED` si no
+    /// existe esa casilla; `E_CRYPTO_NOT_A_MEMBER` si la persona no puede invitar; o
+    /// `E_CRYPTO_PROOF`.
+    pub fn offer_invite(
+        &self,
+        ctx: &dyn ListContext,
+        cut: &[u8],
+        now: i64,
+        slot: i64,
+        share: bool,
+    ) -> Result<Offer, AccountError> {
+        if !(0..INVITE_SLOTS).contains(&slot) {
+            return Err(CoreError::new(ErrorCode::LimitExceeded, "no hay más casillas").into());
+        }
+        // Como en el alta: un corte inventado delataría a quien lo use.
+        let (cut_id, cut) = confirmed_cut(cut, ctx)?;
+        check_account_cut(&cut, Group::Inviters, false, now)?;
+        let code = InviteCode::generate()?;
+        let expires_at = now.saturating_add(INVITE_VALIDITY);
+        let digest = invite_grant_digest(&code.invite_key()?, expires_at);
+        let period = now.div_euclid(INVITE_PERIOD);
+        let scope = invite_scope(period, slot);
+        let made = self
+            .membership()?
+            .prove(&cut.commitments, scope.as_bytes(), &digest)?;
+        if !verify_membership(
+            &cut.root,
+            scope.as_bytes(),
+            &made.code,
+            &digest,
+            &made.proof,
+        ) {
+            return Err(social_crypto::CryptoError::ProofFailure.into());
+        }
+        let invite = Invite {
+            expires_at,
+            from: if share { Some(self.account()?) } else { None },
+            grant: Grant::Member {
+                period,
+                slot,
+                cut: cut_id,
+                code: made.code,
+                proof: made.proof,
+            },
+        };
+        let parcel = invite.seal(&code)?;
+        Ok(Offer { code, parcel })
+    }
+
+    /// Entrada que inscribe a esta persona con la invitación `invite`, abierta con `code`, en
+    /// sus bytes canónicos y sin confirmar.
+    ///
+    /// La prueba de quien invita no se comprueba aquí, porque hace falta el corte con que se
+    /// hizo: la comprueban los testigos.
+    ///
+    /// # Errors
+    /// `E_ENTRY_WINDOW` si la invitación venció; los de
+    /// [`check_entry`] si la firma no es de la llave de arranque.
+    pub fn enroll_entry(
+        &self,
+        ctx: &dyn ListContext,
+        code: &InviteCode,
+        invite: &Invite,
+        now: i64,
+    ) -> Result<Vec<u8>, AccountError> {
+        if now >= invite.expires_at {
+            return Err(CoreError::new(ErrorCode::EntryWindow, "la invitación venció").into());
+        }
+        let key = code.invite_key()?;
+        let valid_from = next_mark(now.saturating_add(DELIVERY));
+        let mut body = vec![
+            ("invite_key", encode_key(&key).into()),
+            ("invite_expires_at", Json::Int(invite.expires_at)),
+            (
+                "commitment",
+                encode_key(&self.membership()?.commitment()).into(),
+            ),
+            ("valid_from", Json::Int(valid_from)),
+        ];
+        let class = match &invite.grant {
+            Grant::Root(_) => {
+                body.push(("code", encode_key(&invite_root_code(&key)).into()));
+                "enroll.invite_root"
+            }
+            Grant::Member {
+                period,
+                slot,
+                cut,
+                code,
+                ..
+            } => {
+                body.push(("proof_system", Json::Int(PROOF_SYSTEM_1)));
+                body.push(("period", Json::Int(*period)));
+                body.push(("slot", Json::Int(*slot)));
+                body.push(("cut", encode_key(cut).into()));
+                body.push(("code", encode_key(code).into()));
+                "enroll.invite"
+            }
+        };
+        let body = object(body);
+        let id = entry_id(class, &body);
+        let mut sigs = vec![hex::encode(code.key()?.sign(&id).to_bytes()).into()];
+        let mut entry = vec![
+            ("v", Json::Int(LIST_VERSION)),
+            ("id", encode_key(&id).into()),
+            ("class", class.into()),
+            ("body", body),
+        ];
+        match &invite.grant {
+            Grant::Root(signature) => sigs.push(hex::encode(signature).into()),
+            Grant::Member { proof, .. } => entry.push(("proof", hex::encode(proof).into())),
+        }
+        entry.push(("sigs", Json::Array(sigs)));
+        let entry = object(entry).to_canonical_vec();
         check_entry(&entry, ctx)?;
         Ok(entry)
     }

@@ -14,6 +14,7 @@ mod account;
 mod error;
 mod event;
 mod hexfmt;
+mod invite;
 #[cfg(feature = "membership")]
 mod join;
 pub mod json;
@@ -24,6 +25,7 @@ mod validate;
 pub mod vectors;
 pub mod vectors_account;
 pub mod vectors_ids;
+pub mod vectors_invite;
 pub mod vectors_list;
 #[cfg(feature = "membership")]
 pub mod vectors_membership;
@@ -35,6 +37,7 @@ pub use event::{
     ENVELOPE_FIELDS, Event, MAX_EVENT_BYTES, MAX_TAGS, PROTOCOL_VERSION, Tag, UnsignedEvent,
 };
 pub use hexfmt::{decode_key, encode_key};
+pub use invite::{Invite, InviteCode, Offer, PARCEL_LEN, offer_from_root};
 #[cfg(feature = "membership")]
 pub use join::{check_confirmed_account, check_offered_cut};
 pub use json::Json;
