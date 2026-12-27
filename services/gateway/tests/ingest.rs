@@ -1,17 +1,21 @@
 //! Ingesta de eventos: `POST /v1/events` (F1-T03).
 //!
 //! Corren contra un PostgreSQL real con las migraciones aplicadas. Los vectores dorados
-//! pasan por HTTP con su contexto (delegaciones, atestaciones y llaves) cargado en la base.
+//! pasan por HTTP con su contexto: las delegaciones en la base y los niveles en un servicio
+//! que contesta como el de la lista pública.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod common;
 
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
+
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use social_core::vectors::{MemoryContext, load_context};
-use social_core::{Json, MAX_EVENT_BYTES};
+use social_core::{Json, MAX_EVENT_BYTES, ValidationContext};
 use social_gateway::store::Lookup;
 use social_gateway::{AppState, Keys, app};
 use sqlx::{PgPool, Row};
@@ -36,7 +40,7 @@ fn expected_error(vector: &Json) -> &str {
         .unwrap()
 }
 
-/// Carga en la base las delegaciones y atestaciones del contexto de los vectores.
+/// Carga en la base las delegaciones del contexto de los vectores.
 async fn load_into_db(pool: &PgPool, ctx: &MemoryContext) {
     for ((account, device), history) in &ctx.grants {
         for g in history {
@@ -55,20 +59,6 @@ async fn load_into_db(pool: &PgPool, ctx: &MemoryContext) {
             .unwrap();
         }
     }
-    for (account, list) in &ctx.attestations {
-        for a in list {
-            sqlx::query(
-                "INSERT INTO attestations (account, valid_from, expires_at, level) VALUES ($1, $2, $3, $4)",
-            )
-            .bind(&account[..])
-            .bind(a.valid_from)
-            .bind(a.expires_at)
-            .bind(i16::from(a.level))
-            .execute(pool)
-            .await
-            .unwrap();
-        }
-    }
 }
 
 /// Estado con el contexto de `validation.json` y un reloj fijo.
@@ -82,7 +72,16 @@ async fn vector_state(pool: &PgPool, now: i64) -> AppState {
             operator: ctx.operator_keys.clone(),
         },
     )
+    .with_levels(Some(levels_of(ctx).await))
     .with_clock(move || now)
+}
+
+/// Una lista pública que da los niveles del contexto.
+async fn levels_of(ctx: MemoryContext) -> PathBuf {
+    list_service(THEIRS, move |account, at| {
+        ctx.attestation(account, at).map_or(0, |a| a.level)
+    })
+    .await
 }
 
 async fn post(state: &AppState, body: impl Into<Body>) -> (StatusCode, serde_json::Value) {
@@ -185,17 +184,17 @@ async fn every_valid_golden_vector_is_stored_once_with_its_exact_bytes(pool: PgP
         assert_eq!(body2["id"], body["id"]);
         stored += 1;
     }
-    assert_eq!(stored, 25);
+    assert_eq!(stored, 24);
     let count: i64 = sqlx::query_scalar("SELECT count(*) FROM events")
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(count, 25, "each event is stored once");
+    assert_eq!(count, 24, "each event is stored once");
 }
 
-/// La pasarela valida contra la base: sin delegación ni atestación, el mismo evento falla.
+/// Sin delegación en la base o sin nivel en la lista, el mismo evento falla.
 #[sqlx::test]
-async fn validation_reads_delegations_and_attestations_from_the_database(pool: PgPool) {
+async fn validation_reads_delegations_from_the_database_and_levels_from_the_list(pool: PgPool) {
     let ctx = load_context(&suite("validation.json")).unwrap();
     let state = AppState::new(
         pool.clone(),
@@ -207,26 +206,19 @@ async fn validation_reads_delegations_and_attestations_from_the_database(pool: P
     let s = suite("validation.json");
     let raw = field(&list(&s, "valid")[0], "event").to_owned();
     let now = created_at(&raw);
-    let state = state.with_clock(move || now);
+    let nobody = levels_of(MemoryContext::default()).await;
+    let state = state.with_clock(move || now).with_levels(Some(nobody));
 
     let (status, body) = post(&state, raw.clone()).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(body["error"]["code"], "E_DELEGATION_MISSING");
 
-    // Con las delegaciones pero sin atestaciones.
-    let grants_only = MemoryContext {
-        grants: ctx.grants.clone(),
-        ..MemoryContext::default()
-    };
-    load_into_db(&pool, &grants_only).await;
+    // Con las delegaciones, pero la lista no conoce la cuenta.
+    load_into_db(&pool, &ctx).await;
     let (_, body) = post(&state, raw.clone()).await;
     assert_eq!(body["error"]["code"], "E_ATTESTATION_MISSING");
 
-    let attestations_only = MemoryContext {
-        attestations: ctx.attestations.clone(),
-        ..MemoryContext::default()
-    };
-    load_into_db(&pool, &attestations_only).await;
+    let state = state.with_levels(Some(levels_of(ctx).await));
     let (status, _) = post(&state, raw).await;
     assert_eq!(status, StatusCode::CREATED);
 }
@@ -339,18 +331,15 @@ async fn storage_failures_are_internal_errors_without_detail(pool: PgPool) {
 }
 
 /// Los eventos que fallan antes del paso 5 (forma, identificador, firma) se rechazan sin
-/// leer delegaciones ni atestaciones: siguen dando su código aunque esas tablas fallen.
+/// leer delegaciones ni niveles: siguen dando su código aunque fallen los dos.
 #[sqlx::test]
 async fn events_failing_before_step_5_do_not_read_state(pool: PgPool) {
     let state = vector_state(&pool, 0).await;
-    for table in ["device_grants", "attestations"] {
-        sqlx::query(sqlx::AssertSqlSafe(format!(
-            "ALTER TABLE {table} RENAME TO {table}_gone"
-        )))
+    sqlx::query("ALTER TABLE device_grants RENAME TO device_grants_gone")
         .execute(&pool)
         .await
         .unwrap();
-    }
+    let state = state.with_levels(None);
     let s = suite("envelope.json");
     let mut checked = 0;
     for vector in list(&s, "invalid") {
@@ -364,7 +353,7 @@ async fn events_failing_before_step_5_do_not_read_state(pool: PgPool) {
         checked += 1;
     }
     assert!(checked > 0);
-    // Uno válido de dispositivo sí necesita su estado: sin las tablas es un error interno.
+    // Uno válido de dispositivo sí necesita su estado: sin la tabla es un error interno.
     let v = suite("validation.json");
     let raw = field(&list(&v, "valid")[0], "event").to_owned();
     let now = created_at(&raw);
@@ -425,7 +414,7 @@ fn test_key(n: u8) -> social_crypto::SigningKey {
 #[sqlx::test]
 async fn a_valid_event_with_a_nul_character_is_stored_byte_for_byte(pool: PgPool) {
     let ctx = load_context(&suite("validation.json")).unwrap();
-    // Una cuenta con atestación vigente y su llave raíz.
+    // Una cuenta con nivel y su llave raíz.
     let (account, attestation) = ctx
         .attestations
         .iter()
@@ -497,11 +486,6 @@ fn device_post(account: [u8; 32], device: &social_crypto::SigningKey, at: i64) -
 #[sqlx::test]
 async fn the_delegation_that_counts_is_the_one_in_force_at_created_at(pool: PgPool) {
     let ctx = load_context(&suite("validation.json")).unwrap();
-    let attested = MemoryContext {
-        attestations: ctx.attestations.clone(),
-        ..MemoryContext::default()
-    };
-    load_into_db(&pool, &attested).await;
     let (&(account, device_pk), _) = ctx.grants.iter().next().unwrap();
     let device = key_for(device_pk);
     let caps = vec!["post.create".to_owned()];
@@ -522,7 +506,8 @@ async fn the_delegation_that_counts_is_the_one_in_force_at_created_at(pool: PgPo
         .await
         .unwrap();
     }
-    let state = AppState::new(pool.clone(), Keys::default());
+    let levels = levels_of(ctx).await;
+    let state = AppState::new(pool.clone(), Keys::default()).with_levels(Some(levels));
     for (at, expect) in [
         (g1 + 1_000, "created"),
         (revoked + 1_000, "E_DELEGATION_REVOKED"),
@@ -597,67 +582,15 @@ async fn a_truncated_body_is_not_reported_as_too_large(pool: PgPool) {
     assert_eq!(json["error"]["code"], "E_JSON_INVALID");
 }
 
-/// Atestaciones solapadas: dos vigentes a la vez para la misma cuenta. Cuenta la de
-/// `valid_from` mayor (D-25, ADR-027). Los vectores dorados cubren también el caso en que
-/// la más reciente baja el nivel.
-#[sqlx::test]
-async fn overlapping_attestations_use_the_most_recent(pool: PgPool) {
-    let account_key = test_key(1);
-    let account = account_key.verifying_key().to_bytes();
-    let t0 = social_core::vectors::T0;
-    let day = 86_400;
-    // Nivel 1 desde t0 y nivel 2 desde t0 + 10 días; ambas vigentes 100 días.
-    for (valid_from, level) in [(t0, 1i16), (t0 + 10 * day, 2)] {
-        sqlx::query(
-            "INSERT INTO attestations (account, valid_from, expires_at, level) VALUES ($1, $2, $3, $4)",
-        )
-        .bind(&account[..])
-        .bind(valid_from)
-        .bind(valid_from + 100 * day)
-        .bind(level)
-        .execute(&pool)
-        .await
-        .unwrap();
-    }
-    let profile = |at: i64| {
-        let mut content = std::collections::BTreeMap::new();
-        content.insert("name".to_owned(), Json::from("Ana"));
-        content.insert("avatar".to_owned(), Json::from(social_core::vectors::CID));
-        social_core::UnsignedEvent {
-            account,
-            signer: account,
-            created_at: at,
-            kind: "account.profile".to_owned(),
-            tags: Vec::new(),
-            content,
-        }
-        .sign(&account_key)
-        .expect("sign")
-        .to_canonical_vec()
-    };
-    let state = AppState::new(pool.clone(), Keys::default());
-    // Antes de la de nivel 2 solo vale la de nivel 1: la imagen no se acepta.
-    let at = t0 + day;
-    let (_, body) = post(&state.clone().with_clock(move || at), profile(at)).await;
-    assert_eq!(body["error"]["code"], "E_LEVEL_INSUFFICIENT", "{body}");
-    // Con las dos vigentes cuenta la más reciente (nivel 2).
-    let at = t0 + 20 * day;
-    let (status, body) = post(&state.with_clock(move || at), profile(at)).await;
-    assert_eq!(status, StatusCode::CREATED, "{body}");
-}
-
 const OURS: [u8; 32] = [7; 32];
 const THEIRS: [u8; 32] = [8; 32];
 
-/// Hace de servicio de la lista: comprueba la pregunta y contesta siempre lo mismo.
-/// Devuelve el archivo que dejaría escrito.
+/// Hace de servicio de la lista: comprueba la clave y contesta a cada pregunta lo que diga
+/// `answer`. Devuelve el archivo que dejaría escrito.
 async fn list_service(
-    name: &str,
     proof: [u8; 32],
-    answer: u8,
-    account: [u8; 32],
-    at: i64,
-) -> std::path::PathBuf {
+    answer: impl Fn(&[u8; 32], i64) -> u8 + Send + 'static,
+) -> PathBuf {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -667,19 +600,19 @@ async fn list_service(
             let mut question = [0u8; 72];
             stream.read_exact(&mut question).await.unwrap();
             assert_eq!(question[..32], OURS);
-            assert_eq!(question[32..64], account);
-            assert_eq!(question[64..], at.to_be_bytes());
-            stream
-                .write_all(&[&proof[..], &[answer]].concat())
-                .await
-                .unwrap();
+            let account = question[32..64].try_into().unwrap();
+            let at = i64::from_be_bytes(question[64..].try_into().unwrap());
+            let answer = [&proof[..], &[answer(&account, at)]].concat();
+            stream.write_all(&answer).await.unwrap();
         }
     });
-    list_file(name, port)
+    list_file(port)
 }
 
-fn list_file(name: &str, port: u16) -> std::path::PathBuf {
-    let file = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("levels-{name}"));
+fn list_file(port: u16) -> PathBuf {
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let file = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("levels-{n}"));
     std::fs::write(&file, [&port.to_be_bytes()[..], &OURS, &THEIRS].concat()).unwrap();
     file
 }
@@ -695,61 +628,51 @@ async fn the_level_comes_from_the_public_list(pool: PgPool) {
     let raw = field(vector, "event").to_owned();
     let l = Lookup::from_bytes(raw.as_bytes()).unwrap();
     let state = vector_state(&pool, l.created_at).await;
-    sqlx::query("DELETE FROM attestations")
-        .execute(&pool)
-        .await
-        .unwrap();
-
-    let (status, body) = post(&state, raw.clone()).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(body["error"]["code"], "E_ATTESTATION_MISSING");
 
     let missing = (StatusCode::BAD_REQUEST, "E_ATTESTATION_MISSING");
     let unavailable = (StatusCode::SERVICE_UNAVAILABLE, "E_LEVEL_UNAVAILABLE");
     for (proof, answer, (want, code)) in [
         (THEIRS, 0, missing),
-        (THEIRS, 254, missing),
         (THEIRS, 255, unavailable),
         (THEIRS, 9, unavailable),
         // Otro programa ocupa el puerto y dice nivel 3 sin conocer la clave.
         (OURS, 3, unavailable),
     ] {
-        let file = list_service("answers", proof, answer, l.account, l.created_at).await;
+        let file = list_service(proof, move |_, _| answer).await;
         let state = state.clone().with_levels(Some(file));
         let (status, body) = post(&state, raw.clone()).await;
         assert_eq!((status, &body["error"]["code"]), (want, &code.into()));
     }
     let closed = {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        list_file("closed", listener.local_addr().unwrap().port())
+        list_file(listener.local_addr().unwrap().port())
     };
-    let absent = closed.with_file_name("levels-absent");
-    for file in [closed, absent] {
-        let (status, _) = post(&state.clone().with_levels(Some(file)), raw.clone()).await;
+    let absent = closed.with_file_name("absent");
+    // Tampoco se sabe si la pasarela no está conectada a ninguna lista.
+    for file in [Some(closed), Some(absent), None] {
+        let (status, _) = post(&state.clone().with_levels(file), raw.clone()).await;
         assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
     }
 
-    let file = list_service("accepts", THEIRS, 3, l.account, l.created_at).await;
+    // Pregunta por la cuenta y el instante del evento.
+    let file = list_service(THEIRS, move |account, at| {
+        if (*account, at) == (l.account, l.created_at) {
+            3
+        } else {
+            0
+        }
+    })
+    .await;
     let (status, _) = post(&state.with_levels(Some(file)), raw).await;
     assert_eq!(status, StatusCode::CREATED);
 }
 
-/// Con una atestación de nivel 3 vigente, lo que cuenta es lo que diga la lista. El perfil
-/// lleva imagen, que exige nivel 2.
+/// El nivel que dice la lista decide qué se puede publicar: un perfil con imagen exige el 2.
 #[sqlx::test]
-async fn the_public_list_wins_over_an_attestation(pool: PgPool) {
+async fn an_image_needs_level_two_on_the_list(pool: PgPool) {
     let key = test_key(1);
     let account = key.verifying_key().to_bytes();
     let at = social_core::vectors::T0;
-    sqlx::query(
-        "INSERT INTO attestations (account, valid_from, expires_at, level) VALUES ($1, $2, $3, 3)",
-    )
-    .bind(&account[..])
-    .bind(at)
-    .bind(at + 86_400)
-    .execute(&pool)
-    .await
-    .unwrap();
     let mut content = std::collections::BTreeMap::new();
     content.insert("name".to_owned(), Json::from("Ana"));
     content.insert("avatar".to_owned(), Json::from(social_core::vectors::CID));
@@ -765,14 +688,12 @@ async fn the_public_list_wins_over_an_attestation(pool: PgPool) {
     .expect("sign")
     .to_canonical_vec();
     let state = AppState::new(pool.clone(), Keys::default()).with_clock(move || at);
-    // Nivel 1; conocida y sin nivel, como una llave que se cambió por otra.
-    for (answer, code) in [(1, "E_LEVEL_INSUFFICIENT"), (0, "E_ATTESTATION_MISSING")] {
-        let file = list_service("wins", THEIRS, answer, account, at).await;
+    for (answer, code) in [(0, "E_ATTESTATION_MISSING"), (1, "E_LEVEL_INSUFFICIENT")] {
+        let file = list_service(THEIRS, move |_, _| answer).await;
         let (_, body) = post(&state.clone().with_levels(Some(file)), raw.clone()).await;
         assert_eq!(body["error"]["code"], code, "{body}");
     }
-    // La lista no la conoce: cuenta la atestación.
-    let file = list_service("wins", THEIRS, 254, account, at).await;
+    let file = list_service(THEIRS, |_, _| 2).await;
     let (status, body) = post(&state.with_levels(Some(file)), raw).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
 }

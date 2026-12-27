@@ -81,8 +81,6 @@ pub enum FieldType {
     NonNegInt,
     /// Hora fija: entero no negativo, múltiplo de [`MARK`].
     Mark,
-    /// Nivel de confianza: 1, 2 o 3.
-    Level,
     /// Booleano.
     Bool,
     /// Texto en NFC con un máximo de grafemas.
@@ -146,7 +144,7 @@ pub struct KindSpec {
 }
 
 impl KindSpec {
-    /// Los eventos del registro y de operadores no exigen atestación de cuenta (paso 6).
+    /// Los eventos del registro y de operadores no exigen nivel (paso 6).
     #[must_use]
     pub const fn needs_attestation(&self) -> bool {
         !matches!(self.signer, SignerRole::Registry | SignerRole::Operator)
@@ -157,19 +155,6 @@ use FieldType as F;
 
 /// Tipos conocidos de la versión 1. Añadir uno exige ADR, `docs/06`, esquemas y vectores.
 pub const KINDS: &[KindSpec] = &[
-    KindSpec {
-        kind: "account.attest",
-        signer: SignerRole::Registry,
-        fields: &[
-            req("account", F::Hex32),
-            req("tier", F::Enum(&["alpha", "base", "secondary"])),
-            req("level", F::Level),
-            req("epoch", F::NonNegInt),
-            req("expires_at", F::Int),
-            req("issuer", F::Hex32),
-        ],
-        rules: "expires_at > created_at; issuer es la llave que firma.",
-    },
     KindSpec {
         kind: "account.presence",
         signer: SignerRole::Registry,
@@ -389,14 +374,6 @@ fn check_field(name: &str, ty: FieldType, value: &Json) -> Result<(), CoreError>
                 return Err(schema(name, "debe ser una hora fija"));
             }
         }
-        F::Level => {
-            let n = value
-                .as_int()
-                .ok_or_else(|| schema(name, "debe ser un entero"))?;
-            if !(1..=3).contains(&n) {
-                return Err(schema(name, "debe ser 1, 2 o 3"));
-            }
-        }
         F::Bool => {
             value
                 .as_bool()
@@ -494,21 +471,12 @@ pub(crate) struct ContentFacts {
 fn check_rules(
     kind: &str,
     created_at: i64,
-    signer_hex: &str,
     c: &BTreeMap<String, Json>,
 ) -> Result<ContentFacts, CoreError> {
     let int = |name: &str| c.get(name).and_then(Json::as_int).unwrap_or_default();
     let present = |name: &str| c.contains_key(name);
     let mut facts = ContentFacts::default();
     match kind {
-        "account.attest" => {
-            if int("expires_at") <= created_at {
-                return Err(schema("expires_at", "debe ser posterior a created_at"));
-            }
-            if c.get("issuer").and_then(Json::as_str) != Some(signer_hex) {
-                return Err(schema("issuer", "debe ser la llave que firma"));
-            }
-        }
         "account.presence" if int("passed_at") > created_at => {
             return Err(schema("passed_at", "no puede ser posterior a created_at"));
         }
@@ -559,7 +527,6 @@ fn check_rules(
 pub(crate) fn check_content(
     kind: &str,
     created_at: i64,
-    signer_hex: &str,
     content: &BTreeMap<String, Json>,
 ) -> Result<ContentFacts, CoreError> {
     let Some(spec) = spec(kind) else {
@@ -581,5 +548,5 @@ pub(crate) fn check_content(
             format!("content.{extra}"),
         ));
     }
-    check_rules(kind, created_at, signer_hex, content)
+    check_rules(kind, created_at, content)
 }

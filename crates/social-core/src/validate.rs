@@ -24,7 +24,8 @@ pub struct DeviceGrant {
     pub revoked_at: Option<i64>,
 }
 
-/// Atestación vigente de una cuenta (`account.attest`). Solo el nivel, nunca los métodos (I-5).
+/// Nivel de una cuenta durante un plazo. Lo da la lista pública (`docs/06` §11.6). Solo el
+/// nivel, nunca los métodos (I-5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Attestation {
     /// Nivel de confianza: 1, 2 o 3.
@@ -81,12 +82,7 @@ pub fn validate_parsed(event: &Event, ctx: &dyn ValidationContext) -> Result<(),
 }
 
 fn check_kind_content(event: &Event) -> Result<kinds::ContentFacts, CoreError> {
-    kinds::check_content(
-        event.kind(),
-        event.created_at(),
-        &hex::encode(event.signer()),
-        event.content(),
-    )
+    kinds::check_content(event.kind(), event.created_at(), event.content())
 }
 
 /// Pasos 5 (quién firma) y 6 (atestación y nivel).

@@ -13,7 +13,7 @@ Este documento define de quién nos defendemos, qué protegemos y qué no promet
 | AC-5 | Integridad del ledger | Pérdida económica y de confianza. |
 | AC-6 | Disponibilidad e integridad del contenido | Censura o pérdida de datos. |
 | AC-7 | Equipo del operador de nodo | Daño al hardware, consumo de datos, exposición legal. |
-| AC-8 | Claves de los servicios (registro, vales, claves de contenido) | Emisión de atestaciones o vales falsos; lectura de media retirada. |
+| AC-8 | Claves de los servicios (registro, vales, claves de contenido) | Rotaciones de recuperación (D-21) o vales falsos; lectura de media retirada. |
 
 ## 2. Adversarios
 

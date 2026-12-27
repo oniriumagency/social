@@ -15,24 +15,13 @@ const TIMEOUT: Duration = Duration::from_secs(2);
 /// Puerto (2), clave de la pasarela (32) y clave del servicio (32).
 const FILE_LEN: usize = 66;
 
-/// Lo que dice la lista de una cuenta en un instante.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Standing {
-    /// Tiene este nivel.
-    Level(u8),
-    /// La lista conoce la llave y no le da nivel: venció o se cambió por otra.
-    NoLevel,
-    /// La lista no conoce la llave.
-    Unknown,
-}
-
-/// Pregunta por `account` en el instante `at`. `file` lo escribe el servicio de la lista en
+/// Nivel de `account` en el instante `at`, o `None` si la lista no le da ninguno. `file` lo escribe el servicio de la lista en
 /// cada arranque, así que se lee en cada pregunta.
 ///
 /// # Errors
 /// El servicio no contesta, no lo puede saber o no demuestra ser el que escribió `file`. No
 /// significa que la cuenta no tenga nivel.
-pub async fn standing(file: &Path, account: &[u8; 32], at: i64) -> io::Result<Standing> {
+pub async fn level(file: &Path, account: &[u8; 32], at: i64) -> io::Result<Option<u8>> {
     let found: [u8; FILE_LEN] = tokio::fs::read(file)
         .await?
         .try_into()
@@ -51,9 +40,8 @@ pub async fn standing(file: &Path, account: &[u8; 32], at: i64) -> io::Result<St
         stream.read_u8().await
     };
     match tokio::time::timeout(TIMEOUT, ask).await?? {
-        0 => Ok(Standing::NoLevel),
-        level @ 1..=3 => Ok(Standing::Level(level)),
-        254 => Ok(Standing::Unknown),
+        0 => Ok(None),
+        level @ 1..=3 => Ok(Some(level)),
         _ => Err(io::ErrorKind::InvalidData.into()),
     }
 }

@@ -25,10 +25,8 @@ use tokio::task::JoinSet;
 use crate::Registry;
 use crate::private::replace_private;
 
-/// La lista conoce la llave y no le da nivel en ese instante.
+/// La lista no le da nivel a esa llave en ese instante.
 const NONE: u8 = 0;
-/// La lista no conoce la llave.
-const UNKNOWN: u8 = 0xfe;
 /// No se pudo saber. No es lo mismo que no tener nivel.
 const UNAVAILABLE: u8 = 0xff;
 const MAX_CONNECTIONS: usize = 64;
@@ -96,9 +94,8 @@ async fn answer(registry: &Registry, keys: &Keys, mut stream: TcpStream) -> io::
         let mut account = [0u8; 32];
         tokio::time::timeout(IDLE, stream.read_exact(&mut account)).await??;
         let at = tokio::time::timeout(IDLE, stream.read_i64()).await??;
-        let level = match registry.known_level(&account, at).await {
-            Ok(Some(level)) => level.unwrap_or(NONE),
-            Ok(None) => UNKNOWN,
+        let level = match registry.level(&account, at).await {
+            Ok(level) => level.unwrap_or(NONE),
             Err(_) => UNAVAILABLE,
         };
         stream.write_all(&[level]).await?;

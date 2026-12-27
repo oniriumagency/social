@@ -65,7 +65,6 @@ fn field_schema(ty: FieldType) -> Json {
         FieldType::Int => integer(-MAX_SAFE_INT, MAX_SAFE_INT),
         FieldType::NonNegInt => integer(0, MAX_SAFE_INT),
         FieldType::Mark => mark(),
-        FieldType::Level => integer(1, 3),
         FieldType::Bool => obj(vec![("type", "boolean".into())]),
         FieldType::Text(max) => obj(vec![
             ("type", "string".into()),

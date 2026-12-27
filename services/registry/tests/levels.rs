@@ -63,13 +63,13 @@ async fn the_gateway_learns_the_level_and_nothing_else(pool: PgPool) {
     stream.read_exact(&mut proof).await.unwrap();
     assert_eq!(proof, file[34..]);
     let from = entry.valid_from;
-    // La conoce, pero en ese instante no tiene nivel.
+    // Antes de su hora todavía no tiene nivel.
     assert_eq!(ask(&mut stream, ALICE, from - 1).await, 0);
     assert_eq!(ask(&mut stream, ALICE, from).await, 2);
     assert_eq!(ask(&mut stream, ALICE, from + LEVEL_VALIDITY).await, 1);
     assert_eq!(ask(&mut stream, ALICE, from + ACCOUNT_VALIDITY).await, 0);
     // No la conoce.
-    assert_eq!(ask(&mut stream, BOB, from).await, 254);
+    assert_eq!(ask(&mut stream, BOB, from).await, 0);
     // «No sé» no es «no tiene».
     pool.close().await;
     assert_eq!(ask(&mut stream, ALICE, from).await, 255);

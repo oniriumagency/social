@@ -22,7 +22,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 - **Invariantes y amenazas.** Qué invariante o punto de `04` toca, si toca alguno.
 ```
 
-**Estado.** ADR-001 a ADR-015 salen de la auditoría del 2026-11-23 y el responsable los confirmó en la compuerta G0 el 2026-12-11, con dos notas: ADR-003 queda ligado a D-23 (el proveedor de documento candidato no tiene auditoría pública) y ADR-005 a D-20 (la llave del nodo de libp2p). ADR-016 a ADR-019 son decisiones del responsable del proyecto. ADR-020 y ADR-021 salen de F0-T06 y F0-T07 y los aceptó el responsable el 2026-11-24. ADR-022 y ADR-023 son decisiones del responsable del 2026-12-11 (D-19 y D-21). ADR-024 es una decisión del responsable del 2026-12-11 (D-22). ADR-025 sale de F1-T02 y lo aprobó el responsable el 2026-12-12. ADR-026 sale de F1-T03: el responsable aprobó el plan el 2026-12-12 y acepta al fusionar lo que el PR añadió. ADR-027 es una decisión del responsable del 2026-12-13 (D-25). ADR-028 y ADR-029 son decisiones del responsable del 2026-12-16; ADR-028 sustituye en parte a ADR-012 y amplía ADR-001. ADR-030, ADR-031 y ADR-032 salen de F1-T04: recogen decisiones del responsable del 2026-12-22 y añaden propuestas que cada uno señala; se aceptaron al fusionar su PR el 2026-12-23. ADR-033 sale de F1-T04 y se aceptó al fusionar su PR el 2026-12-26. ADR-034 sale de F1-T28: recoge una decisión del responsable del 2026-12-25 y se aceptó al fusionar su PR el 2026-12-26. ADR-035 sale de F1-T28 y se aceptó al fusionar su PR el 2026-12-26. ADR-036 a ADR-039 salen de F1-T28 y se aceptaron al fusionar sus PR el 2026-12-26. ADR-040 sale de F1-T18: recoge una decisión del responsable del 2026-12-26 y se aceptó al fusionar su PR ese día. ADR-041 sale de F1-T29 y se aceptó al fusionar su PR el 2026-12-26. ADR-042 sale de F1-T29 y se aceptó al fusionar su PR el 2026-12-26. ADR-043 sale de F1-T29 y se acepta al fusionar su PR.
+**Estado.** ADR-001 a ADR-015 salen de la auditoría del 2026-11-23 y el responsable los confirmó en la compuerta G0 el 2026-12-11, con dos notas: ADR-003 queda ligado a D-23 (el proveedor de documento candidato no tiene auditoría pública) y ADR-005 a D-20 (la llave del nodo de libp2p). ADR-016 a ADR-019 son decisiones del responsable del proyecto. ADR-020 y ADR-021 salen de F0-T06 y F0-T07 y los aceptó el responsable el 2026-11-24. ADR-022 y ADR-023 son decisiones del responsable del 2026-12-11 (D-19 y D-21). ADR-024 es una decisión del responsable del 2026-12-11 (D-22). ADR-025 sale de F1-T02 y lo aprobó el responsable el 2026-12-12. ADR-026 sale de F1-T03: el responsable aprobó el plan el 2026-12-12 y acepta al fusionar lo que el PR añadió. ADR-027 es una decisión del responsable del 2026-12-13 (D-25). ADR-028 y ADR-029 son decisiones del responsable del 2026-12-16; ADR-028 sustituye en parte a ADR-012 y amplía ADR-001. ADR-030, ADR-031 y ADR-032 salen de F1-T04: recogen decisiones del responsable del 2026-12-22 y añaden propuestas que cada uno señala; se aceptaron al fusionar su PR el 2026-12-23. ADR-033 sale de F1-T04 y se aceptó al fusionar su PR el 2026-12-26. ADR-034 sale de F1-T28: recoge una decisión del responsable del 2026-12-25 y se aceptó al fusionar su PR el 2026-12-26. ADR-035 sale de F1-T28 y se aceptó al fusionar su PR el 2026-12-26. ADR-036 a ADR-039 salen de F1-T28 y se aceptaron al fusionar sus PR el 2026-12-26. ADR-040 sale de F1-T18: recoge una decisión del responsable del 2026-12-26 y se aceptó al fusionar su PR ese día. ADR-041 sale de F1-T29 y se aceptó al fusionar su PR el 2026-12-26. ADR-042 sale de F1-T29 y se aceptó al fusionar su PR el 2026-12-26. ADR-043 sale de F1-T29 y se aceptó al fusionar su PR el 2026-12-26, con el cambio al punto 10 de ADR-030. ADR-044 sale de F1-T29 y se acepta al fusionar su PR.
 
 | ADR | Decisión |
 | :-- | :-- |
@@ -69,6 +69,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 | 041 | El sistema de pruebas dentro de `social-crypto` |
 | 042 | La entrada de la app a la lista está en el nodo y solo escucha en su equipo |
 | 043 | La app hace el alta en un módulo aparte y desconfía del nodo |
+| 044 | Se retira `account.attest`: el nivel sale solo de la lista |
 
 ---
 
@@ -588,7 +589,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
   1. **Una pregunta y un byte de respuesta** por TCP local (`06` §11.9), sin dependencias nuevas.
   2. **Cada lado demuestra que puede leer un archivo privado,** con dos claves al azar que cambian en cada arranque. Son contraseñas de un solo uso, no un protocolo criptográfico propio (I-8); el azar y la comparación salen de `social-crypto`.
   3. **La pasarela no guarda el nivel.** Un cambio en la lista cuenta desde la siguiente pregunta.
-  4. **La lista manda sobre `account.attest`,** que hasta F1-T29 sigue valiendo solo para las llaves que la lista no conoce.
+  4. **La lista manda sobre `account.attest`,** que hasta F1-T29 sigue valiendo solo para las llaves que la lista no conoce. (Retirado en ADR-044.)
   5. **Si la lista no contesta,** la pasarela pide reintentar (503) en lugar de rechazar.
 - **Descartado.** Un puerto fijo sin claves: cualquier programa del equipo, de cualquier usuario, podría ocuparlo con el servicio apagado y dar nivel 3 a quien quisiera. Una sola clave que diga la pasarela: quien ocupe el puerto la oye y puede contestar igual. Un socket de archivo: no sirve igual en Windows. Leer la base de datos de la lista: rompe I-5. HTTP: añade un servidor y un cliente a dos servicios para un solo byte. Copiar los niveles a la pasarela: hay que mantenerlos iguales tras cada cambio de testigos.
 - **Consecuencias.**
@@ -702,7 +703,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 
 ## ADR-043. La app hace el alta en un módulo aparte y desconfía del nodo
 
-- **Fecha y estado.** 2026-12-27. El responsable aprobó el 2026-12-26 el plan: la app crea y renueva la cuenta con las 24 palabras o la huella, y descarga unos 2 MB solo cuando hace falta. Los demás detalles son propuestas y se aceptan al fusionar este PR. Tarea relacionada: F1-T29.
+- **Fecha y estado.** 2026-12-26. El responsable aprobó el 2026-12-26 el plan: la app crea y renueva la cuenta con las 24 palabras o la huella, y descarga unos 2 MB solo cuando hace falta. Los demás detalles son propuestas y se aceptan al fusionar este PR. Tarea relacionada: F1-T29.
 - **Contexto.** La prueba anónima se hace en el dispositivo con un secreto que no puede salir de él (I-3). El sistema de pruebas multiplica por seis lo que hay que descargar, y el nodo que atiende a la app puede ser de cualquiera.
 - **Decisión.**
   1. **El secreto de identidad sale del secreto de la cuenta:** `HKDF-SHA256(secreto, sin sal, "social/v1/semaphore-identity")`. Las 24 palabras bastan para recuperarlo. Cambiar la etiqueta dejaría a todos fuera de la lista: la fija `membership.json`.
@@ -725,7 +726,23 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
   - **Todavía no espera a que haya 5 inscripciones nuevas ni un tiempo al azar** (`05` §8, paso 3). Lo primero necesita saber cuándo se inscribió la persona y va en F1-T30; lo segundo va con Tor en F1-T34. Sin eso, un alta inmediata tras inscribirse se podría adivinar: nadie de fuera puede darse de alta hasta entonces.
   - La app aún no llega a un nodo desde fuera: la entrada solo escucha en su equipo (ADR-042).
   - En un navegador nuevo, la app no sabe en qué ciclo está la cuenta y usa el actual. Como mucho, renueva una vez más.
+  - La edad del corte se mide con el reloj del equipo. Si va muy adelantado, la app rechaza cortes buenos: la pantalla debe decirlo (F1-T19).
   - **Riesgo que queda:** dentro de esas 24 horas, el nodo aún puede elegir entre pocos cortes. Quien se acaba de inscribir es quien menos protegido está; lo reduce la espera a 5 inscripciones de F1-T30. Un navegador nuevo no recuerda el último corte visto.
   - Si el único testigo se para más de 12 horas, la app no puede renovar hasta que vuelva. Tampoco podría sin este cambio: hace falta su firma.
   - Los cortes repetidos ocupan: dos al día por grupo, unos 65 bytes por persona en cada uno. En la alfa es poco; hay que revisarlo cuando la lista crezca.
 - **Invariantes y amenazas.** I-3, I-8 e I-9. `04`, filas del registro y del alta.
+
+## ADR-044. Se retira `account.attest`: el nivel sale solo de la lista
+
+- **Fecha y estado.** 2026-12-26. El responsable aprobó el 2026-12-26 el plan de F1-T29, cuya última parte es retirar el sistema viejo de niveles. Los detalles son propuestas y se aceptan al fusionar este PR. Completa ADR-028 y el punto 4 de ADR-038.
+- **Contexto.** `account.attest` era un evento con el que el registro daba nivel a una cuenta: quien tuviera esa llave podía fabricar personas. Se conservó mientras la lista no podía admitir cuentas. Ya puede (ADR-042, ADR-043).
+- **Decisión.**
+  1. **Deja de ser un tipo del protocolo.** Pasa a ser un tipo desconocido, sin efecto: ningún evento da nivel.
+  2. **La pasarela solo pregunta a la lista.** Sin conexión con ella no rechaza a nadie para siempre: pide reintentar (`E_LEVEL_UNAVAILABLE`).
+  3. **La lista contesta lo mismo a una llave que no conoce y a una sin nivel.** La diferencia solo servía para la transición.
+  4. **`E_ATTESTATION_MISSING` conserva su nombre:** los códigos son estables (ADR-020).
+  5. **La tabla `attestations` se queda vacía y sin uso.** Borrarla ahora rompería la versión anterior de la pasarela, y las migraciones deben ser compatibles hacia atrás. Se borra en F1-T27, junto con las columnas de `accounts` que guardaban el nivel.
+- **Consecuencias.**
+  - Una pasarela sin nodo no acepta publicaciones, tampoco en desarrollo.
+  - El registro solo conserva `account.presence` y la rotación de recuperación, que siguen abiertas con D-21.
+- **Invariantes y amenazas.** I-5 e I-9. Desaparece la amenaza de que alguien robe la llave del registro para inventar niveles.
