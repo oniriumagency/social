@@ -75,10 +75,12 @@
    }
    ```
 
-3. Ejecuta `cargo run -- <repositorio>/third_party/semaphore-rs/noir/semaphore <carpeta de salida>`. Descarga la biblioteca `poseidon` v0.4.0 que pide el circuito.
+3. Ejecuta `cargo run -- <repositorio>/third_party/semaphore-rs/noir/semaphore <carpeta de salida>`. Descarga la biblioteca `poseidon` v0.4.0 que pide el circuito. Una etiqueta de git se puede mover: comprueba que `git rev-parse HEAD` en `~/nargo/github.com/noir-lang/poseidon/v0.4.0` empieza por `e105cdd5`.
 4. Compara el SHA-256 de los dos archivos:
 
    | Archivo | SHA-256 |
    | :-- | :-- |
    | `semaphore.pkp` | `a828d4a9282960448717a94b0c4767c55beec68e16f2ed538c327742bad39377` |
    | `semaphore.pkv` | `a93f73584a6dc133de204153d4b57057ec2940a2c370eee08eb2c276c0d5438b` |
+
+   Si no coinciden, mira primero las dependencias indirectas: sin un `Cargo.lock`, Cargo elige las más nuevas y pueden variar.
