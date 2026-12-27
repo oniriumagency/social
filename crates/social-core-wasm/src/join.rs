@@ -4,8 +4,8 @@
 
 use std::collections::BTreeMap;
 
-use social_core::list::ListContext;
-use social_core::{Json, check_confirmed_account};
+use social_core::list::{Group, ListContext};
+use social_core::{Json, check_confirmed_account, check_offered_cut};
 use wasm_bindgen::prelude::*;
 
 use crate::account::{AccountSecret, key, seconds, to_js};
@@ -55,6 +55,27 @@ impl AccountSecret {
             .account_entry(&Witnesses::new(&witnesses)?, cut, seconds(now)?, last_epoch)
             .map_err(|e| to_js(&e))
     }
+}
+
+/// Comprueba el corte que ofrece un nodo como el último de `group`. Devuelve su número.
+/// `seen` es el más alto que ha visto la app de ese grupo.
+///
+/// # Errors
+/// Con el código de lo que está mal: `E_CUT_STALE` si es viejo.
+#[wasm_bindgen(js_name = checkOfferedCut)]
+pub fn check_offered(
+    witnesses: Vec<String>,
+    cut: &[u8],
+    group: &str,
+    now: f64,
+    seen: Option<f64>,
+) -> Result<f64, JsError> {
+    let group = Group::parse(group).ok_or_else(|| JsError::new("E_CUT_GROUP: grupo"))?;
+    let seen = seen.map(seconds).transpose()?;
+    let ctx = Witnesses::new(&witnesses)?;
+    check_offered_cut(cut, group, &ctx, seconds(now)?, seen)
+        .map(|number| number as f64)
+        .map_err(|e| JsError::new(&e.to_string()))
 }
 
 /// Comprueba que `answer` es la entrada `sent`, confirmada por los testigos. Devuelve en JSON

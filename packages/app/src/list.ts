@@ -80,17 +80,26 @@ export function createListMembership(options: ListOptions): ListMembership {
     return keys;
   }
 
-  /** Los cortes que haya. Se bajan enteros: pedir solo una parte diría quién pregunta. */
-  async function cuts(signal?: AbortSignal): Promise<Uint8Array[]> {
+  /**
+   * Los cortes que haya. Se bajan enteros: pedir solo una parte diría quién pregunta. Todos
+   * tienen que ser recientes y no anteriores a los ya vistos, antes de usar ninguno.
+   */
+  async function cuts(module: MembershipModule, signal?: AbortSignal): Promise<Uint8Array[]> {
     const found: Uint8Array[] = [];
+    const seen = { ...(await loaded()).cuts };
     for (const group of GROUPS) {
       try {
-        found.push((await http.call(`/v1/list/cuts/${group}`, {}, signal)).bytes);
+        const { bytes } = await http.call(`/v1/list/cuts/${group}`, {}, signal);
+        seen[group] = module.checkCut(witnesses, bytes, group, now(), seen[group]);
+        found.push(bytes);
       } catch (err) {
-        if (!(err instanceof GatewayError && err.code === "E_NOT_FOUND")) throw err;
+        // Un grupo que ya tuvo cortes no deja de tenerlos.
+        const missing = err instanceof GatewayError && err.code === "E_NOT_FOUND";
+        if (!missing || seen[group] !== undefined) throw err;
       }
     }
     if (found.length === 0) throw new KeyringError("E_LIST_EMPTY");
+    await store.save({ ...(await loaded()), cuts: seen });
     return found;
   }
 
@@ -189,7 +198,7 @@ export function createListMembership(options: ListOptions): ListMembership {
           if (!isRejection(err)) throw err;
         }
       }
-      const downloaded = await cuts(signal);
+      const downloaded = await cuts(module, signal);
       return { done: false, finish: (how) => finish(module, downloaded, how, signal) };
     },
   };

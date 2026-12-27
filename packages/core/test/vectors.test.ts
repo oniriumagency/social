@@ -25,6 +25,6 @@ describe("vectores dorados en WASM (Node)", () => {
     const membership = await loadMembershipInNode();
     const report = membership.runVectorSuite(readVectors("membership.json"));
     expect(report.failures).toEqual([]);
-    expect(report.passed).toBe(13);
+    expect(report.passed).toBe(14);
   });
 });

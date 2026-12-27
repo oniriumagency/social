@@ -9,9 +9,9 @@ use social_crypto::{MembershipIdentity, SecretKey32, hkdf_sha256, verify_members
 use crate::account::{AccountError, AccountSecret, to_key};
 use crate::hexfmt::encode_key;
 use crate::list::{
-    ACCOUNT_VALIDITY, Account, Body, Cut, EPOCH, EPOCH_OVERLAP, Entry, Group, LEVEL_VALIDITY,
-    LIST_VERSION, ListContext, PROOF_SYSTEM_1, account_scope, check_account_cut, check_entry,
-    entry_id, next_mark,
+    ACCOUNT_VALIDITY, Account, Body, CUT_MAX_AGE, Cut, EPOCH, EPOCH_OVERLAP, Entry, Group,
+    LEVEL_VALIDITY, LIST_VERSION, ListContext, PROOF_SYSTEM_1, account_scope, check_account_cut,
+    check_entry, entry_id, next_mark,
 };
 use crate::{CoreError, ErrorCode, Json};
 
@@ -52,7 +52,9 @@ impl AccountSecret {
         now: i64,
         last_epoch: Option<i64>,
     ) -> Result<Vec<u8>, AccountError> {
-        let (cut_id, cut) = confirmed_cut(cut, ctx, now)?;
+        let (cut_id, cut) = confirmed_cut(cut, ctx)?;
+        // No basta con que el nodo diga que es el último: tiene que ser reciente.
+        check_account_cut(&cut, cut.group, false, now)?;
         let level = (1..=3)
             .find(|level| Group::for_level(*level) == Some(cut.group))
             .ok_or_else(|| CoreError::new(ErrorCode::CutGroup, "no es el grupo de un nivel"))?;
@@ -102,6 +104,31 @@ impl AccountSecret {
     }
 }
 
+/// Comprueba el corte que ofrece un nodo como el último de `group`, antes de mirar si la
+/// persona está en él. Devuelve su número, que la app guarda: `seen` es el más alto que ha
+/// visto de ese grupo, y no admite uno anterior.
+///
+/// # Errors
+/// Los de [`check_entry`]; `E_WITNESS_QUORUM` si no está confirmado; `E_CUT_GROUP` si es de
+/// otro grupo; `E_CUT_STALE` si tiene más de 24 horas o es anterior a uno ya visto.
+pub fn check_offered_cut(
+    cut: &[u8],
+    group: Group,
+    ctx: &dyn ListContext,
+    now: i64,
+    seen: Option<i64>,
+) -> Result<i64, CoreError> {
+    let (_, cut) = confirmed_cut(cut, ctx)?;
+    if cut.group != group {
+        return Err(CoreError::new(ErrorCode::CutGroup, "es de otro grupo"));
+    }
+    let old = cut.as_of < now.saturating_sub(CUT_MAX_AGE);
+    if old || seen.is_some_and(|seen| cut.number < seen) {
+        return Err(CoreError::new(ErrorCode::CutStale, "el corte es viejo"));
+    }
+    Ok(cut.number)
+}
+
 /// Comprueba que `answer` es la entrada `sent`, confirmada por los testigos.
 ///
 /// # Errors
@@ -130,18 +157,12 @@ fn confirmed(entry: &Entry) -> Result<(), CoreError> {
     }
 }
 
-fn confirmed_cut(
-    bytes: &[u8],
-    ctx: &dyn ListContext,
-    now: i64,
-) -> Result<([u8; 32], Cut), CoreError> {
+fn confirmed_cut(bytes: &[u8], ctx: &dyn ListContext) -> Result<([u8; 32], Cut), CoreError> {
     let entry = check_entry(bytes, ctx)?;
     confirmed(&entry)?;
     let Body::Cut(cut) = entry.body() else {
         return Err(CoreError::new(ErrorCode::Schema, "no es un corte"));
     };
-    // Que sea el último solo lo saben los testigos, que lo comprueban al firmar.
-    check_account_cut(cut, cut.group, true, now)?;
     Ok((*entry.id(), cut.clone()))
 }
 

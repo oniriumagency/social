@@ -289,7 +289,7 @@ Hay **un grupo por nivel**. Una identidad está en el de su nivel y en los infer
 **Tecnología:** el protocolo Semaphore tal como lo implementa `semaphore-rs` con ProveKit, en la alfa (ADR-030). Permite probar "soy miembro del grupo" sin decir cuál, y produce un código determinista por **ámbito** que no depende del grupo.
 
 1. El cliente genera la llave raíz de la cuenta (Ed25519).
-2. Descarga el corte entero del grupo de su nivel. Así nunca revela cuál es su lugar. El corte debe tener 20 compromisos o más y la firma de los testigos: la app lo comprueba antes de hacer la prueba, porque un corte inventado la delataría (ADR-043).
+2. Descarga el corte entero del grupo de su nivel. Así nunca revela cuál es su lugar. El corte debe tener 20 compromisos o más, la firma de los testigos y menos de 24 horas: la app lo comprueba antes de hacer la prueba, porque un corte inventado o viejo podría delatar a la persona (ADR-043).
 3. Espera a que haya 5 inscripciones nuevas en el grupo, contando la suya, y después un tiempo al azar. Como mucho, la cuenta sirve 24 horas después de la inscripción. (Aún no está hecho: F1-T30 y F1-T34.)
 4. Genera la prueba para el ámbito `social/v1/acct/0/epoch/<N>`, ligada a toda la entrada, y la firma con la llave de la cuenta.
 5. La envía **por Tor**. Los testigos comprueban que el código no está unido a otra llave y firman.

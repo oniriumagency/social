@@ -33,15 +33,15 @@ fn person() -> AccountSecret {
     AccountSecret::from_secret(SecretKey32::from_bytes(PERSON))
 }
 
-/// Corte con `others` compromisos sintéticos y, si `member`, el de la persona.
-fn cut(group: Group, others: usize, member: bool) -> Result<Json, CoreError> {
+/// Corte de la hora `as_of` con `others` compromisos sintéticos y, si `member`, el de la persona.
+fn cut(group: Group, others: usize, member: bool, as_of: i64) -> Result<Json, CoreError> {
     let mut list = commitments(others);
     if member {
         list.push(person().membership().map_err(internal)?.commitment());
     }
     list.sort_unstable();
     let root = membership_root(&list).map_err(|e| internal(e.into()))?;
-    let body = cut_body(group, 1, M0 - 12 * 3_600, None, 0);
+    let body = cut_body(group, 1, as_of, None, 0);
     let body = with(&body, "root", Some(hx(&root)));
     let list = list.iter().map(|c| hx(c)).collect();
     let body = with(&body, "commitments", Some(Json::Array(list)));
@@ -114,11 +114,13 @@ pub fn generate_membership_suite() -> Result<String, CoreError> {
     let person = person();
     let identity = person.membership().map_err(internal)?;
     let phrase = person.phrase(PhraseLanguage::Spanish).map_err(internal)?;
-    let signed = |group, others, member| {
-        Ok::<_, CoreError>(confirm(&cut(group, others, member)?, 1, &[WITNESS]))
+    let at = M0 - 12 * 3_600;
+    let signed = |group, others, member, as_of| {
+        Ok::<_, CoreError>(confirm(&cut(group, others, member, as_of)?, 1, &[WITNESS]))
     };
-    let second = signed(Group::Level2, 19, true)?;
-    let first = signed(Group::Level1, 24, true)?;
+    let second = signed(Group::Level2, 19, true, at)?;
+    let first = signed(Group::Level1, 24, true, at)?;
+    let last = signed(Group::Level2, 19, true, late - 12 * 3_600)?;
 
     let mut valid = Vec::new();
     for (case, level, epoch, valid_from) in [
@@ -141,7 +143,7 @@ pub fn generate_membership_suite() -> Result<String, CoreError> {
             M0 + 6 * 3_600,
         ),
         (
-            case("alta en los 30 días finales", second.clone(), late, None),
+            case("alta en los 30 días finales", last.clone(), late, None),
             2,
             epoch,
             late + 6 * 3_600,
@@ -149,7 +151,7 @@ pub fn generate_membership_suite() -> Result<String, CoreError> {
         (
             case(
                 "renovación en los 30 días finales",
-                second.clone(),
+                last.clone(),
                 late,
                 Some(epoch),
             ),
@@ -160,7 +162,7 @@ pub fn generate_membership_suite() -> Result<String, CoreError> {
         (
             case(
                 "renovación justo antes de los 30 días",
-                second.clone(),
+                last.clone(),
                 late - 7 * 3_600,
                 Some(epoch),
             ),
@@ -174,7 +176,7 @@ pub fn generate_membership_suite() -> Result<String, CoreError> {
     }
 
     let foreign = with(
-        &cut_body(Group::Level2, 1, M0 - 12 * 3_600, None, 0),
+        &cut_body(Group::Level2, 1, at, None, 0),
         "commitments",
         second
             .as_object()
@@ -187,27 +189,32 @@ pub fn generate_membership_suite() -> Result<String, CoreError> {
     for (name, cut, error) in [
         (
             "un corte sin la firma de los testigos",
-            cut(Group::Level2, 19, true)?,
+            cut(Group::Level2, 19, true, at)?,
             "E_WITNESS_QUORUM",
         ),
         (
             "un corte firmado por quien no es testigo",
-            confirm(&cut(Group::Level2, 19, true)?, 1, &[WITNESS + 1]),
+            confirm(&cut(Group::Level2, 19, true, at)?, 1, &[WITNESS + 1]),
             "E_WITNESS_QUORUM",
         ),
         (
             "un corte con 19 compromisos",
-            signed(Group::Level2, 18, true)?,
+            signed(Group::Level2, 18, true, at)?,
             "E_CUT_TOO_SMALL",
         ),
         (
             "el corte de quienes invitan",
-            signed(Group::Inviters, 19, true)?,
+            signed(Group::Inviters, 19, true, at)?,
             "E_CUT_GROUP",
         ),
         (
+            "un corte de más de 24 horas",
+            signed(Group::Level2, 19, true, at - 24 * 3_600)?,
+            "E_CUT_STALE",
+        ),
+        (
             "un corte sin la persona",
-            signed(Group::Level2, 20, false)?,
+            signed(Group::Level2, 20, false, at)?,
             "E_CRYPTO_NOT_A_MEMBER",
         ),
         (

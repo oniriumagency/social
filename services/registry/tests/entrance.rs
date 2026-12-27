@@ -11,9 +11,9 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::{Duration, Instant};
 
 use common::*;
-use social_core::list::{Body, check_entry, next_mark};
+use social_core::list::{Body, Group, check_entry, last_mark, next_mark};
 use social_core::vectors_list::MemoryListContext;
-use social_core::{AccountSecret, Json, check_confirmed_account};
+use social_core::{AccountSecret, Json, check_confirmed_account, check_offered_cut};
 use social_registry::node::{MAX_NEW_ENTRY, Node, NodeConfig};
 use social_registry::{Membership, serve_entrance};
 use sqlx::PgPool;
@@ -98,7 +98,7 @@ async fn a_person_joins_and_gets_an_account(pool: PgPool) {
     };
     let now = next_mark(T0) + 60;
     time.store(now, Ordering::Relaxed);
-    let cut = first_cut(addr).await;
+    let cut = cut_of(addr, now, &app).await;
     let me = &people[7];
     let account = me.account().unwrap();
     let sent = me.account_entry(&app, &cut, now, None).unwrap();
@@ -129,11 +129,13 @@ async fn a_person_joins_and_gets_an_account(pool: PgPool) {
     let answer = http(addr, "POST", ENTRIES, &double).await;
     assert_eq!(code(&answer), (400, "E_CODE_USED".to_owned()));
 
-    // Días después la misma persona renueva, y vuelve a tener el nivel 2 por delante. Como
-    // nadie más se ha inscrito, el corte sigue siendo el mismo.
+    // Días después la misma persona renueva, y vuelve a tener el nivel 2 por delante. El corte
+    // de entonces ya no sirve. Aunque nadie más se haya inscrito, el nodo publica otro.
     let later = now + 6 * 86_400;
     time.store(later, Ordering::Relaxed);
-    let (_, cut) = http(addr, "GET", CUT, b"").await;
+    let stale = me.account_entry(&app, &cut, later, None).unwrap_err();
+    assert!(stale.to_string().starts_with("E_CUT_STALE"));
+    let cut = cut_of(addr, later, &app).await;
     let sent = me
         .account_entry(&app, &cut, later, Some(first.epoch))
         .unwrap();
@@ -146,11 +148,18 @@ async fn a_person_joins_and_gets_an_account(pool: PgPool) {
     assert_eq!(list.level(&account, last).await.unwrap(), Some(2));
 }
 
-async fn first_cut(addr: SocketAddr) -> Vec<u8> {
+/// Espera al corte de la última hora fija.
+async fn cut_of(addr: SocketAddr, now: i64, app: &MemoryListContext) -> Vec<u8> {
     let limit = Instant::now() + Duration::from_secs(40);
     loop {
         let (status, raw) = http(addr, "GET", CUT, b"").await;
-        if status == 200 {
+        if status == 200
+            && let Body::Cut(cut) = check_entry(&raw, app).unwrap().body()
+            && cut.as_of == last_mark(now)
+        {
+            check_offered_cut(&raw, Group::Level2, app, now, Some(cut.number)).unwrap();
+            let next = Some(cut.number + 1);
+            assert!(check_offered_cut(&raw, Group::Level2, app, now, next).is_err());
             return raw;
         }
         assert!(Instant::now() < limit, "no hay corte");

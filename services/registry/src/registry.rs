@@ -3,8 +3,9 @@
 use std::sync::Arc;
 
 use social_core::list::{
-    Body, Entry, Group, ListContext, RotationRecord, WitnessSet, check_entry, check_reception,
-    check_witness_set_replacement, confirmed_digest, last_mark, level_at, witness_message,
+    Body, Entry, Group, ListContext, MARK, RotationRecord, WitnessSet, check_entry,
+    check_reception, check_witness_set_replacement, confirmed_digest, last_mark, level_at,
+    witness_message,
 };
 use social_core::{ErrorCode, Json};
 use social_crypto::{SigningKey, sha256};
@@ -14,6 +15,10 @@ use sqlx::{PgPool, Row};
 use crate::error::core_error;
 use crate::store::{self, Id, Sets};
 use crate::{ProofSystem, RegistryError, RuleCode, proofs, rules};
+
+/// Edad a la que se repite un corte aunque no haya cambiado nada. La app los admite hasta las
+/// 24 horas: queda margen si el testigo se para un rato.
+const CUT_REFRESH: i64 = 2 * MARK;
 
 /// Lo que viene fijado en el software: de aquí parte la lista de todo nodo.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -81,7 +86,8 @@ impl Registry {
     }
 
     /// Propone y firma el corte de un grupo en la última hora fija. `None` si no cambió
-    /// nada desde el anterior (ADR-030, punto 10).
+    /// nada desde el anterior y este tiene menos de 12 horas: la app solo admite cortes
+    /// recientes (ADR-043).
     ///
     /// # Errors
     /// El código de la primera regla que falle.
@@ -103,7 +109,7 @@ impl Registry {
                 None => None,
             };
             let unchanged = prev.as_ref().map_or(members.is_empty(), |p| {
-                p.commitments == members || p.as_of >= as_of
+                p.as_of >= as_of || p.commitments == members && p.as_of > as_of - CUT_REFRESH
             });
             if unchanged {
                 return Ok(None);

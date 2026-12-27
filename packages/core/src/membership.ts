@@ -51,6 +51,17 @@ export interface OpenSecret {
 export interface MembershipModule {
   /** Con la copia de este navegador, pide la huella, el rostro o el PIN. */
   unlock(how: Unlock): Promise<OpenSecret>;
+  /**
+   * Comprueba el corte que ofrece un nodo como el último de `group` y devuelve su número.
+   * `seen` es el más alto que se ha visto de ese grupo. Falla con `E_CUT_STALE` si es viejo.
+   */
+  checkCut(
+    witnesses: readonly string[],
+    cut: Uint8Array,
+    group: string,
+    now: number,
+    seen: number | undefined,
+  ): number;
   /** Comprueba que `answer` es la entrada `sent`, confirmada por los testigos. */
   checkConfirmed(witnesses: readonly string[], sent: Uint8Array, answer: Uint8Array): Listing;
   /** Ejecuta un archivo de vectores dorados con este módulo. */
@@ -73,6 +84,8 @@ async function load(source?: CoreSource): Promise<MembershipModule> {
   await wasm.default(source === undefined ? undefined : { module_or_path: source });
   return {
     unlock: async (how) => open(await unlock(wasm, how)),
+    checkCut: (witnesses, cut, group, now, seen) =>
+      call(() => wasm.checkOfferedCut([...witnesses], cut, group, now, seen)),
     checkConfirmed: (witnesses, sent, answer) =>
       JSON.parse(call(() => wasm.checkConfirmedAccount([...witnesses], sent, answer))) as Listing,
     runVectorSuite: (text) =>

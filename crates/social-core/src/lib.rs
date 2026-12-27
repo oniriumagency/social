@@ -36,7 +36,7 @@ pub use event::{
 };
 pub use hexfmt::{decode_key, encode_key};
 #[cfg(feature = "membership")]
-pub use join::check_confirmed_account;
+pub use join::{check_confirmed_account, check_offered_cut};
 pub use json::Json;
 pub use validate::{
     Attestation, DeviceGrant, MIN_LEVEL_MEDIA, ValidationContext, validate_event, validate_parsed,

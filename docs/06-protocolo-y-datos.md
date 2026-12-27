@@ -437,7 +437,7 @@ La pasarela puede enviar los pasos 1 y 3 juntos, y descarta la respuesta si la c
 | `GET /v1/list/cuts/{grupo}` | El último corte confirmado de `level1`, `level2`, `level3` o `inviters`, entero y en sus bytes canónicos. `E_NOT_FOUND` (404) si no hay. |
 | `POST /v1/list/entries` | El cuerpo es una entrada sin confirmar. Responde `200` con la entrada confirmada. Repetir la petición devuelve lo mismo. |
 
-- **La app baja el corte entero** y busca en él su compromiso. Pedir solo su parte diría cuál es. Antes de usarlo exige la firma de los testigos, con las llaves que trae la app (ADR-043).
+- **La app baja el corte entero** y busca en él su compromiso. Pedir solo su parte diría cuál es. Antes de usarlo exige la firma de los testigos, con las llaves que trae la app, que tenga menos de 24 horas y que no sea anterior al último que vio de ese grupo (ADR-043).
 - **Errores:** la forma de §6. Con `503` la entrada no tiene culpa y vale repetir la misma: `E_NODE_BEHIND`, `E_WITNESSES_UNAVAILABLE`, `E_LIST_INCOMPLETE`, `E_NOT_WITNESS`, `E_WITNESS_SET_RETIRED`, `E_DB` y `E_DB_CORRUPT`. `E_ENTRY_TOO_LARGE` sale con `413`, `E_METHOD_NOT_ALLOWED` con `405`, `E_INTERNAL` con `500` y los demás códigos de §11.4, con `400`.
 - **Topes:** 256 conexiones, 5 minutos cada una, y 4 entradas a la vez; las demás esperan.
 - **No se registra ninguna petición.**

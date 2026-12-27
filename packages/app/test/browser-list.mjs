@@ -143,6 +143,11 @@ try {
   cuts = { level2: invalid("un corte sin la persona") };
   assert.equal(await join(first.now), "E_CRYPTO_NOT_A_MEMBER");
   assert.deepEqual(sent(), []);
+  cuts = { level2: invalid("un corte de más de 24 horas") };
+  assert.equal(await join(first.now), "E_CUT_STALE");
+  cuts = { level2: vector("alta con nivel 1").cut };
+  assert.equal(await join(first.now), "E_CUT_GROUP");
+  assert.deepEqual(sent(), []);
   console.log("✔ un corte falso no saca nada del navegador");
 
   // Se corta la respuesta. La entrada queda guardada y se repite igual, sin pedir la huella.
@@ -153,7 +158,10 @@ try {
     assert.ok(entry.proof.length > 1000);
     json(res, 200, JSON.stringify(v.confirmed));
   };
-  cuts = { level2: first.cut, level1: vector("alta con nivel 1").cut };
+  // Y un grupo que ya tuvo cortes no puede quedarse sin ellos.
+  cuts = { level1: vector("alta con nivel 1").cut };
+  assert.equal(await join(first.now), "E_NOT_FOUND");
+  cuts = { level2: first.cut };
   deliver = (res) => res.destroy();
   assert.equal(await join(first.now), "E_NETWORK");
   // Un nodo que contesta con otra cosa no engaña a la app.
@@ -178,6 +186,9 @@ try {
   // En los 30 días finales se renueva con el código de la época siguiente: la app recuerda
   // que ya tiene el de la actual.
   const renewal = vector("renovación en los 30 días finales");
+  // El nodo tiene cortes nuevos: uno de otra fecha no serviría.
+  assert.equal(await join(renewal.now), "E_CUT_STALE");
+  cuts = { level2: renewal.cut };
   deliver = confirm(renewal);
   assert.equal((await join(renewal.now)).validUntil, renewal.confirmed.body.valid_until);
   const kept = await tab.evaluate(async () => (await window.keyring.status()).grantExpiresAt);
@@ -211,7 +222,7 @@ try {
     async (text) => (await window.loadMembership()).runVectorSuite(text),
     text.toString(),
   );
-  assert.deepEqual(report, { passed: 13, failures: [] });
+  assert.deepEqual(report, { passed: 14, failures: [] });
   console.log("✔ vectores del alta en el navegador");
 } finally {
   await browser.close();

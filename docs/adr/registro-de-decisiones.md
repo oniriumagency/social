@@ -431,7 +431,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
   8. **Volver tras estar apagado.** Un nodo que lleva más de 24 horas sin contacto entra en modo de puesta al día: no recibe altas ni firma como testigo. Pide a varios nodos los cambios de testigos y las entradas que le faltan, comprueba pruebas y firmas, y descarta lo que tenía sin confirmar. Lo confirmado gana. La app reenvía lo que no llegó a confirmarse.
   9. **Emisores de pasaporte.** La lista de emisores aceptados es una versión numerada que firman más de dos tercios de los testigos. Su contenido se decide con D-23.
   10. **Cortes.**
-      - Hay uno cada 6 horas por grupo, a horas fijas, solo si cambió algo. Los testigos aceptan el último, tenga la edad que tenga, y los publicados en las 24 horas anteriores.
+      - Hay uno cada 6 horas por grupo, a horas fijas, solo si cambió algo o si el último tiene 12 horas (ADR-043). Los testigos aceptan el último, tenga la edad que tenga, y los publicados en las 24 horas anteriores.
       - Un corte contiene todos los compromisos del anterior que sigan vigentes, más los nuevos. Solo se sale por vencimiento.
       - Una cuenta solo puede usar un corte con **20 compromisos o más**. La app y los testigos rechazan los menores.
       - Un nodo comprueba que cada compromiso viene de una inscripción confirmada y vigente, que no falta ninguno del corte anterior y que la raíz es correcta. No puede comprobar que los testigos incluyeran todas las nuevas; quien falte lo ve en su app y reenvía.
@@ -708,11 +708,13 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
   1. **El secreto de identidad sale del secreto de la cuenta:** `HKDF-SHA256(secreto, sin sal, "social/v1/semaphore-identity")`. Las 24 palabras bastan para recuperarlo. Cambiar la etiqueta dejaría a todos fuera de la lista: la fija `membership.json`.
   2. **Un segundo módulo WASM, con el núcleo entero y el sistema de pruebas,** que se descarga solo para el alta y la renovación. El secreto se abre dentro de él. Si el módulo llevara solo las pruebas, el secreto tendría que pasar por JavaScript de uno a otro.
   3. **La app exige la firma de los testigos en el corte antes de hacer la prueba.** Un nodo malicioso podría inventar uno con la persona y 19 compromisos falsos, y sabría de quién es la cuenta. También exige los 20 compromisos, comprueba su propia prueba, y comprueba que la respuesta es su misma entrada, confirmada.
-  4. **Las llaves de los testigos van en la app,** como un dato que se le pasa al arrancar. Preguntárselas al nodo no protegería de él.
-  5. **Se baja cada corte entero, el de los tres niveles,** y se usa el más alto en el que esté la persona. Pedir uno solo diría su nivel.
-  6. **Dos pasos.** Primero se descarga todo y después, al pulsar un botón, se pide la huella: algunos navegadores solo la muestran tras un clic. Ese mismo toque renueva el permiso del dispositivo.
-  7. **La entrada se guarda antes de enviarla.** Si se corta la conexión, se repite la misma, sin otra huella y sin riesgo de dos altas. Si la lista la rechaza, se borra.
-  8. **Empieza a valer en la siguiente hora fija que esté a más de 10 minutos,** para que dé tiempo a que llegue. Se pasa al código del ciclo siguiente solo en los 30 días finales y si la cuenta ya tenía el del actual, como piden los testigos (`06` §11.4).
+  4. **La app solo usa cortes recientes:** de menos de 24 horas y no anteriores al último que vio de ese grupo. Lo comprueba en los tres antes de mirar en cuál está la persona. Si no, el nodo podría elegir un corte viejo a su conveniencia para saber más de quien pregunta.
+  5. **El testigo repite el corte cada 12 horas aunque nadie se inscriba.** Cambia el punto 10 de ADR-030, que solo lo hacía si había cambios: en días tranquilos, la app no tendría uno reciente y no podría renovar.
+  6. **Las llaves de los testigos van en la app,** como un dato que se le pasa al arrancar. Preguntárselas al nodo no protegería de él.
+  7. **Se baja cada corte entero, el de los tres niveles,** y se usa el más alto en el que esté la persona. Pedir uno solo diría su nivel.
+  8. **Dos pasos.** Primero se descarga todo y después, al pulsar un botón, se pide la huella: algunos navegadores solo la muestran tras un clic. Ese mismo toque renueva el permiso del dispositivo.
+  9. **La entrada se guarda antes de enviarla.** Si se corta la conexión, se repite la misma, sin otra huella y sin riesgo de dos altas. Si la lista la rechaza, se borra.
+  10. **Empieza a valer en la siguiente hora fija que esté a más de 10 minutos,** para que dé tiempo a que llegue. Se pasa al código del ciclo siguiente solo en los 30 días finales y si la cuenta ya tenía el del actual, como piden los testigos (`06` §11.4).
 - **Descartado.**
   - Un solo módulo con todo: 2 MB más para quien solo entra a leer.
   - Hacer la prueba en un hilo aparte del navegador: la huella solo se puede pedir desde la página, así que el secreto tendría que viajar entre los dos.
@@ -723,5 +725,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
   - **Todavía no espera a que haya 5 inscripciones nuevas ni un tiempo al azar** (`05` §8, paso 3). Lo primero necesita saber cuándo se inscribió la persona y va en F1-T30; lo segundo va con Tor en F1-T34. Sin eso, un alta inmediata tras inscribirse se podría adivinar: nadie de fuera puede darse de alta hasta entonces.
   - La app aún no llega a un nodo desde fuera: la entrada solo escucha en su equipo (ADR-042).
   - En un navegador nuevo, la app no sabe en qué ciclo está la cuenta y usa el actual. Como mucho, renueva una vez más.
-  - El corte que elige la app puede no ser el último. Los testigos lo comprueban y lo rechazan si es viejo.
+  - **Riesgo que queda:** dentro de esas 24 horas, el nodo aún puede elegir entre pocos cortes. Quien se acaba de inscribir es quien menos protegido está; lo reduce la espera a 5 inscripciones de F1-T30. Un navegador nuevo no recuerda el último corte visto.
+  - Si el único testigo se para más de 12 horas, la app no puede renovar hasta que vuelva. Tampoco podría sin este cambio: hace falta su firma.
+  - Los cortes repetidos ocupan: dos al día por grupo, unos 65 bytes por persona en cada uno. En la alfa es poco; hay que revisarlo cuando la lista crezca.
 - **Invariantes y amenazas.** I-3, I-8 e I-9. `04`, filas del registro y del alta.
