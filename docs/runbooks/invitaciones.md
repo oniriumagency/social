@@ -16,7 +16,7 @@ La llave no lleva contraseña. Quien encuentre una copia puede usarla.
 
 1. Comprueba que el reloj del equipo está bien: las invitaciones vencen a los 7 días de la hora que marque.
 2. Ejecuta `starter-key invitar <archivo de la llave> <cuántas> <carpeta nueva>`. Son de 1 a 100 cada vez.
-3. Lleva la carpeta `paquetes` al nodo. No sirve sin los códigos. (El nodo los recibe en la parte siguiente de F1-T30.)
+3. Lleva la carpeta `paquetes` al equipo del nodo y ejecuta `social-node import-invites <carpeta>`, con el nodo encendido o apagado. Se puede repetir. Sin los códigos, los paquetes no sirven, y el nodo los borra al vencer.
 4. De `codigos.txt`, envía **cada código a una sola persona**, por un canal de confianza: el primero que lo use se queda con la invitación. Da igual si copia minúsculas, espacios o guiones.
 5. Borra `codigos.txt` cuando los hayas enviado.
 

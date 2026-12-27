@@ -15,6 +15,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use health::Health;
 use settings::{Invalid, Lookup, Net};
+use social_core::{PARCEL_LEN, decode_key};
 use social_crypto::SigningKey;
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
@@ -23,8 +24,8 @@ use tokio::sync::watch;
 
 use crate::node::{DEFAULT_TICK, Node, NodeConfig};
 use crate::{
-    CurrentNode, Genesis, MIGRATOR, Membership, Registry, RegistryError, private, serve_entrance,
-    serve_levels,
+    CurrentNode, Genesis, Kept, MIGRATOR, Membership, Registry, RegistryError, private,
+    serve_entrance, serve_levels,
 };
 
 const USAGE: &str = "\
@@ -38,12 +39,16 @@ uso:
   social-node emergency-request <salida> <llave pública del testigo nuevo> [número]
       prepara la petición para la llave de emergencia
   social-node apply-witnesses <archivo firmado>
-      aplica un cambio de testigos firmado con la llave de emergencia";
+      aplica un cambio de testigos firmado con la llave de emergencia
+  social-node import-invites <carpeta de paquetes>
+      guarda las invitaciones creadas con la llave de arranque";
 
 const MAX_CONNECTIONS: u32 = 16;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// Cada cuánto se mira cómo está el nodo.
 const WATCH: Duration = Duration::from_secs(1);
+/// Cada cuánto se borran las invitaciones vencidas.
+const CLEAN_EVERY: Duration = Duration::from_secs(3_600);
 /// Cada cuánto se escribe aunque no cambie nada.
 const WRITE_EVERY: i64 = 10;
 /// Espera antes de volver a abrir el portero. Se dobla en cada fallo seguido.
@@ -61,6 +66,8 @@ enum Failure {
     /// No se pudo abrir la entrada de la app.
     Entrance,
     Registry(RegistryError),
+    /// Un archivo de la carpeta no es una invitación.
+    Invite(String),
     /// El nodo está apagado o una mitad falla: ya se dijo.
     Unhealthy,
 }
@@ -95,6 +102,7 @@ pub async fn run(args: &[String], lookup: impl Fn(&str) -> Option<String>) -> Ex
             request(&lookup, out, witness, Some(number)).await
         }
         ["apply-witnesses", file] => apply(&lookup, file).await,
+        ["import-invites", dir] => import_invites(&lookup, Path::new(dir)).await,
         _ => Err(Failure::Usage),
     };
     let Err(failure) = result else {
@@ -114,6 +122,11 @@ pub async fn run(args: &[String], lookup: impl Fn(&str) -> Option<String>) -> Ex
             "E_ENTRANCE: no se puede escuchar en SOCIAL_NODE_ENTRANCE; puede que otro programa use ese puerto"
         ),
         Failure::Registry(e) => eprintln!("{}", e.code()),
+        Failure::Invite(name) => {
+            eprintln!(
+                "E_INVITE_FILE: «{name}» no es un paquete de invitación, o ya hay otro con ese nombre"
+            );
+        }
         Failure::Unhealthy => {}
     }
     ExitCode::FAILURE
@@ -226,6 +239,46 @@ async fn apply(lookup: Lookup<'_>, file: &str) -> Result<(), Failure> {
     }
 }
 
+/// Guarda los paquetes de `starter-key invitar`. No cuenta el tope de la entrada: así, aunque
+/// alguien llene el buzón, el responsable puede seguir invitando. Vale repetirlo.
+async fn import_invites(lookup: Lookup<'_>, dir: &Path) -> Result<(), Failure> {
+    let mut files = std::fs::read_dir(dir)?.collect::<io::Result<Vec<_>>>()?;
+    files.retain(|f| f.path().extension().is_some_and(|e| e == "invite"));
+    if files.is_empty() {
+        return Err(Failure::Invite("*.invite".to_owned()));
+    }
+    let genesis = settings::network(lookup)?;
+    let list = registry(connect(lookup).await?, genesis, None);
+    for file in &files {
+        let path = file.path();
+        let bad = || Failure::Invite(file.file_name().to_string_lossy().into_owned());
+        let name = path.file_stem().and_then(|n| n.to_str()).ok_or_else(bad)?;
+        let name = decode_key(name).map_err(|_| bad())?;
+        // El tamaño se mira antes de leer: podría ser cualquier cosa.
+        if usize::try_from(file.metadata()?.len()) != Ok(PARCEL_LEN) {
+            return Err(bad());
+        }
+        let parcel = std::fs::read(&path)?;
+        if list.keep_parcel(&name, &parcel, now(), None).await? != Kept::Stored {
+            return Err(bad());
+        }
+    }
+    say(&format!(
+        "Invitaciones guardadas: {}. Ya se pueden usar los códigos.",
+        files.len()
+    ))
+}
+
+/// Borra las invitaciones vencidas mientras el nodo está encendido.
+async fn clean(list: &Registry) {
+    let mut every = tokio::time::interval(CLEAN_EVERY);
+    loop {
+        every.tick().await;
+        // Si la base de datos falla, se intenta en la vuelta siguiente.
+        let _ = list.drop_old_parcels(now()).await;
+    }
+}
+
 async fn serve(lookup: Lookup<'_>) -> Result<(), Failure> {
     let net = settings::net(lookup)?;
     let entrance = settings::entrance(lookup)?;
@@ -246,8 +299,9 @@ async fn serve(lookup: Lookup<'_>) -> Result<(), Failure> {
     let (current, node) = watch::channel(None);
     say("Nodo encendido. Para ver cómo está: social-node status")?;
     let result = tokio::select! {
-        result = serve_levels(Arc::clone(&list), &levels) => result,
+        result = serve_levels(Arc::clone(&list), node.clone(), &levels) => result,
         result = open_entrance(entrance, Arc::clone(&list), node) => result,
+        () = clean(&list) => Ok(()),
         () = keep_open(&list, &net, &key, &health, &current) => Ok(()),
         () = stop_signal() => Ok(()),
     };
@@ -262,7 +316,7 @@ async fn open_entrance(
     node: CurrentNode,
 ) -> io::Result<()> {
     match listener {
-        Some(listener) => serve_entrance(listener, list, node).await,
+        Some(listener) => serve_entrance(listener, list, node, Arc::new(now)).await,
         None => std::future::pending().await,
     }
 }

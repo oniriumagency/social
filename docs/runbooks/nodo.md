@@ -25,6 +25,7 @@ Hasta la Fase 3 solo se enciende a propósito, en testigos y servidores, nunca d
 
 - **Encender:** `social-node`. La primera vez crea la llave del nodo y su base de datos queda al día sola.
 - **Ver cómo está:** `social-node status`. Dice si está apagado o cuál de las dos mitades falla. Termina con error si algo falla.
+- **Guardar las primeras invitaciones:** `social-node import-invites <carpeta>` ([invitaciones](invitaciones.md)).
 - **Ver la llave pública:** `social-node key`. Es la que se da a los demás.
 - **Apagar:** Ctrl+C, o la orden de parar del sistema. Puede pasar meses apagado: al volver compara su lista con la de los demás.
 

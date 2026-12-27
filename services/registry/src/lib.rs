@@ -11,6 +11,9 @@
 //! - [`Registry::level`]: nivel de una cuenta en un instante. [`serve_levels`] se lo da a
 //!   la pasarela.
 //!
+//! Además guarda por unos días las invitaciones cifradas ([`Registry::keep_parcel`]), que no
+//! son parte de la lista.
+//!
 //! [`Membership`] comprueba las pruebas anónimas. Con [`NoProofs`] se rechaza todo.
 
 pub mod app;
@@ -18,6 +21,7 @@ mod entrance;
 mod error;
 mod levels;
 pub mod node;
+mod parcels;
 mod private;
 mod proofs;
 mod registry;
@@ -28,6 +32,7 @@ mod sync;
 pub use entrance::{CurrentNode, serve_entrance};
 pub use error::{RegistryError, RuleCode};
 pub use levels::serve_levels;
+pub use parcels::Kept;
 pub use proofs::{Membership, NoProofs, ProofSystem};
 pub use registry::{Genesis, Outcome, Registry};
 pub use sync::{Pending, Summary};

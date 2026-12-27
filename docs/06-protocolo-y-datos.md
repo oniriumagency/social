@@ -420,12 +420,13 @@ La pasarela pregunta al servicio de la lista de su mismo equipo por TCP local, e
 | 1 | Pasarela | Su clave (32) |
 | 2 | Servicio | Su clave (32), solo si la del paso 1 es correcta; si no, cierra |
 | 3 | Pasarela | Llave de la cuenta (32) y `created_at` del evento (8, el byte alto primero) |
-| 4 | Servicio | Un byte: de 1 a 3 el nivel (§11.6); 0, no le da ninguno; 255, no se pudo saber |
+| 4 | Servicio | Un byte: de 1 a 3 el nivel (§11.6); 0, no le da ninguno; 255, no se pudo saber, también si la lista de este nodo puede estar atrasada |
 
 La pasarela puede enviar los pasos 1 y 3 juntos, y descarta la respuesta si la clave del paso 2 no es la del archivo.
 
 - **Solo viaja el nivel** (I-5): nunca compromisos, códigos ni métodos. La pasarela no lo guarda.
 - **«No se pudo saber» no es «no tiene».** Si hace falta la lista y no contesta, o la pasarela no está conectada a ninguna, la pasarela responde `E_LEVEL_UNAVAILABLE` en lugar de rechazar el evento.
+- **Con la lista atrasada tampoco se sabe** (ADR-046). El servicio solo contesta el nivel si comparó su lista en las últimas 24 horas (§11.8) o si es el testigo único. Recién encendido, espera a la primera comparación.
 
 ### 11.10 Por dónde entra la app
 
@@ -435,6 +436,7 @@ La pasarela puede enviar los pasos 1 y 3 juntos, y descarta la respuesta si la c
 | :-- | :-- |
 | `GET /v1/list/cuts/{grupo}` | El último corte confirmado de `level1`, `level2`, `level3` o `inviters`, entero y en sus bytes canónicos. `E_NOT_FOUND` (404) si no hay. |
 | `POST /v1/list/entries` | El cuerpo es una entrada sin confirmar. Responde `200` con la entrada confirmada. Repetir la petición devuelve lo mismo. |
+| `PUT /v1/invites/{nombre}` y `GET` | Dejar y recoger un paquete de invitación (§11.12). |
 
 - **La app baja el corte entero** y busca en él su compromiso. Pedir solo su parte diría cuál es. Antes de usarlo exige la firma de los testigos, con las llaves que trae la app, que tenga menos de 24 horas y que no sea anterior al último que vio de ese grupo (ADR-043).
 - **Errores:** la forma de §6. Con `503` la entrada no tiene culpa y vale repetir la misma: `E_NODE_BEHIND`, `E_WITNESSES_UNAVAILABLE`, `E_LIST_INCOMPLETE`, `E_NOT_WITNESS`, `E_WITNESS_SET_RETIRED`, `E_DB` y `E_DB_CORRUPT`. `E_ENTRY_TOO_LARGE` sale con `413`, `E_METHOD_NOT_ALLOWED` con `405`, `E_INTERNAL` con `500` y los demás códigos de §11.4, con `400`.
@@ -466,3 +468,18 @@ De los 16 bytes salen, con `HKDF-SHA256` sin sal y 32 bytes de longitud:
 | `period`, `slot`, `cut`, `code` | Un miembro | Los de `enroll.invite` |
 
 Los vectores de los códigos están en `spec/vectors/invite.json`.
+
+### 11.12 El buzón de las invitaciones
+
+El nodo guarda los paquetes de §11.11 hasta que vencen (ADR-046). No son parte de la lista: no se confirman ni se copian a otros nodos, así que el invitado lo recoge en el mismo nodo donde se dejó.
+
+| Método y ruta | Función |
+| :-- | :-- |
+| `PUT /v1/invites/{nombre}` | El cuerpo es el paquete. Responde `204`. Repetir la misma petición da lo mismo. |
+| `GET /v1/invites/{nombre}` | Devuelve el paquete (`application/octet-stream`). Recogerlo no lo borra. |
+
+`{nombre}` es el de §11.11, en hexadecimal en minúsculas. No hace falta decir quién se es: solo quien tiene el código puede calcularlo.
+
+- **Errores:** `E_PARCEL_SIZE` (400) si no mide 262 184 bytes; `E_BOX_TAKEN` (409) si ya hay otro distinto con ese nombre, y se conserva el primero; `E_BOXES_FULL` (503) si no caben más; `E_NOT_FOUND` (404) si no está, venció o el nombre no es válido.
+- **Vencimiento:** 7 días desde que se dejó, redondeados a la hora fija siguiente (00, 06, 12 o 18 UTC). No se guarda la hora de llegada ni si alguien lo recogió.
+- **Tope:** 2 048 paquetes, unos 512 MiB. No cuenta para los que carga el responsable con `social-node import-invites`.

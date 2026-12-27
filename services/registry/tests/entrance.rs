@@ -13,36 +13,12 @@ use std::time::{Duration, Instant};
 use common::*;
 use social_core::list::{Body, Group, check_entry, last_mark, next_mark};
 use social_core::vectors_list::MemoryListContext;
-use social_core::{AccountSecret, Json, check_confirmed_account, check_offered_cut};
+use social_core::{AccountSecret, check_confirmed_account, check_offered_cut};
 use social_registry::node::{MAX_NEW_ENTRY, Node, NodeConfig};
 use social_registry::{Membership, serve_entrance};
 use sqlx::PgPool;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::TcpListener;
 use tokio::sync::watch;
-
-/// Una petición HTTP/1.1. Devuelve el estado y el cuerpo.
-async fn http(addr: SocketAddr, method: &str, path: &str, body: &[u8]) -> (u16, Vec<u8>) {
-    let mut stream = TcpStream::connect(addr).await.unwrap();
-    let head = format!(
-        "{method} {path} HTTP/1.1\r\nHost: nodo\r\nConnection: close\r\nContent-Length: {}\r\n\r\n",
-        body.len()
-    );
-    stream.write_all(head.as_bytes()).await.unwrap();
-    // El servidor puede contestar y cerrar sin leer todo un cuerpo demasiado grande.
-    let _ = stream.write_all(body).await;
-    let mut answer = Vec::new();
-    let _ = stream.read_to_end(&mut answer).await;
-    let end = answer.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
-    let status = std::str::from_utf8(&answer[9..12]).unwrap();
-    (status.parse().unwrap(), answer[end + 4..].to_vec())
-}
-
-fn code(answer: &(u16, Vec<u8>)) -> (u16, String) {
-    let json = Json::parse(&answer.1).unwrap();
-    let error = json.as_object().unwrap()["error"].as_object().unwrap();
-    (answer.0, error["code"].as_str().unwrap().to_owned())
-}
 
 const ENTRIES: &str = "/v1/list/entries";
 const CUT: &str = "/v1/list/cuts/level2";
@@ -53,7 +29,7 @@ async fn a_person_joins_and_gets_an_account(pool: PgPool) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let (current, node) = watch::channel(None);
-    tokio::spawn(serve_entrance(listener, Arc::clone(&list), node));
+    tokio::spawn(serve_entrance(listener, Arc::clone(&list), node, fixed(T0)));
 
     let people: Vec<_> = (0..20)
         .map(|_| AccountSecret::generate().unwrap())
@@ -173,7 +149,7 @@ async fn what_is_not_an_entry_is_refused(pool: PgPool) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let (_current, node) = watch::channel(None);
-    tokio::spawn(serve_entrance(listener, Arc::clone(&list), node));
+    tokio::spawn(serve_entrance(listener, Arc::clone(&list), node, fixed(T0)));
 
     let huge = vec![b'0'; MAX_NEW_ENTRY + 1];
     for (method, path, body, expected) in [
@@ -189,5 +165,5 @@ async fn what_is_not_an_entry_is_refused(pool: PgPool) {
     // No se abre a la red.
     let open = TcpListener::bind("0.0.0.0:0").await.unwrap();
     let (_other, node) = watch::channel(None);
-    assert!(serve_entrance(open, list, node).await.is_err());
+    assert!(serve_entrance(open, list, node, fixed(T0)).await.is_err());
 }

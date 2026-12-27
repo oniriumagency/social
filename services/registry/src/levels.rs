@@ -22,12 +22,13 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
-use crate::Registry;
 use crate::private::replace_private;
+use crate::{CurrentNode, Registry, RegistryError};
 
 /// La lista no le da nivel a esa llave en ese instante.
 const NONE: u8 = 0;
-/// No se pudo saber. No es lo mismo que no tener nivel.
+/// No se pudo saber, o la lista de este nodo puede estar atrasada. No es lo mismo que no
+/// tener nivel.
 const UNAVAILABLE: u8 = 0xff;
 const MAX_CONNECTIONS: usize = 64;
 /// Quien no dice la clave enseguida no ocupa un lugar.
@@ -46,7 +47,11 @@ struct Keys {
 ///
 /// # Errors
 /// No se pudo abrir el puerto, crear las claves o escribir `file`.
-pub async fn serve_levels(registry: Arc<Registry>, file: &Path) -> io::Result<()> {
+pub async fn serve_levels(
+    registry: Arc<Registry>,
+    node: CurrentNode,
+    file: &Path,
+) -> io::Result<()> {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
     let new_key = || SecretKey32::generate().map_err(|_| io::Error::other("sin aleatoriedad"));
     let keys = Arc::new(Keys {
@@ -74,15 +79,21 @@ pub async fn serve_levels(registry: Arc<Registry>, file: &Path) -> io::Result<()
         while open.try_join_next().is_some() {}
         let registry = Arc::clone(&registry);
         let keys = Arc::clone(&keys);
+        let node = node.clone();
         open.spawn(async move {
             let _place = place;
             // Si la conexión falla, quien pregunta ya lo sabe.
-            let _ = answer(&registry, &keys, stream).await;
+            let _ = answer(&registry, &node, &keys, stream).await;
         });
     }
 }
 
-async fn answer(registry: &Registry, keys: &Keys, mut stream: TcpStream) -> io::Result<()> {
+async fn answer(
+    registry: &Registry,
+    node: &CurrentNode,
+    keys: &Keys,
+    mut stream: TcpStream,
+) -> io::Result<()> {
     let mut said = [0u8; 32];
     tokio::time::timeout(GREETING, stream.read_exact(&mut said)).await??;
     // La comparación de `SecretKey32` es en tiempo constante.
@@ -94,10 +105,24 @@ async fn answer(registry: &Registry, keys: &Keys, mut stream: TcpStream) -> io::
         let mut account = [0u8; 32];
         tokio::time::timeout(IDLE, stream.read_exact(&mut account)).await??;
         let at = tokio::time::timeout(IDLE, stream.read_i64()).await??;
-        let level = match registry.level(&account, at).await {
-            Ok(level) => level.unwrap_or(NONE),
-            Err(_) => UNAVAILABLE,
-        };
+        let level = level(registry, node, &account, at)
+            .await
+            .unwrap_or(UNAVAILABLE);
         stream.write_all(&[level]).await?;
     }
+}
+
+/// Con una lista atrasada no se contesta: podría faltar que la cuenta cambió de llave, o la
+/// entrada que le da el nivel.
+async fn level(
+    registry: &Registry,
+    node: &CurrentNode,
+    account: &[u8; 32],
+    at: i64,
+) -> Result<u8, RegistryError> {
+    let fresh = node.borrow().as_ref().is_some_and(|node| node.is_fresh());
+    if !fresh && !registry.is_only_witness().await? {
+        return Ok(UNAVAILABLE);
+    }
+    Ok(registry.level(account, at).await?.unwrap_or(NONE))
 }
