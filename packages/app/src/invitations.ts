@@ -48,7 +48,7 @@ export interface Invitations {
   /** Las que todavía se pueden usar. */
   sent(): Promise<Invitation[]>;
   prepare(signal?: AbortSignal): Promise<InviteDraft>;
-  /** Vuelve a dejar en el nodo las que no llegaron. */
+  /** Vuelve a enviar lo que no llegó: la inscripción de esta persona y sus invitaciones. */
   retry(signal?: AbortSignal): Promise<void>;
   /** Abre un código recibido. Este navegador ya debe tener las llaves de la cuenta. */
   open(code: string, signal?: AbortSignal): Promise<OpenedInvite>;
@@ -153,7 +153,10 @@ export function createInvitations(options: InvitationOptions): Invitations {
     },
 
     async retry(signal) {
-      const { invites = [] } = await node.loaded();
+      const { enrolled, invites = [] } = await node.loaded();
+      if (enrolled?.entry !== undefined) {
+        await enroll(await loadMembership(), enrolled.entry, signal);
+      }
       for (const made of invites) {
         if (made.expiresAt > now()) await leave(made, signal);
       }

@@ -51,7 +51,9 @@ export type KeyringCode =
   /** La lista todavía no tiene gente suficiente para que nadie destaque. */
   | "E_LIST_EMPTY"
   /** Ya gastó las 10 invitaciones de estos 30 días. */
-  | "E_INVITE_LIMIT";
+  | "E_INVITE_LIMIT"
+  /** No se sabe si llegó la inscripción: `Invitations.retry` la vuelve a enviar. */
+  | "E_ENROLL_PENDING";
 
 export class KeyringError extends Error {
   readonly code: KeyringCode;

@@ -132,6 +132,9 @@ try {
     assert.equal(JSON.parse(body).id, guest.confirmed.id);
     answer(res, JSON.stringify(guest.confirmed));
   };
+  // Hasta saber si llegó, no se da de alta la cuenta.
+  assert.equal(await app(now, join), "E_ENROLL_PENDING");
+  await app(now, retry);
   assert.equal(await app(now, use, { code: guest.code }), "ya");
   assert.equal(new Set(sent()).size, 1);
   const before = requests.length;

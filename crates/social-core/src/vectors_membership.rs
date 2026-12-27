@@ -278,11 +278,25 @@ fn wait_vectors() -> Result<Vec<Json>, CoreError> {
             wait.clone(),
         ),
         (
-            "cinco y no había corte antes",
+            "el nodo dice que no había corte antes",
             None,
-            Some(&level2(4, true, M0)?),
+            Some(&level2(19, true, M0)?),
+            soon,
+            wait.clone(),
+        ),
+        (
+            "el corte de antes tiene 12 horas",
+            Some(&level2(3, false, M0 - 18 * hour)?),
+            Some(&five),
             soon,
             None,
+        ),
+        (
+            "el corte de antes es viejo",
+            Some(&level2(3, false, M0 - 24 * hour)?),
+            Some(&five),
+            soon,
+            wait.clone(),
         ),
         ("todavía no hay corte", None, None, soon, wait.clone()),
         (

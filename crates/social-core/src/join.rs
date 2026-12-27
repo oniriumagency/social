@@ -10,10 +10,10 @@ use crate::account::{AccountError, AccountSecret, to_key};
 use crate::hexfmt::encode_key;
 use crate::invite::{Grant, Invite, InviteCode, Offer};
 use crate::list::{
-    ACCOUNT_VALIDITY, Account, Body, CUT_MAX_AGE, Cut, EPOCH, EPOCH_OVERLAP, Entry, Group,
-    INVITE_PERIOD, INVITE_SLOTS, INVITE_VALIDITY, LEVEL_VALIDITY, LIST_VERSION, ListContext, MARK,
-    PROOF_SYSTEM_1, account_scope, check_account_cut, check_entry, entry_id, invite_grant_digest,
-    invite_root_code, invite_scope, last_mark, next_mark,
+    ACCOUNT_VALIDITY, Account, Body, CUT_MAX_AGE, CUT_REFRESH, Cut, EPOCH, EPOCH_OVERLAP, Entry,
+    Group, INVITE_PERIOD, INVITE_SLOTS, INVITE_VALIDITY, LEVEL_VALIDITY, LIST_VERSION, ListContext,
+    MARK, PROOF_SYSTEM_1, account_scope, check_account_cut, check_entry, entry_id,
+    invite_grant_digest, invite_root_code, invite_scope, last_mark, next_mark,
 };
 use crate::{CoreError, ErrorCode, Json};
 
@@ -306,8 +306,9 @@ pub fn check_confirmed_enrollment(
 /// se sabría de quién es la cuenta. Como mucho, hasta la última hora que permite que la cuenta
 /// sirva a las 24 horas de inscribirse.
 ///
-/// `before` es el corte del nivel 2 que había al inscribirse y `cut`, el último; `None` si no
-/// había.
+/// `before` es el corte del nivel 2 que había al inscribirse y `cut`, el último; `None` si el
+/// nodo dijo que no había. Sin un `before` reciente no se puede saber quién es nuevo, y se
+/// espera hasta el final.
 ///
 /// # Errors
 /// Los de [`check_entry`]; `E_WITNESS_QUORUM` si un corte no está confirmado; `E_CUT_GROUP` si
@@ -332,16 +333,16 @@ pub fn account_wait(
         }
     };
     let (before, cut) = (level2(before)?, level2(cut)?);
+    // El de antes lo eligió el nodo. Si falta o es viejo, gente que ya estaba parecería nueva.
+    let oldest = last_mark(enrolled).saturating_sub(CUT_REFRESH);
+    let before = before.filter(|cut| cut.as_of >= oldest);
     // En un corte anterior a esa hora todavía no está la persona.
-    let Some(cut) = cut.filter(|cut| cut.as_of >= first_mark(enrolled)) else {
+    let cut = cut.filter(|cut| cut.as_of >= first_mark(enrolled));
+    let (Some(before), Some(cut)) = (before, cut) else {
         return Ok(Some(until));
     };
     // Los compromisos van en orden.
-    let known = |c: &[u8; 32]| {
-        before
-            .as_ref()
-            .is_some_and(|before| before.commitments.binary_search(c).is_ok())
-    };
+    let known = |c: &[u8; 32]| before.commitments.binary_search(c).is_ok();
     let new = cut.commitments.iter().filter(|c| !known(c)).count();
     Ok((new < COMPANY).then_some(until))
 }

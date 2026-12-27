@@ -51,6 +51,9 @@ pub const INVITE_SLOTS: i64 = 10;
 pub const MIN_CUT_SIZE: usize = 20;
 /// Antigüedad máxima de un corte que ya no es el último: 24 horas.
 pub const CUT_MAX_AGE: i64 = DAY;
+/// Un testigo repite el corte pasado este tiempo, aunque no haya cambios (ADR-043). La app los
+/// admite hasta las 24 horas: queda margen si se para un rato.
+pub const CUT_REFRESH: i64 = 2 * MARK;
 /// Con este número de testigos en un conjunto, la llave de emergencia no puede nombrar
 /// ninguno de los siguientes (ADR-034).
 pub const EMERGENCY_RETIRED_AT: usize = 4;

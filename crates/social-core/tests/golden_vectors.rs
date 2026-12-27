@@ -121,7 +121,7 @@ const MEMBERSHIP: &str = include_str!("../../../spec/vectors/membership.json");
 fn membership_vectors_pass_and_have_not_drifted() {
     let report = run_suite(MEMBERSHIP);
     assert!(report.ok(), "fallos: {:#?}", report.failures);
-    assert_eq!(report.passed, 23);
+    assert_eq!(report.passed, 25);
     let generated = social_core::vectors_membership::generate_membership_suite();
     assert!(
         generated.as_deref() == Ok(MEMBERSHIP.replace("\r\n", "\n").as_str()),

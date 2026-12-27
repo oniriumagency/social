@@ -134,6 +134,7 @@ export function createListMembership(options: NodeOptions): ListMembership {
 
     async prepare(signal) {
       const { sending, enrolled, listing } = await node.loaded();
+      if (enrolled?.entry !== undefined) throw new KeyringError("E_ENROLL_PENDING");
       const module = await loadMembership();
       if (sending !== undefined) {
         try {

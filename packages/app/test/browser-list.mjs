@@ -131,7 +131,7 @@ try {
     async (text) => (await window.loadMembership()).runVectorSuite(text),
     text,
   );
-  assert.deepEqual(report, { passed: 23, failures: [] });
+  assert.deepEqual(report, { passed: 25, failures: [] });
   console.log("✔ vectores del alta en el navegador");
 } finally {
   await close();

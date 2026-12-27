@@ -789,7 +789,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 - **Fecha y estado.** 2026-12-27. El responsable aprobó ese día que la app invite y reciba, y que espere a que se inscriban otras personas antes de crear la cuenta, como mucho un día. Los detalles son propuestas y se aceptan al fusionar. Tarea relacionada: F1-T30. Completa ADR-043, ADR-045 y ADR-046.
 - **Contexto.** Si alguien se inscribe y enseguida aparece una cuenta nueva, se adivina de quién es, aunque la prueba sea anónima. `05` §8 pide esperar a 5 inscripciones nuevas, contando la propia, y no decía cómo saberlo desde un navegador que no se fía del nodo.
 - **Decisión.**
-  1. **La app guarda el corte de nivel 2 que había al inscribirse** y cuenta los compromisos del último que no están en aquel. Ambos llevan la firma de los testigos. Solo cuenta un corte de la hora fija en que ya entra la persona, así que ella está entre los cinco.
+  1. **La app guarda el corte de nivel 2 que había al inscribirse** y cuenta los compromisos del último que no están en aquel. Ambos llevan la firma de los testigos. Solo cuenta un corte de la hora fija en que ya entra la persona, así que ella está entre los cinco. Si el nodo dice que no había corte, o da uno de más de 12 horas antes de la última hora fija, la app no puede saber quién es nuevo y espera hasta el final.
   2. **El límite es la última hora de envío con la que la cuenta aún sirve a las 24 horas.** Según a qué hora se inscriba la persona, llega entre 12 y 18 horas después. A partir de ahí no espera a nadie más.
   3. **La espera la decide el núcleo,** no la interfaz, y sus casos están en `membership.json`.
   4. **La inscripción se guarda antes de enviarla,** como el alta (ADR-043, punto 9): si se corta la conexión se repite la misma. La app comprueba que la respuesta es esa entrada, confirmada.
@@ -801,7 +801,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 - **Consecuencias.**
   - **La persona tiene que volver a la app** para terminar, y poner otra vez la huella. La pantalla debe decir cuándo (F1-T19).
   - **Con poca gente la espera protege poco:** pasado el límite, la cuenta se crea aunque nadie más haya llegado. Conviene repartir las primeras invitaciones a varias personas a la vez.
-  - Quien controle varias inscripciones nuevas puede hacer que la espera termine antes.
+  - Quien controle varias inscripciones nuevas puede hacer que la espera termine antes. El nodo que atiende a la app aún puede elegir entre los cortes de esas 12 horas: la app no ve los que no le enseña.
   - En otro navegador, la app no sabe que la persona se acaba de inscribir y no espera.
   - Los códigos sin usar están en el navegador sin cifrar. Quien pueda leer ese almacenamiento puede gastarlos, pero no llega a la cuenta.
 - **Invariantes y amenazas.** I-3: los secretos no salen del módulo WASM; el código de invitación está hecho para darse a otra persona. I-5: el nodo no aprende quién invita ni qué cuenta sale de cada inscripción. I-9: no se usa nada del nodo sin la firma de los testigos, salvo el paquete, que solo abre su código.
