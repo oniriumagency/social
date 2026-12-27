@@ -23,4 +23,4 @@ objc2-foundation = { version = "0.3", features = ["NSProcessInfo"] }
 objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "CGEventSource", "CGEventTypes"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-zbus = { version = "6.5.0", default-features = false, features = ["default-rt", "proxy"] }
+zbus = { version = "6.9.0", default-features = false, features = ["default-rt", "proxy"] }
