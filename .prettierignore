@@ -15,3 +15,5 @@ crates/social-core-wasm/pkg/
 packages/*/src/generated/
 # Caché de consultas que genera `pnpm db:prepare` (F1-T02); se compara byte a byte.
 services/gateway/.sqlx/
+# Catálogo de zonas: su huella cubre los bytes exactos (ADR-048).
+data/zones/

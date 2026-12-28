@@ -5127,6 +5127,7 @@ dependencies = [
  "serde_json",
  "social-core",
  "social-crypto",
+ "social-zones",
  "sqlx",
  "tokio",
  "tower",
@@ -5155,6 +5156,15 @@ dependencies = [
  "social-link",
  "sqlx",
  "tokio",
+]
+
+[[package]]
+name = "social-zones"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "social-crypto",
 ]
 
 [[package]]
@@ -6778,9 +6788,10 @@ dependencies = [
  "geo",
  "geojson",
  "h3o",
+ "serde",
  "serde_json",
  "social-crypto",
- "wasm-bindgen",
+ "social-zones",
 ]
 
 [[package]]

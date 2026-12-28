@@ -22,7 +22,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 - **Invariantes y amenazas.** Qué invariante o punto de `04` toca, si toca alguno.
 ```
 
-**Estado.** ADR-001 a ADR-015 salen de la auditoría del 2026-11-23 y el responsable los confirmó en la compuerta G0 el 2026-12-11, con dos notas: ADR-003 queda ligado a D-23 (el proveedor de documento candidato no tiene auditoría pública) y ADR-005 a D-20 (la llave del nodo de libp2p). ADR-016 a ADR-019 son decisiones del responsable del proyecto. ADR-020 y ADR-021 salen de F0-T06 y F0-T07 y los aceptó el responsable el 2026-11-24. ADR-022 y ADR-023 son decisiones del responsable del 2026-12-11 (D-19 y D-21). ADR-024 es una decisión del responsable del 2026-12-11 (D-22). ADR-025 sale de F1-T02 y lo aprobó el responsable el 2026-12-12. ADR-026 sale de F1-T03: el responsable aprobó el plan el 2026-12-12 y acepta al fusionar lo que el PR añadió. ADR-027 es una decisión del responsable del 2026-12-13 (D-25). ADR-028 y ADR-029 son decisiones del responsable del 2026-12-16; ADR-028 sustituye en parte a ADR-012 y amplía ADR-001. ADR-030, ADR-031 y ADR-032 salen de F1-T04: recogen decisiones del responsable del 2026-12-22 y añaden propuestas que cada uno señala; se aceptaron al fusionar su PR el 2026-12-23. ADR-033 sale de F1-T04 y se aceptó al fusionar su PR el 2026-12-26. ADR-034 sale de F1-T28: recoge una decisión del responsable del 2026-12-25 y se aceptó al fusionar su PR el 2026-12-26. ADR-035 sale de F1-T28 y se aceptó al fusionar su PR el 2026-12-26. ADR-036 a ADR-039 salen de F1-T28 y se aceptaron al fusionar sus PR el 2026-12-26. ADR-040 sale de F1-T18: recoge una decisión del responsable del 2026-12-26 y se aceptó al fusionar su PR ese día. ADR-041 sale de F1-T29 y se aceptó al fusionar su PR el 2026-12-26. ADR-042 sale de F1-T29 y se aceptó al fusionar su PR el 2026-12-26. ADR-043 sale de F1-T29 y se aceptó al fusionar su PR el 2026-12-26, con el cambio al punto 10 de ADR-030. ADR-044 sale de F1-T29 y se aceptó al fusionar su PR el 2026-12-26. ADR-045 a ADR-047 salen de F1-T30 y se aceptaron al fusionar sus PR el 2026-12-27.
+**Estado.** ADR-001 a ADR-015 salen de la auditoría del 2026-11-23 y el responsable los confirmó en la compuerta G0 el 2026-12-11, con dos notas: ADR-003 queda ligado a D-23 (el proveedor de documento candidato no tiene auditoría pública) y ADR-005 a D-20 (la llave del nodo de libp2p). ADR-016 a ADR-019 son decisiones del responsable del proyecto. ADR-020 y ADR-021 salen de F0-T06 y F0-T07 y los aceptó el responsable el 2026-11-24. ADR-022 y ADR-023 son decisiones del responsable del 2026-12-11 (D-19 y D-21). ADR-024 es una decisión del responsable del 2026-12-11 (D-22). ADR-025 sale de F1-T02 y lo aprobó el responsable el 2026-12-12. ADR-026 sale de F1-T03: el responsable aprobó el plan el 2026-12-12 y acepta al fusionar lo que el PR añadió. ADR-027 es una decisión del responsable del 2026-12-13 (D-25). ADR-028 y ADR-029 son decisiones del responsable del 2026-12-16; ADR-028 sustituye en parte a ADR-012 y amplía ADR-001. ADR-030, ADR-031 y ADR-032 salen de F1-T04: recogen decisiones del responsable del 2026-12-22 y añaden propuestas que cada uno señala; se aceptaron al fusionar su PR el 2026-12-23. ADR-033 sale de F1-T04 y se aceptó al fusionar su PR el 2026-12-26. ADR-034 sale de F1-T28: recoge una decisión del responsable del 2026-12-25 y se aceptó al fusionar su PR el 2026-12-26. ADR-035 sale de F1-T28 y se aceptó al fusionar su PR el 2026-12-26. ADR-036 a ADR-039 salen de F1-T28 y se aceptaron al fusionar sus PR el 2026-12-26. ADR-040 sale de F1-T18: recoge una decisión del responsable del 2026-12-26 y se aceptó al fusionar su PR ese día. ADR-041 sale de F1-T29 y se aceptó al fusionar su PR el 2026-12-26. ADR-042 sale de F1-T29 y se aceptó al fusionar su PR el 2026-12-26. ADR-043 sale de F1-T29 y se aceptó al fusionar su PR el 2026-12-26, con el cambio al punto 10 de ADR-030. ADR-044 sale de F1-T29 y se aceptó al fusionar su PR el 2026-12-26. ADR-045 a ADR-047 salen de F1-T30 y se aceptaron al fusionar sus PR el 2026-12-27. ADR-048 sale de F1-T06: recoge decisiones del responsable del 2026-12-28 y el resto se acepta al fusionar su PR.
 
 | ADR | Decisión |
 | :-- | :-- |
@@ -72,6 +72,8 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 | 044 | Se retira `account.attest`: el nivel sale solo de la lista |
 | 045 | Códigos de invitación, paquete cifrado y llave de arranque |
 | 046 | El buzón de las invitaciones, y no dar niveles con la lista atrasada |
+| 047 | La app invita, inscribe y espera compañía antes del alta |
+| 048 | El catálogo de zonas: base mundial de Overture, licencia ODbL y huella en vez de firma |
 
 ---
 
@@ -805,3 +807,24 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
   - En otro navegador, la app no sabe que la persona se acaba de inscribir y no espera.
   - Los códigos sin usar están en el navegador sin cifrar. Quien pueda leer ese almacenamiento puede gastarlos, pero no llega a la cuenta.
 - **Invariantes y amenazas.** I-3: los secretos no salen del módulo WASM; el código de invitación está hecho para darse a otra persona. I-5: el nodo no aprende quién invita ni qué cuenta sale de cada inscripción. I-9: no se usa nada del nodo sin la firma de los testigos, salvo el paquete, que solo abre su código.
+
+## ADR-048. El catálogo de zonas: base mundial de Overture, licencia ODbL y huella en vez de firma
+
+- **Fecha y estado.** 2026-12-28. El responsable decidió ese día usar un mapa mundial automático como base, con barrios oficiales en Bogotá; empezar sin esperar al abogado, con la consulta como requisito de la alfa; y llevar la huella del catálogo en la app en vez de una llave de firma. Los demás puntos son propuestas y se aceptan al fusionar. Tarea relacionada: F1-T06. Cambia `07` §2 y §4.
+- **Contexto.** `07` pedía datos oficiales ciudad por ciudad, buscados a mano, y eso no crece a otras ciudades ni países. También pedía paquetes firmados, y no hay ninguna llave para firmarlos.
+- **Decisión.**
+  1. **Base mundial.** Las divisiones de Overture Maps, en una versión fijada por ciudad. `pnpm zones:fetch` lee solo el trozo de cada ciudad.
+  2. **Una regla por país** dice qué tipo de Overture es ciudad, localidad o barrio. Una ciudad es un archivo con su recuadro y su número de localidades; si salen más o menos, la construcción falla.
+  3. **Dato oficial encima, donde haga falta.** En Bogotá, el sector catastral, porque Overture casi no tiene sus barrios. Se añade en un segundo paso, cuando esté el archivo.
+  4. **Sin barrio no hay hueco.** La celda H3 de resolución 7 hace de barrio y cuelga de su localidad.
+  5. **Escalera completa.** El catálogo lleva todos los países de ISO 3166-1, Kosovo y los siete continentes, con nombres en español e inglés de Unicode CLDR.
+  6. **Huella en vez de firma.** `manifest.json` lleva el SHA-256 de cada archivo, y `social-zones` lleva compilado el SHA-256 del índice. El cliente y la pasarela rechazan cualquier otro.
+  7. **Licencia.** `data/zones/` se publica con ODbL 1.0, y el índice lleva la atribución de cada fuente. El código no cambia de licencia.
+  8. **La pasarela carga la lista de zonas** con `pnpm db:zones`. Repetirlo no cambia nada, un catálogo más viejo se rechaza y las zonas retiradas se conservan.
+- **Descartado.** Solo datos oficiales: trabajo manual en cada ciudad. Firmar los paquetes: otra llave que guardar, y quien la robara podría repartir mapas falsos. Descargar en Rust: el TLS traería `ring` o `aws-lc-rs`, prohibidos en `deny.toml`; se hace en Node con `hyparquet`.
+- **Consecuencias.**
+  - Cambiar el catálogo pide una versión nueva de los programas. En la web ocurre al recargar.
+  - Al añadir el dato oficial cambian los `id` de los barrios de Bogotá. Hay que hacerlo antes de abrir la alfa.
+  - Los barrios dependen de la ciudad: casi completos en Madrid o Buenos Aires, muy pocos en Medellín o Lima. Donde faltan queda la localidad.
+  - Queda sin confirmar por un abogado la mezcla de ODbL con CC BY 4.0.
+- **Invariantes y amenazas.** I-2: resolver la zona sigue siendo local; el paquete que se descarga solo revela una región. I-6: los paquetes los sirve Social, no Overture. I-8: el SHA-256 sale de `social-crypto`.

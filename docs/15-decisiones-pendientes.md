@@ -15,7 +15,7 @@ Decisiones que corresponden al responsable humano. Cada una tiene un **valor por
 | D-09 | Política de contenido | Mínimo legal más acoso y spam | G1 | Pendiente |
 | D-10 | Nombre y marca definitivos | "Social" como nombre en clave | Lanzamiento público | Pendiente |
 | D-11 | Entidad legal y jurisdicción | Sin definir. La ley colombiana de datos aplica aunque la entidad esté fuera (`10` §6.1) | G1 con usuarios reales | Pendiente |
-| D-12 | Presupuesto para auditorías externas y asesoría legal | Sin definir. El abogado debe ejercer en Colombia | G1, G2, G4 | Pendiente |
+| D-12 | Presupuesto para auditorías externas y asesoría legal | Sin definir. El abogado debe ejercer en Colombia. Antes de la alfa debe confirmar la licencia del catálogo de zonas (`07` §2) | G1, G2, G4 | Pendiente |
 | D-13 | Proveedor de infraestructura | Contenedores, PostgreSQL gestionado y almacenamiento compatible con S3 sin costo de salida | F1-T27 | Pendiente |
 | D-14 | Insignia de nivel visible y filtro por nivel | Visible, con filtro | F2-T10 | Pendiente |
 | D-15 | Privilegios por nivel; en particular, si el nivel 2 puede ganar puntos | Solo nivel 3 gana puntos | F2-T10, F4 | Pendiente |

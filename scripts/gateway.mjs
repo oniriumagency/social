@@ -2,6 +2,7 @@
 // Órdenes de la pasarela y su base de datos (docs/11 §3, F1-T02).
 //   pnpm dev                 arranca la pasarela (exige el esquema al día)
 //   pnpm db:migrate          aplica las migraciones pendientes
+//   pnpm db:zones            carga el catálogo de zonas de data/zones
 //   pnpm db:prepare          regenera services/gateway/.sqlx, los datos con los que las
 //                            consultas se verifican al compilar sin base de datos
 //   pnpm db:prepare --check  falla si services/gateway/.sqlx no coincide con el código
@@ -21,7 +22,7 @@ const envFile = join(root, ".env");
 const cacheDir = join(root, "services", "gateway", ".sqlx");
 
 const [action, ...rest] = process.argv.slice(2).filter((a) => a !== "--");
-const ACTIONS = ["serve", "migrate", "prepare"];
+const ACTIONS = ["serve", "migrate", "zones", "prepare"];
 if (!ACTIONS.includes(action)) {
   console.error(`gateway: acción desconocida "${action}". Acciones: ${ACTIONS.join(", ")}`);
   process.exit(2);
@@ -68,6 +69,9 @@ if (action === "serve") {
 } else if (action === "migrate") {
   requireDatabaseUrl();
   run("cargo", [...gateway, "migrate"]);
+} else if (action === "zones") {
+  requireDatabaseUrl();
+  run("cargo", [...gateway, "zones", "data/zones"]);
 } else {
   requireDatabaseUrl();
   run("cargo", [...gateway, "migrate"]);

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO zones (id, level, parent_id, names, country, catalog_version)\n         SELECT z.id, z.level, z.parent, z.names, z.country, $2\n         FROM jsonb_to_recordset($1::text::jsonb)\n           AS z(id text, level smallint, parent text, names jsonb, country text)\n         ON CONFLICT (id) DO UPDATE SET\n           level = EXCLUDED.level, parent_id = EXCLUDED.parent_id, names = EXCLUDED.names,\n           country = EXCLUDED.country, catalog_version = EXCLUDED.catalog_version",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "909cca4e0adcdab928a671f784358c0cdbcf0b09027bf0e6a21ce32414736dd8"
+}

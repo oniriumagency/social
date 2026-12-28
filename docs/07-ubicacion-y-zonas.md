@@ -9,7 +9,7 @@
 
 ## 2. Catálogo de zonas
 
-El catálogo es un conjunto de datos versionado que construye `tools/zone-pipeline` a partir de datos abiertos.
+El catálogo es un conjunto de datos versionado que construye `tools/zone-pipeline` a partir de datos abiertos. La base es la misma para todo el mundo, Overture Maps, y se descarga sola; el dato oficial de una ciudad se añade donde mejora los barrios, empezando por Bogotá (ADR-048).
 
 | Nivel | Nombre | Fuente | Respaldo |
 | :-- | :-- | :-- | :-- |
@@ -25,19 +25,21 @@ El catálogo es un conjunto de datos versionado que construye `tools/zone-pipeli
 ```json
 { "id": "z_3k9dq7m2x4pa", "level": 5, "parent": "z_8f2m...",
   "names": { "es": "Chapinero Alto" }, "country": "CO",
-  "source": "admin", "catalog": 3 }
+  "source": "overture:…" }
 ```
 
-- `id` es opaco y estable entre versiones: `z_` más 60 bits en base32 del hash del identificador de origen.
+- `id` es opaco y estable entre versiones: `z_` más 60 bits en base32 del hash del identificador de origen (`source`). Cambiar la fuente de una zona cambia su `id`: la fuente de una ciudad se fija antes de abrirla.
 - Si una zona se divide o se fusiona, una tabla de alias mantiene válidas las publicaciones antiguas.
 - Cada zona guarda su **cobertura**: el conjunto compactado de celdas H3 de resolución 9 (unos 0,1 km²) que la componen. Se calcula una sola vez en el pipeline.
-- Fuentes candidatas generales: Overture Maps (divisiones), OpenStreetMap, geoBoundaries. Las de Colombia están en §2.1. **Sus licencias (varias son ODbL) se revisaron en el spike S3**: Overture «divisions» es ODbL y geoBoundaries es CC BY 4.0; las de IDECA y DANE siguen sin verificar y se confirman con el abogado (D-12) antes de F1-T06. La atribución es obligatoria.
+- **Fuentes y licencias.** Overture Maps «divisions» (ODbL 1.0, porque deriva de OpenStreetMap), geoBoundaries (CC BY 4.0) y los nombres de países de Unicode CLDR. El dato oficial de Bogotá, sector catastral y localidad, se publica como CC BY 4.0 en `datosabiertos.bogota.gov.co`. **El catálogo se publica con licencia ODbL** y su índice lleva la atribución de cada fuente, que la app debe mostrar.
+- **Consulta legal.** El responsable decidió el 2026-12-28 construir el catálogo sin esperar al abogado. **Nadie entra a la alfa sin esa consulta** (D-12): si basta con esa atribución, si se puede publicar el catálogo derivado y si se puede mezclar ODbL con CC BY 4.0.
+- **Añadir una ciudad** es escribir su archivo en `tools/zone-pipeline/cities/`. Cada país tiene una regla en `countries/`, porque la misma escala tiene un tipo distinto en cada uno. Si el número de localidades no es el esperado, la construcción se detiene.
 
 **Por qué H3 no es el catálogo:** la gente piensa en "mi barrio" y "mi ciudad", no en hexágonos. H3 sirve aquí para tres cosas: precomputar coberturas, repartir el catálogo en paquetes y dar un barrio sintético donde no hay datos.
 
 ### 2.1 Colombia: cómo se aplican los niveles
 
-El piloto es Colombia, con Bogotá como ciudad por defecto (`15` D-01). Las fuentes de esta tabla son **candidatas**.
+El piloto es Colombia, con Bogotá como ciudad por defecto (`15` D-01). Las fuentes son las de ADR-048.
 
 **Resultado del spike S3 (`spikes/S3-zonas.md`, confirmado en G0 el 2026-12-11):**
 
@@ -46,16 +48,16 @@ El piloto es Colombia, con Bogotá como ciudad por defecto (`15` D-01). Las fuen
 - **El barrio no está cubierto** con datos abiertos globales, que solo cubren el 1,7 %. Hace falta el dato oficial de IDECA, con el sector catastral como geometría y el nombre de uso común del barrio. Mientras tanto, la precisión por defecto en Bogotá es la **localidad** (R4).
 - En los bordes, el 96,7 % de los puntos resuelve la misma localidad que la geometría; el resto está a menos de una celda del borde.
 
-| Nivel | En Colombia | Fuente candidata |
+| Nivel | En Colombia | Fuente |
 | :-- | :-- | :-- |
 | 2 País | Colombia (`CO`) | ISO 3166-1 |
-| 3 Ciudad | **Municipio o distrito.** Bogotá D.C. es una sola ciudad. | Marco Geoestadístico Nacional del DANE, con el código DIVIPOLA como identificador de origen |
-| 4 Localidad | **Localidad** en Bogotá (Chapinero, Suba, Kennedy). **Comuna o corregimiento** en ciudades como Medellín y Cali. Se omite en los municipios que no tienen esta división. | Datos abiertos de cada alcaldía; en Bogotá, la infraestructura de datos espaciales del Distrito (IDECA) |
-| 5 Barrio | Barrio. En Bogotá, el barrio o sector catastral. | Datos abiertos de cada alcaldía; OpenStreetMap donde no haya dato oficial |
+| 3 Ciudad | **Municipio o distrito.** Bogotá D.C. es una sola ciudad. | Overture Maps (geoBoundaries) |
+| 4 Localidad | **Localidad** en Bogotá (Chapinero, Suba, Kennedy). **Comuna o corregimiento** en ciudades como Medellín y Cali. Se omite en los municipios que no tienen esta división. | Overture Maps |
+| 5 Barrio | Barrio. En Bogotá, el barrio o sector catastral. | En Bogotá, el sector catastral oficial (pendiente de añadir); en las demás, Overture Maps donde tenga el barrio |
 
 - **El departamento no es un nivel de feed.** Se guarda como atributo de la ciudad para desambiguar la búsqueda, porque hay municipios con el mismo nombre en departamentos distintos.
 - **Las divisiones de planeamiento de Bogotá** (unidades entre la localidad y el barrio) no se usan en la versión 1: la gente no se identifica con ellas.
-- **Zonas rurales y veredas:** sin dato fiable de barrio, se usa el barrio sintético por celda H3 y la precisión por defecto sube a ciudad.
+- **Zonas rurales y veredas:** sin dato fiable de barrio, se usa el barrio sintético por celda H3, que cuelga de su localidad («Suba, sector 3»).
 - **Nombres:** se guarda el nombre oficial y, cuando exista, el nombre de uso común.
 - El catálogo v0 de F1 cubre Bogotá completa y la escalera país, continente y global. Las demás ciudades se añaden una a una, alineadas con el lanzamiento (`01` §5).
 
@@ -82,7 +84,7 @@ La actividad de cada zona se publica solo por intervalos (por ejemplo "menos de 
 
 - El catálogo se reparte en archivos, uno por celda H3 de resolución 3 (unos 12.400 km²).
 - Cada paquete contiene el mapa `celda H3 de resolución 9 → zona de barrio` de su área, más los registros de las zonas implicadas y sus ancestros.
-- Los paquetes son archivos estáticos firmados, servidos por CDN.
+- Los paquetes son archivos estáticos, servidos por CDN. **No se firman:** un índice, `manifest.json`, lleva el SHA-256 de cada archivo, y el programa lleva dentro el SHA-256 del índice. Un archivo distinto se rechaza (ADR-048). Cambiar el catálogo pide una versión nueva del programa.
 - Descargar un paquete revela al CDN una región del tamaño de un área metropolitana. Es la única fuga, y es deliberadamente gruesa.
 
 **Algoritmo**
@@ -100,6 +102,11 @@ La actividad de cada zona se publica solo por intervalos (por ejemplo "menos de 
 - El paso 4 es una búsqueda en una tabla, sin geometría. Objetivo: menos de 5 ms en WASM.
 - La elección manual usa `GET /v1/zones/search` y no necesita ubicación.
 - Si no hay paquete para la región, el barrio es la celda H3 de resolución 7 y la ciudad la de resolución 5.
+
+**Ideas para después, sin decidir** (responsable, 2026-12-28):
+
+- Que la comunidad proponga los barrios que faltan y corrija nombres.
+- Un feed «cerca de mí». Un radio alrededor de la ubicación exacta no cabe en I-2 y permitiría triangular a una persona. La alternativa es mostrar el sector H3 de resolución 7 propio y sus vecinos, calculados en el dispositivo (se valora en F1-T20).
 
 ## 5. La zona es una etiqueta, no una prueba
 
