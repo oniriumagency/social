@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{CATALOG_FINGERPRINT, ZoneError};
+use crate::{CATALOG_FINGERPRINT, Pack, ZoneError};
 
 /// Nombre del índice dentro de la carpeta del catálogo.
 pub const MANIFEST_FILE: &str = "manifest.json";
@@ -138,5 +138,14 @@ impl Manifest {
     pub fn zones(&self, catalog: &[u8]) -> Result<Vec<ZoneRecord>, ZoneError> {
         self.check(CATALOG_FILE, catalog)?;
         serde_json::from_slice(catalog).map_err(|_| ZoneError::Format)
+    }
+
+    /// Lee un paquete, ya comprobado contra el índice.
+    ///
+    /// # Errors
+    /// [`ZoneError::FileMismatch`] o [`ZoneError::Format`].
+    pub fn pack(&self, name: &str, bytes: &[u8]) -> Result<Pack, ZoneError> {
+        self.check(name, bytes)?;
+        Pack::parse(bytes)
     }
 }

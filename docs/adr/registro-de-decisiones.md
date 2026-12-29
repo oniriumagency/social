@@ -815,7 +815,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 - **Decisión.**
   1. **Base mundial.** Las divisiones de Overture Maps, en una versión fijada por ciudad. `pnpm zones:fetch` lee solo el trozo de cada ciudad.
   2. **Una regla por país** dice qué tipo de Overture es ciudad, localidad o barrio. Una ciudad es un archivo con su recuadro y su número de localidades; si salen más o menos, la construcción falla.
-  3. **Dato oficial encima, donde haga falta.** En Bogotá, el sector catastral, porque Overture casi no tiene sus barrios. Se añade en un segundo paso, cuando esté el archivo.
+  3. **Dato oficial encima, donde haga falta.** En Bogotá, el sector catastral, porque Overture casi no tiene sus barrios. El archivo se descarga a mano, porque el portal rechaza la conexión desde la nube, y la construcción comprueba su SHA-256.
   4. **Sin barrio no hay hueco.** La celda H3 de resolución 7 hace de barrio y cuelga de su localidad.
   5. **Escalera completa.** El catálogo lleva todos los países de ISO 3166-1, Kosovo y los siete continentes, con nombres en español e inglés de Unicode CLDR.
   6. **Huella en vez de firma.** `manifest.json` lleva el SHA-256 de cada archivo, y `social-zones` lleva compilado el SHA-256 del índice. El cliente y la pasarela rechazan cualquier otro.
@@ -824,7 +824,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 - **Descartado.** Solo datos oficiales: trabajo manual en cada ciudad. Firmar los paquetes: otra llave que guardar, y quien la robara podría repartir mapas falsos. Descargar en Rust: el TLS traería `ring` o `aws-lc-rs`, prohibidos en `deny.toml`; se hace en Node con `hyparquet`.
 - **Consecuencias.**
   - Cambiar el catálogo pide una versión nueva de los programas. En la web ocurre al recargar.
-  - Al añadir el dato oficial cambian los `id` de los barrios de Bogotá. Hay que hacerlo antes de abrir la alfa.
+  - Los `id` de los barrios de Bogotá salen del código catastral. Cambiar de fuente los cambiaría, así que queda fijada antes de abrir la alfa.
   - Los barrios dependen de la ciudad: casi completos en Madrid o Buenos Aires, muy pocos en Medellín o Lima. Donde faltan queda la localidad.
   - Queda sin confirmar por un abogado la mezcla de ODbL con CC BY 4.0.
 - **Invariantes y amenazas.** I-2: resolver la zona sigue siendo local; el paquete que se descarga solo revela una región. I-6: los paquetes los sirve Social, no Overture. I-8: el SHA-256 sale de `social-crypto`.

@@ -59,7 +59,7 @@ fn packs_agree_with_the_catalog() {
     let by_id: BTreeMap<&str, &ZoneRecord> = zones.iter().map(|z| (z.id.as_str(), z)).collect();
     let mut seen = BTreeSet::new();
     for f in manifest.files.iter().filter(|f| f.name.ends_with(".bin")) {
-        let pack = Pack::parse(&read(&f.name)).unwrap();
+        let pack = manifest.pack(&f.name, &read(&f.name)).unwrap();
         for cell in pack.cells() {
             assert!(seen.insert(*cell), "celda repetida entre paquetes");
             let mut zone = pack.find(*cell).unwrap();
@@ -84,6 +84,13 @@ fn a_changed_file_is_rejected() {
     catalog.push(b' ');
     assert_eq!(
         manifest.zones(&catalog).err(),
+        Some(ZoneError::FileMismatch)
+    );
+    let name = &manifest.files.last().unwrap().name;
+    let mut pack = read(name);
+    pack[30] ^= 1;
+    assert_eq!(
+        manifest.pack(name, &pack).err(),
         Some(ZoneError::FileMismatch)
     );
     assert_eq!(

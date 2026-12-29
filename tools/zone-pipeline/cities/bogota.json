@@ -8,5 +8,19 @@
   "rename": {
     "Ciudad Bolivar": "Ciudad Bolívar",
     "Santa Fé": "Santa Fe"
+  },
+  "official": {
+    "file": "bogota.barrios.geojson",
+    "sha256": "12105c68d95849a6edf36837319fedd95eff7299fc739b649f013d6995ec2f3e",
+    "code": "SCACODIGO",
+    "name": "SCANOMBRE",
+    "id_prefix": "catastro-bogota:sector:",
+    "words": "bogota.words.json",
+    "source": {
+      "name": "Unidad Administrativa Especial de Catastro Distrital de Bogotá (IDECA), sector catastral, modificado",
+      "license": "CC-BY-4.0",
+      "url": "https://datosabiertos.bogota.gov.co/dataset/sector-catastral",
+      "version": "2026-11"
+    }
   }
 }

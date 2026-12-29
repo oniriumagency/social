@@ -32,6 +32,10 @@ ODbL-1.0 (LICENSES/ODbL-1.0.txt): mapa de zonas / zone map
   Las fuentes y su atribución están en data/zones/manifest.json.
   Sources and their attribution are listed in data/zones/manifest.json.
 
+Unicode-3.0 (LICENSES/Unicode-3.0.txt): nombres de países de Unicode CLDR / country names from Unicode CLDR
+  tools/zone-pipeline/data/countries.json
+  data/zones/ (nombres de países / country names)
+
 Cualquier archivo no listado arriba (configuración de la raíz, CI, infra) es Apache-2.0.
 Any file not listed above (root configuration, CI, infra) is Apache-2.0.
 
