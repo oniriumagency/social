@@ -1,0 +1,8 @@
+{
+  "name": "Medellín",
+  "country": "CO",
+  "overture": "2026-12-16.0",
+  "bbox": [-75.72, 6.16, -75.47, 6.38],
+  "localities": 21,
+  "skip": ["Mestizal"]
+}

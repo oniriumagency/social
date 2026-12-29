@@ -1,8 +1,8 @@
 Social: licencias / licensing
 =============================
 
-Este repositorio usa dos licencias (decisión D-04, ADR-011).
-This repository uses two licenses (decision D-04, ADR-011).
+El código usa dos licencias (decisión D-04, ADR-011) y el mapa de zonas, una tercera (ADR-048).
+The code uses two licenses (decision D-04, ADR-011) and the zone map, a third one (ADR-048).
 
 Apache-2.0 (LICENSES/Apache-2.0.txt): protocolo, núcleo y SDK / protocol, core and SDK
   crates/social-crypto/
@@ -26,6 +26,11 @@ AGPL-3.0-only (LICENSES/AGPL-3.0.txt): servicios, nodo y aplicaciones / services
   crates/social-governor/
   crates/social-net/
   crates/social-storage/
+
+ODbL-1.0 (LICENSES/ODbL-1.0.txt): mapa de zonas / zone map
+  data/zones/
+  Las fuentes y su atribución están en data/zones/manifest.json.
+  Sources and their attribution are listed in data/zones/manifest.json.
 
 Cualquier archivo no listado arriba (configuración de la raíz, CI, infra) es Apache-2.0.
 Any file not listed above (root configuration, CI, infra) is Apache-2.0.

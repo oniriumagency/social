@@ -1,0 +1,12 @@
+{
+  "name": "Bogotá",
+  "country": "CO",
+  "overture": "2026-12-16.0",
+  "bbox": [-74.46, 3.72, -73.98, 4.84],
+  "localities": 20,
+  "skip": ["Bogotá ciudad"],
+  "rename": {
+    "Ciudad Bolivar": "Ciudad Bolívar",
+    "Santa Fé": "Santa Fe"
+  }
+}

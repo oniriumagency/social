@@ -5,7 +5,7 @@
 - **Fase actual:** F1 — Core social (alfa cerrada por invitación). G0 aprobada el 2026-12-11 (`G0-informe.md`).
 - **Siguiente compuerta:** G1
 - **País del piloto:** Colombia. Ciudad: Bogotá (D-01, confirmada el 2026-11-24)
-- **Última actualización:** 2026-12-27 (F1-T30 hecha)
+- **Última actualización:** 2026-12-28 (F1-T06 en curso)
 
 ## Estados
 
@@ -18,7 +18,8 @@
 | Spike S5 en Android, Apple, Linux y segundo dispositivo (no bloquea G0) | Un despliegue con HTTPS (decisión del responsable, 2026-11-26; `spikes/S5-llaves.md` §3.3) |
 | Spike S2 parcial (aceptado en G0): conexión directa válida, QUIC, consumo del relevo y alternativas de transferencia de bloques (no bloquea F1) | Antes de cerrar el diseño de F3 (`spikes/S2-red.md` §6) |
 | Spike S1 parcial (aceptado en G0): cédula, pasaporte 2026, segundo teléfono, cifras, legal, métodos sin NFC y catálogo (no bloquea F1) | Antes de F2 (`spikes/S1-humanidad.md` §8) |
-| F1-T06 (catálogo de zonas): dato oficial de IDECA y DANE, y sus licencias, incluida la ODbL del catálogo | Descarga del dato (bloqueada por la red del entorno) y consulta con el abogado (D-12) (`spikes/S3-zonas.md` §6) |
+| F1-T06 (catálogo de zonas): barrios oficiales de Bogotá | El responsable descarga el archivo del sector catastral: el portal rechaza la conexión desde el entorno |
+| Abrir la alfa: licencia del catálogo de zonas (ODbL, CC BY 4.0 y su mezcla) | Consulta con el abogado (decisión del responsable, 2026-12-28; D-12, `07` §2) |
 | Spike S4: macOS (no bloquea F1); la excepción de `mach` en `deny.toml` sigue hasta cerrarlo | F3 (decisión del responsable en G0) |
 | Proveedor de prueba de documento: ZKPassport sin auditoría pública frente a ADR-003 | Decisión del responsable antes de F1-T31 (`15` D-23) |
 | F1-T27 (preproducción): cifrado de la conexión con PostgreSQL, y rol de la pasarela con permiso para crear las particiones de `post_zones` | Decisión del responsable antes de F1-T27 (`15` D-24, ADR-025, `06` §9) |
@@ -57,7 +58,7 @@
 | F1-T03 | Ingesta | hecha | Claude Code | PR #30 | 2026-12-14 |
 | F1-T04 | Protocolo de verificación descentralizada | hecha (el formato de la lista de emisores espera a D-23) | Claude Code | [#32](https://github.com/oniriumagency/social/pull/32), [#33](https://github.com/oniriumagency/social/pull/33), [#34](https://github.com/oniriumagency/social/pull/34) | 2026-12-26 |
 | F1-T05 | Delegación de dispositivos | pendiente | | | |
-| F1-T06 | Catálogo de zonas v0 | pendiente | | | |
+| F1-T06 | Catálogo de zonas v0 | en curso: base mundial, Bogotá con sus 20 localidades y carga en la pasarela; faltan los barrios oficiales de Bogotá | Claude Code | `tarea/F1-T06-catalogo-de-zonas` | 2026-12-28 |
 | F1-T07 | `social-zones` | pendiente | | | |
 | F1-T08 | Feed por zona | pendiente | | | |
 | F1-T09 | Hilos, republicaciones y borrado | pendiente | | | |

@@ -19,6 +19,7 @@ pub mod server;
 pub mod state;
 pub mod store;
 pub mod telemetry;
+pub mod zones;
 
 pub use config::{Config, ConfigError, LogFormat};
 pub use db::{DbConfig, DbError};

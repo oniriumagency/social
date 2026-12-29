@@ -71,6 +71,7 @@ social/
 │   ├── emergency-key/         Llaves de emergencia y de arranque de la lista, sin conexión (ADR-034, ADR-045)
 │   ├── zone-pipeline/         Construcción del catálogo de zonas
 │   └── xtask/                 Tareas de mantenimiento en Rust
+├── data/zones/                Catálogo de zonas construido, con licencia ODbL (ADR-048)
 ├── third_party/               Copias de bibliotecas ajenas con cambios mínimos (ADR-041)
 ├── infra/
 │   ├── compose/               Docker Compose para desarrollo
@@ -111,6 +112,8 @@ Definidas en el `package.json` raíz. Son las únicas que usan humanos, agentes 
 | `pnpm test:vectors` | Vectores dorados en nativo, en WASM sobre Node y en WASM dentro de Chromium (Playwright). También las llaves, el alta y la renovación de `packages/app` en Chromium, con una passkey simulada. |
 | `pnpm test:e2e` | Playwright. |
 | `pnpm db:migrate` | Aplica las migraciones pendientes de `services/gateway/migrations` a la base de `DATABASE_URL` (`social-gateway migrate`). |
+| `pnpm db:zones` | Carga en la base de `DATABASE_URL` el catálogo de `data/zones` (`social-gateway zones`), tras comprobar su huella. |
+| `pnpm zones:fetch <ciudad>` / `pnpm zones:try <ciudad>` / `pnpm zones:build` | Descarga los límites de una ciudad de Overture Maps a `target/zones`; la construye y enseña el resumen sin escribir nada; reconstruye `data/zones` y su huella. |
 | `pnpm db:prepare` | Regenera `services/gateway/.sqlx`, los datos con los que las macros de `sqlx` verifican las consultas al compilar sin base de datos (`SQLX_OFFLINE` en `.cargo/config.toml`). Aplica antes las migraciones a la base de `DATABASE_URL`. `pnpm db:prepare --check` falla si la caché no coincide con el código, y forma parte de `pnpm check:rust`. |
 | `pnpm spec:gen` | Regenera `spec/schemas/` (esquemas JSON de la envoltura, de cada tipo y de cada clase de la lista, desde las tablas de `social-core`). También `spec/openapi/gateway.json`, desde las rutas de la pasarela; de ella salen al compilar los tipos de `packages/app`. `pnpm spec:check` comprueba que no hay diferencias y forma parte de `pnpm check`. |
 | `pnpm vectors:gen` | Regenera `spec/vectors/` desde `social-core`. Cambiar un vector existente es un cambio de protocolo y exige ADR. |

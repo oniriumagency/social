@@ -1,0 +1,7 @@
+{
+  "city": ["county"],
+  "locality": ["locality", "macrohood"],
+  "barrio": ["neighborhood"],
+  "min_locality_km2": 1,
+  "skip_prefixes": ["UPZ"]
+}

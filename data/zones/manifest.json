@@ -1,0 +1,41 @@
+{
+  "catalog": 1,
+  "license": "ODbL-1.0",
+  "sources": [
+    {
+      "name": "© OpenStreetMap contributors, Overture Maps Foundation",
+      "license": "ODbL-1.0",
+      "url": "https://docs.overturemaps.org/attribution/",
+      "version": "2026-12-16.0"
+    },
+    {
+      "name": "geoBoundaries",
+      "license": "CC-BY-4.0",
+      "url": "https://www.geoboundaries.org",
+      "version": "2026-12-16.0"
+    },
+    {
+      "name": "Unicode CLDR",
+      "license": "Unicode-3.0",
+      "url": "https://cldr.unicode.org",
+      "version": "49.1.0"
+    }
+  ],
+  "files": [
+    {
+      "name": "catalog.json",
+      "bytes": 113667,
+      "sha256": "38d6d7878f9783164d90e04323abc29187bdd697a2c6520809c4c50a80dda2ea"
+    },
+    {
+      "name": "8366e0fffffffff.bin",
+      "bytes": 208319,
+      "sha256": "99cad035993aff41432b0ab229d304eceb15d2408badbfa74d5b7cc5efa97d27"
+    },
+    {
+      "name": "8366e4fffffffff.bin",
+      "bytes": 47327,
+      "sha256": "0a480ad80cfaf00084e5b002be13e341280fb057cf0a601917712056aed88e07"
+    }
+  ]
+}

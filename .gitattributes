@@ -4,6 +4,9 @@
 # Copias de bibliotecas ajenas, byte a byte (scripts/check-third-party.mjs).
 third_party/** -text
 
+# Catálogo de zonas: su huella cubre los bytes exactos (ADR-048).
+data/zones/*.json -text
+
 *.png binary
 *.jpg binary
 *.jpeg binary
