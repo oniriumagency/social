@@ -20,7 +20,8 @@ fn zone_error(err: ZoneError) -> DbError {
     let detail = match err {
         ZoneError::Fingerprint => "el catálogo de zonas no es el que esta versión espera",
         ZoneError::FileMismatch => "la lista de zonas no coincide con su índice",
-        ZoneError::Format | ZoneError::TooLarge => "el catálogo de zonas no se entiende",
+        // Los de buscar una ubicación no salen al cargar.
+        _ => "el catálogo de zonas no se entiende",
     };
     DbError {
         code: err.code(),

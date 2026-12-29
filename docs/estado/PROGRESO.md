@@ -5,7 +5,7 @@
 - **Fase actual:** F1 — Core social (alfa cerrada por invitación). G0 aprobada el 2026-12-11 (`G0-informe.md`).
 - **Siguiente compuerta:** G1
 - **País del piloto:** Colombia. Ciudad: Bogotá (D-01, confirmada el 2026-11-24)
-- **Última actualización:** 2026-12-29 (F1-T06 en revisión)
+- **Última actualización:** 2026-12-29 (F1-T07 en revisión)
 
 ## Estados
 
@@ -57,8 +57,8 @@
 | F1-T03 | Ingesta | hecha | Claude Code | PR #30 | 2026-12-14 |
 | F1-T04 | Protocolo de verificación descentralizada | hecha (el formato de la lista de emisores espera a D-23) | Claude Code | [#32](https://github.com/oniriumagency/social/pull/32), [#33](https://github.com/oniriumagency/social/pull/33), [#34](https://github.com/oniriumagency/social/pull/34) | 2026-12-26 |
 | F1-T05 | Delegación de dispositivos | pendiente | | | |
-| F1-T06 | Catálogo de zonas v0 | en revisión: parte 1 fusionada (#53); parte 2, barrios oficiales de Bogotá | Claude Code | `tarea/F1-T06-barrios-de-bogota` | 2026-12-29 |
-| F1-T07 | `social-zones` | pendiente | | | |
+| F1-T06 | Catálogo de zonas v0 | hecha | Claude Code | [#53](https://github.com/oniriumagency/social/pull/53), [#54](https://github.com/oniriumagency/social/pull/54) | 2026-12-29 |
+| F1-T07 | `social-zones` | en revisión | Claude Code | `tarea/F1-T07-zona-en-el-dispositivo` | 2026-12-29 |
 | F1-T08 | Feed por zona | pendiente | | | |
 | F1-T09 | Hilos, republicaciones y borrado | pendiente | | | |
 | F1-T10 | Seguimiento, reacciones y perfil | pendiente | | | |

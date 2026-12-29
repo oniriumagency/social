@@ -1,4 +1,5 @@
-// Un navegador de verdad (Chromium) con la app y un nodo de mentira, para probar la lista.
+// Un navegador de verdad (Chromium) con la app y un servidor de mentira, para probar la lista
+// y las zonas.
 
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -12,17 +13,21 @@ const FILE = /^\/(app|core)\/src\/(generated\/)?[a-z_]+\.(ts|js|wasm)$/;
 
 const page = `<!doctype html><meta charset="utf-8"><title>lista</title>
 <script type="importmap">{"imports":{
-  "@social/core":"/core/src/index.ts","@social/core/membership":"/core/src/membership.ts"
+  "@social/core":"/core/src/index.ts","@social/core/membership":"/core/src/membership.ts",
+  "@social/core/zones":"/core/src/zones.ts"
 }}</script>
 <script type="module">
   import { createInvitations } from "/app/src/invitations.ts";
   import { createKeyring } from "/app/src/keyring.ts";
   import { createListMembership } from "/app/src/list.ts";
+  import { createZoneFinder } from "/app/src/zones.ts";
   import { loadMembership } from "@social/core/membership";
   const node = (now) => ({ baseUrl: location.origin, now: () => now });
   window.keyring = createKeyring();
   window.membership = (now, witnesses) => createListMembership({ ...node(now), witnesses });
   window.invitations = (now, keys) => createInvitations({ ...node(now), ...keys });
+  window.zones = (crowded) =>
+    createZoneFinder({ baseUrl: location.origin, crowded: async () => crowded });
   window.loadMembership = loadMembership;
 </script>`;
 
@@ -45,10 +50,16 @@ export async function membershipVectors() {
 
 /**
  * Abre la app. `node` es lo que contesta el nodo en cada momento: sus cortes, qué hace con
- * una entrada y los paquetes que guarda.
+ * una entrada, los paquetes que guarda y los de zonas.
  */
 export async function openApp() {
-  const node = { cuts: {}, deliver: undefined, boxes: new Map(), store: undefined };
+  const node = {
+    cuts: {},
+    deliver: undefined,
+    boxes: new Map(),
+    store: undefined,
+    packs: new Map(),
+  };
   const requests = [];
   const server = createServer(async (req, res) => {
     const path = req.url ?? "/";
@@ -61,6 +72,13 @@ export async function openApp() {
       for await (const chunk of req) chunks.push(chunk);
       const bytes = Buffer.concat(chunks);
       const name = path.split("/").at(-1);
+      if (path.startsWith("/v1/zones/packs/")) {
+        requests.push({ path });
+        const pack = node.packs.get(path);
+        if (pack === undefined) return void refuse(404, "E_NOT_FOUND")(res);
+        res.writeHead(200, { "content-type": "application/octet-stream" }).end(pack);
+        return;
+      }
       if (path.startsWith("/v1/invites/")) {
         requests.push({ path, method: req.method });
         if (req.method === "PUT") {

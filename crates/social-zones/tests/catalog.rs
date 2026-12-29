@@ -38,6 +38,11 @@ fn every_file_matches_the_index() {
 }
 
 #[test]
+fn the_program_carries_the_published_index() {
+    assert_eq!(Manifest::bundled().unwrap(), published().0);
+}
+
+#[test]
 fn zones_form_one_tree() {
     let (_, zones) = published();
     let by_id: BTreeMap<&str, &ZoneRecord> = zones.iter().map(|z| (z.id.as_str(), z)).collect();
