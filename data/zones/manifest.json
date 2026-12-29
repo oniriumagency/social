@@ -1,5 +1,5 @@
 {
-  "catalog": 1,
+  "catalog": 2,
   "license": "ODbL-1.0",
   "sources": [
     {
@@ -19,23 +19,29 @@
       "license": "Unicode-3.0",
       "url": "https://cldr.unicode.org",
       "version": "49.1.0"
+    },
+    {
+      "name": "Unidad Administrativa Especial de Catastro Distrital de Bogotá (IDECA), sector catastral, modificado",
+      "license": "CC-BY-4.0",
+      "url": "https://datosabiertos.bogota.gov.co/dataset/sector-catastral",
+      "version": "2026-11"
     }
   ],
   "files": [
     {
       "name": "catalog.json",
-      "bytes": 113667,
-      "sha256": "38d6d7878f9783164d90e04323abc29187bdd697a2c6520809c4c50a80dda2ea"
+      "bytes": 192315,
+      "sha256": "3ee12994be77c4748d4a0cd831ad6f7dd3b91bc16aff7984d9fa9b970018be22"
     },
     {
       "name": "8366e0fffffffff.bin",
-      "bytes": 208319,
-      "sha256": "99cad035993aff41432b0ab229d304eceb15d2408badbfa74d5b7cc5efa97d27"
+      "bytes": 244576,
+      "sha256": "73714db88cd04153ce158a2200c6f803fc3c3237e35509eccbc8d756015106f2"
     },
     {
       "name": "8366e4fffffffff.bin",
-      "bytes": 47327,
-      "sha256": "0a480ad80cfaf00084e5b002be13e341280fb057cf0a601917712056aed88e07"
+      "bytes": 79688,
+      "sha256": "e01f6c7e8e0333ef26a37ba56dbfd84dcd79fb73235440b7fc47edc69ffd112a"
     }
   ]
 }

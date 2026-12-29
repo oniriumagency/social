@@ -10,7 +10,7 @@ use std::process::ExitCode;
 
 use serde::de::DeserializeOwned;
 use social_zones::{MANIFEST_FILE, Manifest, Source};
-use zone_pipeline::config::{City, Country, Published, Rule};
+use zone_pipeline::config::{City, Country, Official, Published, Rule};
 use zone_pipeline::{BuildError, build, context};
 
 fn root() -> PathBuf {
@@ -35,10 +35,40 @@ fn build_city(slug: &str) -> Result<(City, build::BuiltCity), BuildError> {
             "faltan los límites de {slug}: ejecuta «pnpm zones:fetch {slug}»"
         )));
     }
-    let built = build::city(&cfg, &rule, &read_text(&input)?)?;
+    let boundaries = read_text(&input)?;
+    let built = if let Some(official) = &cfg.official {
+        let geojson = read_official(official)?;
+        let words = read_json(&format!("cities/{}", official.words))?;
+        let data = build::OfficialData {
+            geojson: &geojson,
+            words: &words,
+        };
+        build::city(&cfg, &rule, &boundaries, Some(&data))?
+    } else {
+        build::city(&cfg, &rule, &boundaries, None)?
+    };
     let stats = serde_json::to_string(&built.stats).map_err(context(slug))?;
     eprintln!("{}: {stats}", cfg.name);
     Ok((cfg, built))
+}
+
+/// Lee el archivo oficial, solo si es el que se revisó.
+fn read_official(official: &Official) -> Result<String, BuildError> {
+    let path = root().join("target/zones").join(&official.file);
+    if !path.exists() {
+        return Err(BuildError(format!(
+            "falta target/zones/{}: descárgalo de {}",
+            official.file, official.source.url
+        )));
+    }
+    let text = read_text(&path)?;
+    if Manifest::fingerprint(text.as_bytes()) != official.sha256 {
+        return Err(BuildError(format!(
+            "{}: no es el archivo revisado",
+            official.file
+        )));
+    }
+    Ok(text)
 }
 
 fn sources(overture: &str) -> Vec<Source> {
@@ -73,9 +103,11 @@ fn sources(overture: &str) -> Vec<Source> {
 fn run(slugs: &[String], version: u32, out: &Path) -> Result<String, BuildError> {
     let mut cities = Vec::new();
     let mut releases = Vec::new();
+    let mut official = Vec::new();
     for slug in slugs {
         let (cfg, built) = build_city(slug)?;
         releases.push(cfg.overture);
+        official.extend(cfg.official.map(|o| o.source));
         cities.push(built);
     }
     releases.sort();
@@ -86,7 +118,9 @@ fn run(slugs: &[String], version: u32, out: &Path) -> Result<String, BuildError>
         ));
     };
     let ladder = build::ladder(&read_json::<Vec<Country>>("data/countries.json")?)?;
-    let files = build::catalog(version, &ladder, &cities, sources(release))?;
+    let mut sources = sources(release);
+    sources.append(&mut official);
+    let files = build::catalog(version, &ladder, &cities, sources)?;
 
     fs::create_dir_all(out).map_err(context("carpeta de salida"))?;
     // Los paquetes de una construcción anterior no se mezclan con esta.

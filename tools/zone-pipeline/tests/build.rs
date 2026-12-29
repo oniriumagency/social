@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use h3o::{CellIndex, LatLng, Resolution};
 use serde_json::{Value, json};
 use social_zones::{CATALOG_FILE, MANIFEST_FILE, Manifest, Pack, ZoneRecord};
-use zone_pipeline::build::{self, zone_id};
+use zone_pipeline::build::{self, OfficialData, zone_id};
 use zone_pipeline::config::{City, Country, Rule};
 
 /// Rectángulo en grados: oeste, sur, este, norte.
@@ -92,7 +92,7 @@ fn ladder() -> Vec<ZoneRecord> {
 }
 
 fn files() -> BTreeMap<String, Vec<u8>> {
-    let city = build::city(&city_config(2), &rule(), &geojson(&boundaries())).unwrap();
+    let city = build::city(&city_config(2), &rule(), &geojson(&boundaries()), None).unwrap();
     build::catalog(7, &ladder(), &[city], vec![])
         .unwrap()
         .into_iter()
@@ -146,7 +146,7 @@ fn resolves_every_level() {
 
 #[test]
 fn every_cell_belongs_to_one_zone() {
-    let city = build::city(&city_config(2), &rule(), &geojson(&boundaries())).unwrap();
+    let city = build::city(&city_config(2), &rule(), &geojson(&boundaries()), None).unwrap();
     let packs = packs(&files());
     let mut cells: Vec<u64> = packs.iter().flat_map(|p| p.cells().to_vec()).collect();
     assert_eq!(cells.len(), city.stats.city_cells);
@@ -178,7 +178,7 @@ fn a_barrio_too_small_for_a_cell_keeps_its_locality() {
 fn the_result_is_reproducible() {
     let mut reversed = boundaries();
     reversed.reverse();
-    let city = build::city(&city_config(2), &rule(), &geojson(&reversed)).unwrap();
+    let city = build::city(&city_config(2), &rule(), &geojson(&reversed), None).unwrap();
     let again: BTreeMap<_, _> = build::catalog(7, &ladder(), &[city], vec![])
         .unwrap()
         .into_iter()
@@ -188,7 +188,7 @@ fn the_result_is_reproducible() {
 
 #[test]
 fn unexpected_localities_stop_the_build() {
-    let err = build::city(&city_config(3), &rule(), &geojson(&boundaries()))
+    let err = build::city(&city_config(3), &rule(), &geojson(&boundaries()), None)
         .err()
         .unwrap();
     assert!(
@@ -196,7 +196,7 @@ fn unexpected_localities_stop_the_build() {
         "{err}"
     );
     let without_city = geojson(&boundaries()[1..]);
-    assert!(build::city(&city_config(2), &rule(), &without_city).is_err());
+    assert!(build::city(&city_config(2), &rule(), &without_city, None).is_err());
 }
 
 #[test]
@@ -207,4 +207,80 @@ fn country_table_is_complete() {
     assert_eq!(countries.len(), 250);
     let zones = build::ladder(&countries).unwrap();
     assert_eq!(zones.len(), 1 + 7 + 250);
+}
+
+fn sector(code: &str, name: &str, [w, s, e, n]: [f64; 4]) -> Value {
+    json!({
+        "type": "Feature",
+        "geometry": {"type": "Polygon", "coordinates": [[[w, s], [e, s], [e, n], [w, n], [w, s]]]},
+        "properties": {"CODIGO": code, "NOMBRE": name},
+    })
+}
+
+#[test]
+fn official_barrios_replace_the_others() {
+    let mut cfg = city_config(2);
+    cfg.official = Some(
+        serde_json::from_value(json!({
+            "file": "x", "sha256": "x", "code": "CODIGO", "name": "NOMBRE",
+            "id_prefix": "oficial:", "words": "x",
+            "source": {"name": "x", "license": "x", "url": "x", "version": "x"},
+        }))
+        .unwrap(),
+    );
+    let sectors = geojson(&[
+        // Dos trozos pegados son un barrio; el tercero, lejos, es otro.
+        sector("3", "EL JARDIN", [-29.96, 10.01, -29.94, 10.03]),
+        sector("2", "EL JARDIN", [-29.98, 10.01, -29.96, 10.03]),
+        sector("9", "EL JARDIN", [-29.98, 10.15, -29.96, 10.17]),
+        // En otra localidad el nombre se puede repetir.
+        sector("5", "EL JARDIN", [-29.88, 10.01, -29.86, 10.03]),
+        sector("7", "FUERA", [-29.7, 10.01, -29.68, 10.03]),
+    ]);
+    let words = BTreeMap::from([("JARDIN".to_owned(), "Jardín".to_owned())]);
+    let data = OfficialData {
+        geojson: &sectors,
+        words: &words,
+    };
+    let base = geojson(&boundaries());
+    let built = build::city(&cfg, &rule(), &base, Some(&data)).unwrap();
+    assert_eq!(built.stats.barrios, 3);
+    let files = build::catalog(7, &ladder(), &[built], vec![])
+        .unwrap()
+        .into_iter()
+        .collect();
+    let packs = packs(&files);
+    let at = |lat, lng| resolve(&packs, lat, lng)[..2].to_vec();
+    assert_eq!(at(10.02, -29.97), ["El Jardín", "Oeste"]);
+    assert_eq!(at(10.02, -29.95), ["El Jardín", "Oeste"]);
+    assert_eq!(at(10.16, -29.97), ["El Jardín (2)", "Oeste"]);
+    assert_eq!(at(10.02, -29.87), ["El Jardín", "Este"]);
+    let ids: Vec<&str> = packs
+        .iter()
+        .filter_map(|p| p.zone(&zone_id("oficial:2")))
+        .map(|z| z.names["es"].as_str())
+        .collect();
+    assert!(ids.contains(&"El Jardín"));
+    // Sin el archivo oficial no se construye con los de Overture sin avisar.
+    assert!(build::city(&cfg, &rule(), &base, None).is_err());
+}
+
+#[test]
+fn official_names_are_spelled() {
+    let words = BTreeMap::from([
+        ("JARDIN".to_owned(), "Jardín".to_owned()),
+        ("PENA".to_owned(), "Peña".to_owned()),
+    ]);
+    for (raw, good) in [
+        ("JARDIN DE LA PENA II", "Jardín de la Peña II"),
+        ("LA PEÑA", "La Peña"),
+        ("El UVAL I", "El Uval I"),
+        ("JUAN REY (LA PAZ)", "Juan Rey (La Paz)"),
+        ("SALITRE NOR-ORIENTAL", "Salitre Nor-Oriental"),
+        ("TIMIZA B", "Timiza B"),
+        ("BOSA 37", "Bosa 37"),
+        ("JUAN XXIII", "Juan XXIII"),
+    ] {
+        assert_eq!(build::spell(raw, &words), good);
+    }
 }

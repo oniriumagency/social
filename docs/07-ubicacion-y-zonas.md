@@ -45,7 +45,7 @@ El piloto es Colombia, con Bogotá como ciudad por defecto (`15` D-01). Las fuen
 
 - **El diseño se mantiene:** tabla de celda H3 r9 a zona, paquetes por celda r3 y barrio sintético de respaldo. La búsqueda en WASM tarda unos 2 µs por punto, y el paquete de Bogotá pesa unos 30 KB con gzip.
 - **Ciudad y localidad están completas** con datos abiertos: las 20 localidades cubren el 99,4 % de la ciudad.
-- **El barrio no está cubierto** con datos abiertos globales, que solo cubren el 1,7 %. Hace falta el dato oficial de IDECA, con el sector catastral como geometría y el nombre de uso común del barrio. Mientras tanto, la precisión por defecto en Bogotá es la **localidad** (R4).
+- **El barrio no está cubierto** con datos abiertos globales, que solo cubren el 1,7 %. Con el sector catastral oficial, añadido en F1-T06, la cobertura sube al 99,5 % de las celdas. La precisión por defecto en Bogotá sigue siendo la **localidad** (R4).
 - En los bordes, el 96,7 % de los puntos resuelve la misma localidad que la geometría; el resto está a menos de una celda del borde.
 
 | Nivel | En Colombia | Fuente |
@@ -53,12 +53,14 @@ El piloto es Colombia, con Bogotá como ciudad por defecto (`15` D-01). Las fuen
 | 2 País | Colombia (`CO`) | ISO 3166-1 |
 | 3 Ciudad | **Municipio o distrito.** Bogotá D.C. es una sola ciudad. | Overture Maps (geoBoundaries) |
 | 4 Localidad | **Localidad** en Bogotá (Chapinero, Suba, Kennedy). **Comuna o corregimiento** en ciudades como Medellín y Cali. Se omite en los municipios que no tienen esta división. | Overture Maps |
-| 5 Barrio | Barrio. En Bogotá, el barrio o sector catastral. | En Bogotá, el sector catastral oficial (pendiente de añadir); en las demás, Overture Maps donde tenga el barrio |
+| 5 Barrio | Barrio. En Bogotá, el barrio o sector catastral. | En Bogotá, el sector catastral oficial; en las demás, Overture Maps donde tenga el barrio |
 
 - **El departamento no es un nivel de feed.** Se guarda como atributo de la ciudad para desambiguar la búsqueda, porque hay municipios con el mismo nombre en departamentos distintos.
 - **Las divisiones de planeamiento de Bogotá** (unidades entre la localidad y el barrio) no se usan en la versión 1: la gente no se identifica con ellas.
 - **Zonas rurales y veredas:** sin dato fiable de barrio, se usa el barrio sintético por celda H3, que cuelga de su localidad («Suba, sector 3»).
-- **Nombres:** se guarda el nombre oficial y, cuando exista, el nombre de uso común.
+- **Nombres:** el dato oficial de Bogotá viene en mayúsculas, sin tildes ni eñes. Se restauran con una lista de palabras revisable, `tools/zone-pipeline/cities/bogota.words.json`; las demás diferencias de ortografía se dejan como están.
+- **Barrios repetidos:** los trozos pegados con el mismo nombre se unen. Si dos barrios separados de una localidad se llaman igual, el segundo se numera: «Bolivia (2)».
+- **Barrios sin celda:** unos 115 barrios de Bogotá son tan pequeños que no contienen el centro de ninguna celda. La ubicación no los sugiere; se pueden elegir a mano.
 - El catálogo v0 de F1 cubre Bogotá completa y la escalera país, continente y global. Las demás ciudades se añaden una a una, alineadas con el lanzamiento (`01` §5).
 
 ## 3. Reglas de privacidad

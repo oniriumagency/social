@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use geo::{ChamberlainDuquetteArea, InteriorPoint, MultiPolygon};
+use geo::{ChamberlainDuquetteArea, InteriorPoint, Intersects, MultiPolygon};
 use h3o::geom::{ContainmentMode, TilerBuilder};
 use h3o::{CellIndex, LatLng, Resolution};
 use serde::Serialize;
@@ -11,7 +11,7 @@ use social_zones::{
     CATALOG_FILE, CELL_RES, FileEntry, MANIFEST_FILE, Manifest, PACK_RES, Pack, Source, ZoneRecord,
 };
 
-use crate::config::{City, Country, Rule};
+use crate::config::{City, Country, Official, Rule};
 use crate::{BuildError, context};
 
 /// Resolución de los sectores de respaldo (`docs/07` §7).
@@ -159,7 +159,125 @@ impl Boundary {
     }
 }
 
+/// Barrios oficiales ya leídos: su archivo y la ortografía de sus palabras.
+pub struct OfficialData<'a> {
+    /// Contenido del archivo, en GeoJSON con coordenadas geográficas.
+    pub geojson: &'a str,
+    /// Palabra en mayúsculas y sin tildes → como se escribe.
+    pub words: &'a BTreeMap<String, String>,
+}
+
+/// Tipo interno de los barrios oficiales: no coincide con ninguno de Overture.
+const OFFICIAL: &str = "official";
+
+/// Escribe un nombre que viene en mayúsculas y sin tildes: «JARDIN DEL RIO II» → «Jardín del Río II».
+#[must_use]
+pub fn spell(raw: &str, words: &BTreeMap<String, String>) -> String {
+    let one = |word: &str, first: bool| {
+        let upper = word.to_uppercase();
+        if let Some(known) = words.get(&upper) {
+            return known.clone();
+        }
+        let small = ["DE", "DEL", "EL", "LA", "LAS", "LOS", "O", "Y"].contains(&upper.as_str());
+        if small && !first {
+            return upper.to_lowercase();
+        }
+        let roman = upper.chars().all(|c| "IVX".contains(c));
+        if roman || upper.chars().count() == 1 {
+            return upper;
+        }
+        let mut chars = upper.chars();
+        chars
+            .next()
+            .map(|c| c.to_string() + &chars.as_str().to_lowercase())
+            .unwrap_or_default()
+    };
+    let mut out = String::new();
+    for token in raw.split_whitespace() {
+        let first = out.is_empty();
+        if !first {
+            out.push(' ');
+        }
+        let (open, rest) = token.strip_prefix('(').map_or(("", token), |r| ("(", r));
+        let (rest, close) = rest.strip_suffix(')').map_or((rest, ""), |r| (r, ")"));
+        let parts: Vec<String> = rest
+            .split('-')
+            .enumerate()
+            .map(|(i, p)| one(p, first || !open.is_empty() || i > 0))
+            .collect();
+        out.push_str(open);
+        out.push_str(&parts.join("-"));
+        out.push_str(close);
+    }
+    out
+}
+
+fn read_official(cfg: &Official, data: &OfficialData<'_>) -> Result<Vec<Boundary>, BuildError> {
+    let mut out = read_features(data.geojson, |text| {
+        Ok((
+            format!("{}{}", cfg.id_prefix, text(&cfg.code)?),
+            OFFICIAL.to_owned(),
+            spell(&text(&cfg.name)?, data.words),
+        ))
+    })?;
+    // Orden fijo, para que el resultado no dependa del orden del archivo.
+    out.sort_by(|a, b| a.source_id.cmp(&b.source_id));
+    Ok(join_neighbours(out))
+}
+
+/// El dato oficial parte algunos barrios en trozos pegados y con el mismo nombre: son uno solo,
+/// con el identificador del primero.
+fn join_neighbours(all: Vec<Boundary>) -> Vec<Boundary> {
+    let mut out: Vec<Boundary> = Vec::with_capacity(all.len());
+    for mut b in all {
+        // Un trozo puede unir a dos que hasta ahora no se tocaban.
+        while let Some(at) = out
+            .iter()
+            .position(|o| o.name == b.name && o.shape.intersects(&b.shape))
+        {
+            let mut first = out.remove(at);
+            first.shape.0.append(&mut b.shape.0);
+            b = first;
+        }
+        out.push(b);
+    }
+    out.sort_by(|a, b| a.source_id.cmp(&b.source_id));
+    out
+}
+
+/// Numera los barrios que se llaman igual en la misma localidad: «Bolivia» y «Bolivia (2)».
+fn number_repeated(zones: &mut [Zone]) {
+    let mut seen: BTreeMap<(Option<String>, String), usize> = BTreeMap::new();
+    for z in zones {
+        for name in z.record.names.values_mut() {
+            let n = seen
+                .entry((z.record.parent.clone(), name.clone()))
+                .or_default();
+            *n += 1;
+            if *n > 1 {
+                *name = format!("{name} ({n})");
+            }
+        }
+    }
+}
+
 fn read(geojson: &str) -> Result<Vec<Boundary>, BuildError> {
+    read_features(geojson, |text| {
+        Ok((
+            format!("overture:{}", text("division_id")?),
+            text("subtype")?,
+            text("name")?,
+        ))
+    })
+}
+
+type Text<'a> = dyn Fn(&str) -> Result<String, BuildError> + 'a;
+
+/// Lee los límites. `fields` da el identificador de origen, el tipo y el nombre de cada uno.
+fn read_features(
+    geojson: &str,
+    fields: impl Fn(&Text<'_>) -> Result<(String, String, String), BuildError>,
+) -> Result<Vec<Boundary>, BuildError> {
     let fc = geojson
         .parse::<geojson::FeatureCollection>()
         .map_err(context("GeoJSON"))?;
@@ -171,7 +289,7 @@ fn read(geojson: &str) -> Result<Vec<Boundary>, BuildError> {
                 .map(ToOwned::to_owned)
                 .ok_or_else(|| BuildError(format!("a un límite le falta «{key}»")))
         };
-        let (source_id, subtype, name) = (text("division_id")?, text("subtype")?, text("name")?);
+        let (source_id, subtype, name) = fields(&text)?;
         let geometry = f
             .geometry
             .ok_or_else(|| BuildError(format!("{name}: sin geometría")))?;
@@ -181,7 +299,7 @@ fn read(geojson: &str) -> Result<Vec<Boundary>, BuildError> {
             _ => return Err(BuildError(format!("{name}: no es un polígono"))),
         };
         out.push(Boundary {
-            source_id: format!("overture:{source_id}"),
+            source_id,
             subtype,
             name,
             shape,
@@ -255,9 +373,24 @@ fn main_owner(cells: &BTreeSet<CellIndex>, owner: &BTreeMap<CellIndex, usize>) -
 ///
 /// # Errors
 /// Si no aparece la ciudad, o si las localidades no son las que se esperan.
-pub fn city(cfg: &City, rule: &Rule, geojson: &str) -> Result<BuiltCity, BuildError> {
+pub fn city(
+    cfg: &City,
+    rule: &Rule,
+    geojson: &str,
+    official: Option<&OfficialData<'_>>,
+) -> Result<BuiltCity, BuildError> {
+    let official = match (&cfg.official, official) {
+        (Some(cfg), Some(data)) => Some(read_official(cfg, data)?),
+        (None, None) => None,
+        _ => return Err(BuildError(format!("{}: barrios oficiales", cfg.name))),
+    };
+    let barrio_types = match official {
+        Some(_) => vec![OFFICIAL.to_owned()],
+        None => rule.barrio.clone(),
+    };
     let boundaries: Vec<Boundary> = read(geojson)?
         .into_iter()
+        .chain(official.into_iter().flatten())
         .filter(|b| {
             !b.name.trim().is_empty()
                 && !cfg.skip.contains(&b.name)
@@ -333,20 +466,21 @@ pub fn city(cfg: &City, rule: &Rule, geojson: &str) -> Result<BuiltCity, BuildEr
     let mut barrios_without_cells = 0;
     for b in boundaries
         .iter()
-        .filter(|b| rule.barrio.contains(&b.subtype))
+        .filter(|b| barrio_types.contains(&b.subtype))
     {
         let inner = b.inner_cell()?;
-        if !city_cells.contains(&inner) {
-            continue;
-        }
         let mut cells = b.cells()?;
         cells.retain(|c| city_cells.contains(c));
+        if cells.is_empty() && !city_cells.contains(&inner) {
+            continue;
+        }
         barrios_without_cells += usize::from(cells.is_empty());
         let parent = main_owner(&cells, &locality_of)
             .or_else(|| locality_of.get(&inner).copied())
             .map_or_else(|| city_id.clone(), |z| zones[z].record.id.clone());
         zones.push(zone(b, 5, parent, cells));
     }
+    number_repeated(&mut zones[first_barrio..]);
     let barrios = zones.len() - first_barrio;
     let mut leaf = owners(&zones, first_barrio..zones.len());
     let cells_with_barrio = leaf.len();
