@@ -25,13 +25,13 @@ El catálogo es un conjunto de datos versionado que construye `tools/zone-pipeli
 ```json
 { "id": "z_3k9dq7m2x4pa", "level": 5, "parent": "z_8f2m...",
   "names": { "es": "Chapinero Alto" }, "country": "CO",
-  "source": "overture:…" }
+  "source": "admin" }
 ```
 
-- `id` es opaco y estable entre versiones: `z_` más 60 bits en base32 del hash del identificador de origen (`source`). Cambiar la fuente de una zona cambia su `id`: la fuente de una ciudad se fija antes de abrirla.
+- `id` es opaco y estable entre versiones: `z_` más 60 bits en base32 del hash del identificador de origen (por ejemplo, el de Overture). `source` solo dice el tipo: `admin` si es un límite real, `h3` si es un sector de respaldo y `fixed` si es una tabla. Cambiar la fuente de una zona cambia su `id`: la fuente de una ciudad se fija antes de abrirla.
 - Si una zona se divide o se fusiona, una tabla de alias mantiene válidas las publicaciones antiguas.
 - Cada zona guarda su **cobertura**: el conjunto compactado de celdas H3 de resolución 9 (unos 0,1 km²) que la componen. Se calcula una sola vez en el pipeline.
-- **Fuentes y licencias.** Overture Maps «divisions» (ODbL 1.0, porque deriva de OpenStreetMap), geoBoundaries (CC BY 4.0) y los nombres de países de Unicode CLDR. El dato oficial de Bogotá, sector catastral y localidad, se publica como CC BY 4.0 en `datosabiertos.bogota.gov.co`. **El catálogo se publica con licencia ODbL** y su índice lleva la atribución de cada fuente, que la app debe mostrar.
+- **Fuentes y licencias.** Overture Maps «divisions» (ODbL 1.0, porque deriva de OpenStreetMap), geoBoundaries (CC BY 4.0) y los nombres de países de Unicode CLDR. El dato oficial de Bogotá, sector catastral y localidad, se publica como CC BY 4.0 en `datosabiertos.bogota.gov.co`. **El catálogo se publica con licencia ODbL** y su índice lleva la atribución de cada fuente, que la app debe mostrar donde enseñe zonas (F1-T19).
 - **Consulta legal.** El responsable decidió el 2026-12-28 construir el catálogo sin esperar al abogado. **Nadie entra a la alfa sin esa consulta** (D-12): si basta con esa atribución, si se puede publicar el catálogo derivado y si se puede mezclar ODbL con CC BY 4.0.
 - **Añadir una ciudad** es escribir su archivo en `tools/zone-pipeline/cities/`. Cada país tiene una regla en `countries/`, porque la misma escala tiene un tipo distinto en cada uno. Si el número de localidades no es el esperado, la construcción se detiene.
 

@@ -58,7 +58,7 @@
 | F1-T03 | Ingesta | hecha | Claude Code | PR #30 | 2026-12-14 |
 | F1-T04 | Protocolo de verificación descentralizada | hecha (el formato de la lista de emisores espera a D-23) | Claude Code | [#32](https://github.com/oniriumagency/social/pull/32), [#33](https://github.com/oniriumagency/social/pull/33), [#34](https://github.com/oniriumagency/social/pull/34) | 2026-12-26 |
 | F1-T05 | Delegación de dispositivos | pendiente | | | |
-| F1-T06 | Catálogo de zonas v0 | en curso: base mundial, Bogotá con sus 20 localidades y carga en la pasarela; faltan los barrios oficiales de Bogotá | Claude Code | `tarea/F1-T06-catalogo-de-zonas` | 2026-12-28 |
+| F1-T06 | Catálogo de zonas v0 | en curso: parte 1 fusionada (base mundial, #53); faltan los barrios oficiales de Bogotá | Claude Code | `tarea/F1-T06-barrios-de-bogota` | 2026-12-28 |
 | F1-T07 | `social-zones` | pendiente | | | |
 | F1-T08 | Feed por zona | pendiente | | | |
 | F1-T09 | Hilos, republicaciones y borrado | pendiente | | | |

@@ -67,7 +67,7 @@ impl Pack {
         Ok(out)
     }
 
-    /// Lee un paquete. Antes hay que comprobarlo con [`crate::Manifest::check`].
+    /// Lee un paquete sin comprobar su origen. Los programas usan [`crate::Manifest::pack`].
     ///
     /// # Errors
     /// [`ZoneError::Format`] si no es válido.
