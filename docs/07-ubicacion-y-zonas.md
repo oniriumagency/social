@@ -59,7 +59,7 @@ El piloto es Colombia, con Bogotá como ciudad por defecto (`15` D-01). Las fuen
 - **Las divisiones de planeamiento de Bogotá** (unidades entre la localidad y el barrio) no se usan en la versión 1: la gente no se identifica con ellas.
 - **Zonas rurales y veredas:** sin dato fiable de barrio, se usa el barrio sintético por celda H3, que cuelga de su localidad («Suba, sector 3»).
 - **Nombres:** el dato oficial de Bogotá viene en mayúsculas, sin tildes ni eñes. Se restauran con una lista de palabras revisable, `tools/zone-pipeline/cities/bogota.words.json`; las demás diferencias de ortografía se dejan como están.
-- **Barrios repetidos:** los trozos pegados con el mismo nombre se unen. Si dos barrios separados de una localidad se llaman igual, el segundo se numera: «Bolivia (2)».
+- **Barrios repetidos:** los trozos pegados con el mismo nombre se unen. Si estaban en dos localidades, el barrio unido queda en la que contiene más celdas suyas. Si dos barrios separados de una localidad se llaman igual, el segundo se numera: «Bolivia (2)».
 - **Barrios sin celda:** unos 115 barrios de Bogotá son tan pequeños que no contienen el centro de ninguna celda. La ubicación no los sugiere; se pueden elegir a mano.
 - El catálogo v0 de F1 cubre Bogotá completa y la escalera país, continente y global. Las demás ciudades se añaden una a una, alineadas con el lanzamiento (`01` §5).
 
