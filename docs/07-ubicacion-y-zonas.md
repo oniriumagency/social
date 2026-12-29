@@ -67,7 +67,7 @@ El piloto es Colombia, con Bogotá como ciudad por defecto (`15` D-01). Las fuen
 
 | Regla | Detalle |
 | :-- | :-- |
-| **R1. Resolución local** | La conversión de coordenadas a zona ocurre en el dispositivo. El tipo `Coordinates` del núcleo no se puede serializar ni registrar. |
+| **R1. Resolución local** | La conversión de coordenadas a zona ocurre en el dispositivo. El tipo `Coordinates` de `social-zones` no se puede serializar ni registrar, y solo guarda la celda de resolución 9, no la latitud ni la longitud. |
 | **R2. Zona fija por defecto** | En la bienvenida el usuario elige su zona. Puede dar permiso de ubicación una sola vez para recibir una sugerencia, o elegirla a mano. Las publicaciones usan esa zona hasta que la cambie. |
 | **R3. Ubicación en vivo opcional** | Apagada por defecto. Si se activa, la zona se recalcula al publicar y el modo es `live`. |
 | **R4. Precisión por defecto** | Localidad; si no existe, ciudad. Barrio es opcional, por publicación o como ajuste. |
@@ -86,24 +86,28 @@ La actividad de cada zona se publica solo por intervalos (por ejemplo "menos de 
 
 - El catálogo se reparte en archivos, uno por celda H3 de resolución 3 (unos 12.400 km²).
 - Cada paquete contiene el mapa `celda H3 de resolución 9 → zona de barrio` de su área, más los registros de las zonas implicadas y sus ancestros.
-- Los paquetes son archivos estáticos, servidos por CDN. **No se firman:** un índice, `manifest.json`, lleva el SHA-256 de cada archivo, y el programa lleva dentro el SHA-256 del índice. Un archivo distinto se rechaza (ADR-048). Cambiar el catálogo pide una versión nueva del programa.
+- Los paquetes son archivos estáticos, servidos por CDN. **No se firman:** un índice, `manifest.json`, lleva el SHA-256 de cada archivo, y el programa lleva dentro el índice y su SHA-256. Un archivo distinto se rechaza (ADR-048). Cambiar el catálogo pide una versión nueva del programa.
 - Descargar un paquete revela al CDN una región del tamaño de un área metropolitana. Es la única fuga, y es deliberadamente gruesa.
 
 **Algoritmo**
 
 ```
 1. coords      ← ubicación del sistema (o ninguna, si la elección es manual)
-2. celda_r3    ← h3(coords, 3)          → determina qué paquete descargar
-3. celda_r9    ← h3(coords, 9)
+2. celda_r9    ← h3(coords, 9)          → desde aquí ya no hay coordenadas
+3. celda_r3    ← ancestro(celda_r9, 3)  → determina qué paquete descargar
 4. zona_barrio ← paquete.buscar(celda_r9)
 5. zona        ← subir(zona_barrio, precisión_elegida)
 6. mientras actividad(zona) < k: zona ← padre(zona)
-7. descartar coords de memoria
+7. descartar celda_r9 de memoria
 ```
 
 - El paso 4 es una búsqueda en una tabla, sin geometría. Objetivo: menos de 5 ms en WASM.
+- **El módulo WASM pide la ubicación al navegador** y entrega a JavaScript un asa sin nada que leer. Quien la pide la libera al terminar.
+- **El programa sabe por el índice si la región tiene paquete.** Si no lo tiene, no pide nada.
+- **Paso 6: la app no pregunta por su zona.** Preguntar por la actividad de un barrio diría a la pasarela justo lo que el umbral quiere ocultar. La app pide de una vez las zonas que llegan a `k` (F1-T08) y compara en el dispositivo. Una zona de la que no se sabe nada cuenta como de poca gente, y la global siempre vale.
+- **Adherencia (R7).** La zona anterior se conserva mientras la celda del usuario o alguna de sus seis vecinas sea de ella. Se compara la zona elegida, antes de subir por el umbral. Solo se recuerda esa zona, nunca una ubicación.
 - La elección manual usa `GET /v1/zones/search` y no necesita ubicación.
-- Si no hay paquete para la región, el barrio es la celda H3 de resolución 7 y la ciudad la de resolución 5.
+- Si no hay paquete para la región, el barrio es la celda H3 de resolución 7 y la ciudad la de resolución 5, y de ahí se pasa a la global porque no se sabe el país. No tienen nombre. La pasarela no las conoce, así que hoy no llegan al umbral y no se publican: quien esté fuera del catálogo publica en la global o elige una zona a mano.
 
 **Ideas para después, sin decidir** (responsable, 2026-12-28):
 

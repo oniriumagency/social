@@ -55,8 +55,8 @@
 
 | Paquete (celda r3) | Celdas r9 | Zonas incluidas (con ancestros) | Bytes | Con gzip |
 | :-- | --: | --: | --: | --: |
-| `8366e0fffffffff` (Bogotá urbana y norte) | 12.165 | 494 | 215.573 | 30.092 |
-| `8366e4fffffffff` (sur, Usme y Sumapaz) | 2.525 | 134 | 49.116 | 7.585 |
+| `8366e0fffffffff` (sur, Usme y Sumapaz) | 12.165 | 494 | 215.573 | 30.092 |
+| `8366e4fffffffff` (Bogotá urbana y norte) | 2.525 | 134 | 49.116 | 7.585 |
 
 - El formato es una lista ordenada de pares (celda u64, zona u32), 12 bytes por celda, más los registros de zona en JSON. Con miles de barrios reales el JSON crecerá, pero el mapa de celdas no: el tamaño está acotado por el área.
 - Si hiciera falta reducirlo: celdas compactadas por padre común o codificación delta; no es necesario para el objetivo.

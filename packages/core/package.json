@@ -7,7 +7,8 @@
   "license": "Apache-2.0",
   "exports": {
     ".": "./src/index.ts",
-    "./membership": "./src/membership.ts"
+    "./membership": "./src/membership.ts",
+    "./zones": "./src/zones.ts"
   },
   "scripts": {
     "build": "node ../../scripts/build-wasm.mjs",

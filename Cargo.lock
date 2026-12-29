@@ -5080,8 +5080,10 @@ name = "social-core-wasm"
 version = "0.0.0"
 dependencies = [
  "js-sys",
+ "serde_json",
  "social-core",
  "social-crypto",
+ "social-zones",
  "wasm-bindgen",
  "wasm-bindgen-futures",
 ]
@@ -5162,9 +5164,12 @@ dependencies = [
 name = "social-zones"
 version = "0.0.0"
 dependencies = [
+ "h3o",
+ "proptest",
  "serde",
  "serde_json",
  "social-crypto",
+ "static_assertions",
 ]
 
 [[package]]

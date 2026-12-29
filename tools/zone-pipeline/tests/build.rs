@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 
 use h3o::{CellIndex, LatLng, Resolution};
 use serde_json::{Value, json};
-use social_zones::{CATALOG_FILE, MANIFEST_FILE, Manifest, Pack, ZoneRecord};
-use zone_pipeline::build::{self, OfficialData, zone_id};
+use social_zones::{CATALOG_FILE, MANIFEST_FILE, Manifest, Pack, ZoneRecord, zone_id};
+use zone_pipeline::build::{self, OfficialData};
 use zone_pipeline::config::{City, Country, Rule};
 
 /// Rectángulo en grados: oeste, sur, este, norte.

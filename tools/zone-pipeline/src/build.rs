@@ -9,6 +9,7 @@ use serde::Serialize;
 use serde_json::Value;
 use social_zones::{
     CATALOG_FILE, CELL_RES, FileEntry, MANIFEST_FILE, Manifest, PACK_RES, Pack, Source, ZoneRecord,
+    zone_id,
 };
 
 use crate::config::{City, Country, Official, Rule};
@@ -16,7 +17,6 @@ use crate::{BuildError, context};
 
 /// Resolución de los sectores de respaldo (`docs/07` §7).
 const FALLBACK_RES: u8 = 7;
-const CROCKFORD: &[u8; 32] = b"0123456789abcdefghjkmnpqrstvwxyz";
 /// Licencia del catálogo: deriva de OpenStreetMap (`docs/spikes/S3-zonas.md` §3).
 const LICENSE: &str = "ODbL-1.0";
 
@@ -33,22 +33,6 @@ const CONTINENTS: [(&str, &str, &str); 7] = [
     ("OC", "Oceanía", "Oceania"),
     ("SA", "América del Sur", "South America"),
 ];
-
-/// Identificador opaco y estable de una zona (`docs/07` §2).
-#[must_use]
-pub fn zone_id(source_id: &str) -> String {
-    let digest = social_crypto::sha256(source_id.as_bytes());
-    let bits = digest[..8]
-        .iter()
-        .fold(0u64, |acc, b| (acc << 8) | u64::from(*b))
-        >> 4;
-    let mut out = String::from("z_");
-    for i in (0..12).rev() {
-        let digit = u8::try_from((bits >> (i * 5)) & 31).unwrap_or(0);
-        out.push(char::from(CROCKFORD[usize::from(digit)]));
-    }
-    out
-}
 
 /// Sin tildes ni mayúsculas, para comparar nombres.
 fn plain(name: &str) -> String {

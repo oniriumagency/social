@@ -12,7 +12,7 @@
     "build": "openapi-typescript ../../spec/openapi/gateway.json --output src/generated/gateway.ts",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "test:browser": "node test/browser-keyring.mjs && node test/browser-list.mjs && node test/browser-invite.mjs"
+    "test:browser": "node test/browser-keyring.mjs && node test/browser-list.mjs && node test/browser-invite.mjs && node test/browser-zones.mjs"
   },
   "dependencies": {
     "@social/core": "workspace:*",

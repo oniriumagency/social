@@ -99,6 +99,14 @@ impl Manifest {
         sha256_hex(bytes)
     }
 
+    /// El índice que lleva dentro el programa. No hace falta pedírselo a nadie.
+    ///
+    /// # Errors
+    /// Los de [`Self::verify`]. Una prueba comprueba que no ocurre.
+    pub fn bundled() -> Result<Self, ZoneError> {
+        Self::verify(include_bytes!("../../../data/zones/manifest.json"))
+    }
+
     /// Lee el índice, solo si es el que este programa espera.
     ///
     /// # Errors
