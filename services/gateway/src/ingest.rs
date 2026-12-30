@@ -4,9 +4,9 @@
 //! núcleo (pasos 1 a 6 y límites del tipo), primero solo con las llaves y, si falta
 //! estado, otra vez contra el estado de la base; aplica el paso 7
 //! (reloj); rechaza los tipos efímeros; guarda los bytes exactos, una sola vez por `id`,
-//! pone las publicaciones en los feeds de su zona, anota los permisos de dispositivo y las
-//! republicaciones, y borra. Los límites de frecuencia (paso 8) llegan con F1-T14 y las demás
-//! proyecciones con F1-T10.
+//! pone las publicaciones en los feeds de su zona, anota los permisos de dispositivo, las
+//! republicaciones, los perfiles, los «me gusta» y los seguidos, y borra. Los límites de
+//! frecuencia (paso 8) llegan con F1-T14.
 
 use axum::Json;
 use axum::body::{Body, to_bytes};
@@ -45,7 +45,7 @@ pub struct Accepted {
     ),
     responses(
         (status = 201, description = "Es nuevo", body = Accepted),
-        (status = 200, description = "Ya estaba", body = Accepted),
+        (status = 200, description = "Ya estaba, o hay uno más nuevo que lo reemplaza", body = Accepted),
         (status = 400, description = "No es válido", body = ErrorBody),
         (status = 403, description = "Borra algo de otra cuenta", body = ErrorBody),
         (status = 413, description = "Es demasiado grande", body = ErrorBody),
@@ -100,6 +100,15 @@ pub async fn post_event(
             return Err(ApiError::new(
                 ApiCode::RootMismatch,
                 "root no es el principio de esa conversación",
+            ));
+        }
+        Stored::FollowLimit => {
+            return Err(ApiError::new(
+                ApiCode::FollowLimit,
+                format!(
+                    "se pueden seguir {} cuentas como mucho",
+                    store::MAX_FOLLOWED
+                ),
             ));
         }
         Stored::NotAuthor => {

@@ -97,11 +97,13 @@ async fn a_post_reaches_the_feed_of_its_zone_and_of_all_that_contain_it(pool: Pg
     ] {
         let (status, page) = get(&state, &format!("/v1/feed?zone={zone}")).await;
         assert_eq!(status, StatusCode::OK);
-        assert_eq!(page, json!({ "events": [raw] }), "{zone}");
+        assert_eq!(page["events"], json!([raw]), "{zone}");
+        assert_eq!(page["posts"][0]["level"], 2, "{zone}");
     }
     for zone in ["z_00000000000c", "z_00000000000a"] {
         let (_, page) = get(&state, &format!("/v1/feed?zone={zone}")).await;
-        assert_eq!(page, json!({ "events": [] }), "{zone}");
+        let empty = json!({ "events": [], "posts": [], "authors": [] });
+        assert_eq!(page, empty, "{zone}");
     }
     let row: (String, String, String, i16) =
         sqlx::query_as("SELECT zone_id, zone_mode, lang, level FROM posts")
@@ -133,7 +135,7 @@ async fn a_post_reaches_the_feed_of_its_zone_and_of_all_that_contain_it(pool: Pg
         .await
         .unwrap();
     let (_, page) = get(&state, "/v1/feed?zone=z_global").await;
-    assert_eq!(page, json!({ "events": [] }));
+    assert_eq!(page["events"], json!([]));
 }
 
 /// Si la zona no existe no queda nada a medias, y el mismo evento vale cuando exista.

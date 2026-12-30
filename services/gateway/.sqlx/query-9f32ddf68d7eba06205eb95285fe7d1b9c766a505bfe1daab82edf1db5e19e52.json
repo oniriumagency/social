@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT raw AS \"raw!\" FROM events WHERE id = $1 AND deleted_at IS NULL",
+  "query": "SELECT raw AS \"raw!\" FROM events WHERE id = $1 AND deleted_at IS NULL\n             AND kind NOT IN ('follow.set', 'reaction.set', 'report.create')",
   "describe": {
     "columns": [
       {
@@ -24,5 +24,5 @@
       true
     ]
   },
-  "hash": "939c020ec9bf7e58a928606253e05031ec1b78464886bebc1a6f7cacec65e708"
+  "hash": "9f32ddf68d7eba06205eb95285fe7d1b9c766a505bfe1daab82edf1db5e19e52"
 }

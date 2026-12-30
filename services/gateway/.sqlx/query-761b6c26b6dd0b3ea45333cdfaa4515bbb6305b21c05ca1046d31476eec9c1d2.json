@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO reactions (target, account, event_id, liked, created_at)\n         VALUES ($1, $2, $3, $4, $5)\n         ON CONFLICT (target, account) DO UPDATE SET\n           event_id = EXCLUDED.event_id, liked = EXCLUDED.liked, created_at = EXCLUDED.created_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Bytea",
+        "Bytea",
+        "Bool",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "761b6c26b6dd0b3ea45333cdfaa4515bbb6305b21c05ca1046d31476eec9c1d2"
+}

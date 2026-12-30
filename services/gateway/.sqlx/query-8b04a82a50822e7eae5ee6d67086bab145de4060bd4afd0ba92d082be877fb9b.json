@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT type FROM media m WHERE cid = $1 AND EXISTS (\n           SELECT 1 FROM post_media p JOIN events e ON e.id = p.post_id\n           WHERE p.cid = m.cid AND e.deleted_at IS NULL)",
+  "query": "SELECT type FROM media m WHERE cid = $1 AND (\n           EXISTS (SELECT 1 FROM post_media p JOIN events e ON e.id = p.post_id\n                   WHERE p.cid = m.cid AND e.deleted_at IS NULL)\n           OR EXISTS (SELECT 1 FROM profiles f WHERE f.avatar = m.cid))",
   "describe": {
     "columns": [
       {
@@ -24,5 +24,5 @@
       false
     ]
   },
-  "hash": "7f9fbec0607748e15f66584ab20dfcc21d15bf975618cdcae478de4b1f9255d2"
+  "hash": "8b04a82a50822e7eae5ee6d67086bab145de4060bd4afd0ba92d082be877fb9b"
 }

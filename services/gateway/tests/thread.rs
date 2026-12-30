@@ -4,154 +4,20 @@
 
 mod common;
 
-use std::collections::BTreeMap;
-
-use axum::body::Body;
-use axum::http::{Request, StatusCode};
-use http_body_util::BodyExt;
+use axum::http::StatusCode;
 use serde_json::{Value, json};
-use social_core::vectors::{T0, ZONE, load_context};
-use social_core::{Json, UnsignedEvent};
-use social_crypto::SigningKey;
-use social_gateway::{AppState, Keys, app};
+use social_core::vectors::T0;
 use sqlx::PgPool;
-use tower::ServiceExt;
 
-use common::{THEIRS, key_for, list_service, load_zones, post, suite, test_key};
+use common::world::{Gateway, about, refused, say};
 
-const DAY: i64 = 86_400;
-
-/// Quien publica: una cuenta con su dispositivo.
-struct Author {
-    account: [u8; 32],
-    device: SigningKey,
-}
-
-struct Gateway {
-    pool: PgPool,
-    state: AppState,
-    ana: Author,
-    beto: Author,
-}
-
-impl Gateway {
-    async fn new(pool: PgPool) -> Self {
-        load_zones(&pool).await;
-        let ctx = load_context(&suite("validation.json")).unwrap();
-        let (&(account, device), _) = ctx.grants.iter().next().unwrap();
-        let ana = Author {
-            account,
-            device: key_for(device),
-        };
-        let beto = Author {
-            account: test_key(200).verifying_key().to_bytes(),
-            device: test_key(201),
-        };
-        for author in [&ana, &beto] {
-            sqlx::query(
-                "INSERT INTO device_grants (account, device, caps, granted_at, expires_at)
-                 VALUES ($1, $2, '{post.create,post.delete,post.repost}', $3, $4)",
-            )
-            .bind(&author.account[..])
-            .bind(&author.device.verifying_key().to_bytes()[..])
-            .bind(T0 - DAY)
-            .bind(T0 + DAY)
-            .execute(&pool)
-            .await
-            .unwrap();
-        }
-        let state = AppState::new(pool.clone(), Keys::default())
-            .with_levels(Some(list_service(THEIRS, |_, _| 2).await))
-            .with_clock(|| T0);
-        Self {
-            pool,
-            state,
-            ana,
-            beto,
-        }
-    }
-
-    /// Envía un evento y devuelve su id, o el código del rechazo.
-    async fn send(&self, raw: &str) -> Result<String, (StatusCode, String)> {
-        let (status, body) = post(&self.state, raw.to_owned()).await;
-        if status.is_success() {
-            Ok(body["id"].as_str().unwrap().to_owned())
-        } else {
-            Err((status, body["error"]["code"].as_str().unwrap().to_owned()))
-        }
-    }
-
-    /// Publica o responde, y devuelve el evento y su id.
-    async fn say(&self, who: &Author, at: i64, text: &str, to: Option<(&str, &str)>) -> Post {
-        let raw = say(who, at, text, to);
-        let id = self.send(&raw).await.expect(text);
-        Post { id, raw }
-    }
-
-    async fn delete(&self, who: &Author, target: &str) -> Post {
-        let raw = about(who, "post.delete", T0, target);
-        let id = self.send(&raw).await.expect("delete");
-        Post { id, raw }
-    }
-
-    async fn get(&self, uri: &str) -> (StatusCode, Value) {
-        let req = Request::builder().uri(uri).body(Body::empty()).unwrap();
-        let res = app(self.state.clone()).oneshot(req).await.unwrap();
-        let status = res.status();
-        let bytes = res.into_body().collect().await.unwrap().to_bytes();
-        (status, serde_json::from_slice(&bytes).expect("json body"))
-    }
-
-    async fn thread(&self, id: &str) -> Value {
-        let (status, page) = self.get(&format!("/v1/events/{id}/thread")).await;
-        assert_eq!(status, StatusCode::OK, "{page}");
-        page
-    }
-
-    async fn count(&self, sql: &'static str) -> i64 {
-        sqlx::query_scalar(sql).fetch_one(&self.pool).await.unwrap()
-    }
-}
-
-struct Post {
-    id: String,
-    raw: String,
-}
-
-fn sign(who: &Author, kind: &str, at: i64, content: BTreeMap<String, Json>) -> String {
-    let event = UnsignedEvent {
-        account: who.account,
-        signer: who.device.verifying_key().to_bytes(),
-        created_at: at,
-        kind: kind.to_owned(),
-        tags: Vec::new(),
-        content,
-    };
-    String::from_utf8(event.sign(&who.device).unwrap().to_canonical_vec()).unwrap()
-}
-
-/// `to` es a quién responde y la raíz.
-fn say(who: &Author, at: i64, text: &str, to: Option<(&str, &str)>) -> String {
-    let zone = [("id", ZONE), ("mode", "home")].map(|(k, v)| (k.to_owned(), Json::from(v)));
-    let mut content = BTreeMap::from([
-        ("text".to_owned(), Json::from(text)),
-        ("lang".to_owned(), Json::from("es")),
-        ("zone".to_owned(), Json::Object(zone.into())),
-    ]);
-    if let Some((parent, root)) = to {
-        content.insert("reply_to".to_owned(), Json::from(parent));
-        content.insert("root".to_owned(), Json::from(root));
-    }
-    sign(who, "post.create", at, content)
-}
-
-fn about(who: &Author, kind: &str, at: i64, target: &str) -> String {
-    let content = BTreeMap::from([("target".to_owned(), Json::from(target))]);
-    sign(who, kind, at, content)
-}
-
-fn refused(status: StatusCode, code: &str) -> Result<String, (StatusCode, String)> {
-    Err((status, code.to_owned()))
+/// La conversación sin los contadores ni los autores, que se prueban en `accounts.rs`.
+async fn said(g: &Gateway, id: &str) -> Value {
+    let mut page = g.thread(id).await;
+    let fields = page.as_object_mut().unwrap();
+    assert!(fields.remove("posts").is_some_and(|posts| posts.is_array()));
+    assert_eq!(fields.remove("authors"), Some(json!([])));
+    page
 }
 
 #[sqlx::test]
@@ -171,11 +37,11 @@ async fn a_conversation_is_read_whole_from_any_of_its_posts(pool: PgPool) {
 
     let replies = json!([one.raw, two.raw, other.raw]);
     assert_eq!(
-        g.thread(&root.id).await,
+        said(&g, &root.id).await,
         json!({ "path": [root.raw], "replies": replies, "deleted": [] })
     );
     assert_eq!(
-        g.thread(&two.id).await,
+        said(&g, &two.id).await,
         json!({ "path": [root.raw, one.raw, two.raw], "replies": replies, "deleted": [] })
     );
 }
@@ -308,7 +174,7 @@ async fn deleting_removes_the_content_and_keeps_what_others_said(pool: PgPool) {
     assert_eq!(g.count("SELECT count(*) FROM post_zones").await, 0);
     assert_eq!(g.count("SELECT count(*) FROM reposts").await, 0);
     let (_, feed) = g.get("/v1/feed?zone=z_global").await;
-    assert_eq!(feed, json!({ "events": [] }));
+    assert_eq!(feed, json!({ "events": [], "posts": [], "authors": [] }));
     let (status, _) = g.get(&format!("/v1/events/{}", root.id)).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 
@@ -316,11 +182,11 @@ async fn deleting_removes_the_content_and_keeps_what_others_said(pool: PgPool) {
     let replies = json!([one.raw, two.raw]);
     let gone = json!([grave.raw]);
     assert_eq!(
-        g.thread(&root.id).await,
+        said(&g, &root.id).await,
         json!({ "path": [], "replies": replies, "deleted": gone })
     );
     assert_eq!(
-        g.thread(&two.id).await,
+        said(&g, &two.id).await,
         json!({ "path": [one.raw, two.raw], "replies": replies, "deleted": gone })
     );
 
@@ -351,11 +217,11 @@ async fn deleting_a_reply_in_the_middle_loses_no_other(pool: PgPool) {
         .await;
     let grave = g.delete(&g.beto, &one.id).await;
     let page = json!({ "path": [root.raw], "replies": [two.raw], "deleted": [grave.raw] });
-    assert_eq!(g.thread(&root.id).await, page);
+    assert_eq!(said(&g, &root.id).await, page);
     let page = json!({ "path": [root.raw, two.raw], "replies": [two.raw], "deleted": [grave.raw] });
-    assert_eq!(g.thread(&two.id).await, page);
+    assert_eq!(said(&g, &two.id).await, page);
     let page = json!({ "path": [], "replies": [], "deleted": [grave.raw] });
-    assert_eq!(g.thread(&one.id).await, page);
+    assert_eq!(said(&g, &one.id).await, page);
 }
 
 #[sqlx::test]

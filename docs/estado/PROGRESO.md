@@ -5,7 +5,7 @@
 - **Fase actual:** F1 — Core social (alfa cerrada por invitación). G0 aprobada el 2026-12-11 (`G0-informe.md`).
 - **Siguiente compuerta:** G1
 - **País del piloto:** Colombia. Ciudad: Bogotá (D-01, confirmada el 2026-11-24)
-- **Última actualización:** 2026-12-30 (F1-T09 en revisión)
+- **Última actualización:** 2026-12-30 (F1-T10 en revisión)
 
 ## Estados
 
@@ -60,8 +60,8 @@
 | F1-T06 | Catálogo de zonas v0 | hecha | Claude Code | [#53](https://github.com/oniriumagency/social/pull/53), [#54](https://github.com/oniriumagency/social/pull/54) | 2026-12-29 |
 | F1-T07 | `social-zones` | hecha | Claude Code | [#55](https://github.com/oniriumagency/social/pull/55) | 2026-12-29 |
 | F1-T08 | Feed por zona | hecha | Claude Code | [#58](https://github.com/oniriumagency/social/pull/58) | 2026-12-30 |
-| F1-T09 | Hilos, republicaciones y borrado | en revisión | Claude Code | `tarea/F1-T09-hilos-y-borrado` (ADR-055) | 2026-12-30 |
-| F1-T10 | Seguimiento, reacciones y perfil | pendiente | | | |
+| F1-T09 | Hilos, republicaciones y borrado | hecha | Claude Code | [#63](https://github.com/oniriumagency/social/pull/63) (ADR-055) | 2026-12-30 |
+| F1-T10 | Seguimiento, reacciones y perfil | en revisión | Claude Code | `tarea/F1-T10-perfiles-y-reacciones` (ADR-056) | 2026-12-30 |
 | F1-T11 | Niveles altos por puntuación | pendiente | | | |
 | F1-T12 | Media v0 | hecha | Claude Code | [#60](https://github.com/oniriumagency/social/pull/60) (ADR-053) | 2026-12-30 |
 | F1-T13 | Tiempo real | pendiente | | | |

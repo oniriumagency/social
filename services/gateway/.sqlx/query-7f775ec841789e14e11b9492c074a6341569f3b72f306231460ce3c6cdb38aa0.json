@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT target FROM reactions WHERE target = ANY($1) AND account = $2 AND liked\n         ORDER BY target",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "target",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "reactions",
+            "name": "target"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "ByteaArray",
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7f775ec841789e14e11b9492c074a6341569f3b72f306231460ce3c6cdb38aa0"
+}

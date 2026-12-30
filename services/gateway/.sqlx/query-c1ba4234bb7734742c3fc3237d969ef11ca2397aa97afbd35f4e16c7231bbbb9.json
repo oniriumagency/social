@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO profiles (account, event_id, avatar, created_at) VALUES ($1, $2, $3, $4)\n         ON CONFLICT (account) DO UPDATE SET\n           event_id = EXCLUDED.event_id, avatar = EXCLUDED.avatar, created_at = EXCLUDED.created_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Bytea",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c1ba4234bb7734742c3fc3237d969ef11ca2397aa97afbd35f4e16c7231bbbb9"
+}
