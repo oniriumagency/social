@@ -890,5 +890,6 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
   - En una localidad o un barrio recién abiertos puede haber una sola persona de Social. Lo compensa en parte que la app use la localidad si nadie elige el barrio (`07` R4).
   - 30 cuentas de nivel 2 coordinadas pueden abrir una zona antes de tiempo, y una pasarela tramposa puede decir que está abierta. El daño es el mismo que el del punto anterior.
   - País, continente y global van por orden de fecha hasta F1-T11.
+  - Medido con 10 millones de publicaciones inventadas, de un año y medio millón de cuentas (25 GB): una página de 50 por HTTP, con 8 lectores a la vez, tarda 12 ms en el p95 y 73 ms como mucho; contar la gente activa de todas las zonas, 6,6 s. Fue en un contenedor de 4 núcleos con PostgreSQL 16 en el mismo equipo. El objetivo de `14` §5 es 150 ms.
   - Nadie puede publicar todavía por esta vía: falta guardar las autorizaciones de dispositivo (F1-T05).
 - **Invariantes y amenazas.** I-2: solo viajan identificadores de zona. I-4: la consulta no lleva cuenta y no se registra. I-5: punto 3. I-9: el cliente comprueba la firma de cada evento del feed.
