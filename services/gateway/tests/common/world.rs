@@ -97,7 +97,12 @@ impl Gateway {
 
     /// Lee algo que solo ve `who`, con su permiso.
     pub async fn get_as(&self, who: &Author, uri: &str) -> (StatusCode, Value) {
-        self.get_with(&permission(who, "read_own", T0), uri).await
+        let purpose = match uri.split('?').next() {
+            Some("/v1/following") => "read_following",
+            Some("/v1/feed/following") => "read_following_feed",
+            _ => "read_mine",
+        };
+        self.get_with(&permission(who, purpose, T0), uri).await
     }
 
     pub async fn get_with(&self, permission: &str, uri: &str) -> (StatusCode, Value) {

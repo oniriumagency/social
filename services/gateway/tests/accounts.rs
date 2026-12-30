@@ -163,6 +163,8 @@ async fn likes_are_counted_and_taken_back(pool: PgPool) {
     assert_eq!(g.thread(&post.id).await["posts"], info(2));
 
     g.send(&react(&g.beto, T0 + 3, &post.id, "")).await.unwrap();
+    let none = json!({ "likes": [], "reposts": [] });
+    assert_eq!(g.get_as(&g.beto, "/v1/mine").await.1, none);
     // Uno anterior que llega tarde no lo devuelve.
     g.send(&react(&g.beto, T0 + 2, &post.id, "like"))
         .await
@@ -292,24 +294,24 @@ async fn only_the_owner_reads_whom_they_follow_and_what_they_like(pool: PgPool) 
         .await
         .unwrap();
     g.send(&react(&g.beto, T0, &post.id, "like")).await.unwrap();
+    let repost = about(&g.beto, "post.repost", T0, &post.id);
+    let repost = g.send(&repost).await.unwrap();
     // Seguirse a sí misma no suma.
     g.send(&follow(&g.ana, T0, g.ana.account, true))
         .await
         .unwrap();
 
-    let likes = format!("/v1/likes?ids={},{}", post.id, "0".repeat(64));
     let following = json!({ "accounts": [hex_of(&g.ana)] });
     assert_eq!(g.get_as(&g.beto, "/v1/following").await.1, following);
-    assert_eq!(
-        g.get_as(&g.beto, &likes).await.1,
-        json!({ "ids": [post.id] })
-    );
+    let mine = json!({ "likes": [post.id], "reposts": [{ "id": repost, "target": post.id }] });
+    assert_eq!(g.get_as(&g.beto, "/v1/mine").await.1, mine);
     // Ana solo ve lo suyo.
     assert_eq!(
         g.get_as(&g.ana, "/v1/following").await.1,
         json!({ "accounts": [] })
     );
-    assert_eq!(g.get_as(&g.ana, &likes).await.1, json!({ "ids": [] }));
+    let none = json!({ "likes": [], "reposts": [] });
+    assert_eq!(g.get_as(&g.ana, "/v1/mine").await.1, none);
 
     // Los demás ven cuántos, no quiénes.
     assert_eq!(account(&g, &g.ana).await["followers"], 1);
@@ -318,13 +320,23 @@ async fn only_the_owner_reads_whom_they_follow_and_what_they_like(pool: PgPool) 
         StatusCode::NOT_FOUND
     );
 
-    for uri in ["/v1/following", "/v1/feed/following", &likes] {
+    // El permiso de una lectura no abre otra.
+    for (uri, purpose, other) in [
+        ("/v1/following", "read_following", "read_mine"),
+        (
+            "/v1/feed/following",
+            "read_following_feed",
+            "read_following",
+        ),
+        ("/v1/mine", "read_mine", "read_following_feed"),
+    ] {
         let (status, body) = g.get(uri).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED, "{uri}");
         assert_eq!(body["error"]["code"], "E_AUTH_INVALID");
         for (permission, code) in [
             (permission(&g.beto, "media_upload", T0), "E_AUTH_INVALID"),
-            (permission(&g.beto, "read_own", T0 - 61), "E_CLOCK_SKEW"),
+            (permission(&g.beto, other, T0), "E_AUTH_INVALID"),
+            (permission(&g.beto, purpose, T0 - 61), "E_CLOCK_SKEW"),
             (follow(&g.beto, T0, g.ana.account, true), "E_AUTH_INVALID"),
         ] {
             let (_, body) = g.get_with(&permission, uri).await;
@@ -412,13 +424,6 @@ async fn unknown_accounts_and_bad_queries(pool: PgPool) {
     for query in ["limit=0", "limit=51", "limit=MARCA", "cursor=MARCA"] {
         let (status, body) = g.get(&format!("{uri}?{query}")).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{query}");
-        assert!(!body.to_string().contains("MARCA"));
-    }
-    let many = vec!["0".repeat(64); 51].join(",");
-    for ids in ["", "MARCA", &many] {
-        let (status, body) = g.get_as(&g.ana, &format!("/v1/likes?ids={ids}")).await;
-        assert_eq!(status, StatusCode::BAD_REQUEST);
-        assert_eq!(body["error"]["code"], "E_QUERY_INVALID");
         assert!(!body.to_string().contains("MARCA"));
     }
 

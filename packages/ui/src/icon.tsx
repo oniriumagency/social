@@ -9,6 +9,7 @@ const PATHS = {
   notifications: "M6 17V11a6 6 0 0 1 12 0v6zM10 20h4",
   photo: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01",
   profile: "M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c1-5 4-7 8-7s7 2 8 7",
+  remove: "M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13",
   reply: "M4 5h16v11H9l-5 4z",
   repost: "M4 9h13l-3-3M20 15H7l3 3",
   search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l4 4",

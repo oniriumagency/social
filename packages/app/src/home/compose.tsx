@@ -6,18 +6,15 @@ import { useRef, useState } from "react";
 import type { ListStatus } from "../list.ts";
 import { prepareImage, type PreparedImage } from "../images.ts";
 import type { FeedPost } from "../posts.ts";
-import { countLetters, type Publisher } from "../publish.ts";
+import { countLetters, MAX_LETTERS, type Publisher } from "../publish.ts";
 import { codeOf } from "../welcome/errors.ts";
 import { Actions, Failure, Notice, Step, useTask } from "../welcome/parts.tsx";
-import { firstOpen, ladder } from "../zone-ladder.ts";
+import { firstOpen, ladder, PRECISION } from "../zone-ladder.ts";
 import { Credits, SCALE, ZoneSearch, type Catalog } from "../zone-picker.tsx";
 import { zoneName } from "../zone-search.ts";
 import type { ZoneFinder } from "../zones.ts";
 
-const MAX_LETTERS = 500;
 const MAX_PHOTOS = 4;
-/** Localidad, o ciudad donde no haya (`docs/07` R4). */
-const PRECISION = 4;
 /** Una celda del mapa mide unos 350 m. Con un margen mayor que esto, la zona sería otra. */
 const MAX_ERROR = 1000;
 

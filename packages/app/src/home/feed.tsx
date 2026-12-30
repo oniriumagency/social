@@ -10,6 +10,7 @@ import { isInside, ladder } from "../zone-ladder.ts";
 import { Credits, ZoneSearch, type Catalog } from "../zone-picker.tsx";
 import { zoneName } from "../zone-search.ts";
 import { Pictures } from "./picture.tsx";
+import type { Social } from "./social.tsx";
 
 const PAGE = 20;
 
@@ -32,26 +33,46 @@ const EMPTY: Pages = { posts: [], next: undefined, state: "loading", code: undef
 export function Feed(props: {
   gateway: GatewayClient;
   catalog: Catalog;
-  account: string;
   home: string;
   view: View;
   onView: (view: View) => void;
   /** Lo que esta persona acaba de publicar: se ve sin esperar a la pasarela. */
   own: readonly FeedPost[];
+  social: Social;
+  /** Dónde se lee la conversación de una publicación. */
+  threadHref: (id: string) => string;
+  onOpen: (id: string) => void;
+  /** Se está viendo. Al volver de una conversación, la lista sigue donde estaba. */
+  active: boolean;
   /** Hora actual, en segundos. */
   now: () => number;
 }) {
   const t = useTranslator();
-  const { gateway, catalog, home, view, onView } = props;
+  const { gateway, catalog, home, view, onView, social, active } = props;
+  const { learn } = social;
   const { zones } = catalog;
   const [pages, setPages] = useState<Pages>(EMPTY);
   const [round, setRound] = useState(0);
   const [searching, setSearching] = useState(false);
   const more = useRef<AbortController>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  /** La publicación que se abrió: ahí vuelve el foco. */
+  const opened = useRef<string>(undefined);
+  const list = useRef<HTMLUListElement>(null);
   useEffect(() => {
-    heading.current?.focus();
-  }, []);
+    if (!active) return;
+    const link =
+      opened.current === undefined
+        ? null
+        : list.current?.querySelector<HTMLElement>(
+            `a[href="${CSS.escape(props.threadHref(opened.current))}"]`,
+          );
+    opened.current = undefined;
+    // Quien abre la lista por primera vez empieza por el título.
+    if (link) link.focus({ preventScroll: true });
+    else heading.current?.focus();
+    // Solo al llegar.
+  }, [active]);
 
   const read = async (cursor: string | undefined, signal: AbortSignal) => {
     const page = await gateway.feed(
@@ -64,7 +85,9 @@ export function Feed(props: {
     const posts = page.events
       .map(readPost)
       .filter((post) => post !== undefined)
-      .filter(({ zone }) => isInside(zones, zone, view.at));
+      // Tampoco una respuesta: se leen en su conversación.
+      .filter(({ zone, reply }) => reply === undefined && isInside(zones, zone, view.at));
+    learn(page);
     return { posts, next: page.next };
   };
 
@@ -85,7 +108,7 @@ export function Feed(props: {
       more.current?.abort();
     };
     // `read` solo depende de esto.
-  }, [gateway, zones, view.at, round]);
+  }, [gateway, zones, view.at, round, learn]);
 
   const readMore = () => {
     const stop = new AbortController();
@@ -112,13 +135,17 @@ export function Feed(props: {
   };
   const own = props.own.filter(({ zone }) => isInside(zones, zone, view.at));
   // Una publicación puede cambiar de página si entra otra mientras se lee.
-  const posts = [...new Map([...own, ...pages.posts].map((post) => [post.id, post])).values()].sort(
-    (a, b) => b.createdAt - a.createdAt,
-  );
+  const posts = [...new Map([...own, ...pages.posts].map((post) => [post.id, post])).values()]
+    .filter(({ id }) => !social.isRemoved(id))
+    .sort((a, b) => b.createdAt - a.createdAt);
   const now = props.now() * 1000;
+  const open = (id: string) => {
+    opened.current = id;
+    props.onOpen(id);
+  };
 
   return (
-    <main>
+    <main hidden={!active}>
       <ZoneHeader
         heading={heading}
         zone={nameOf(at.id) ?? at.id}
@@ -172,18 +199,14 @@ export function Feed(props: {
             {t.text("feed.refresh")}
           </Button>
         </div>
-        <ul aria-label={t.text("feed.posts")}>
+        <ul ref={list} aria-label={t.text("feed.posts")}>
           {posts.map((post) => (
-            <li key={post.id}>
+            // También cuando se abre con el enlace de la publicación.
+            <li key={post.id} onClickCapture={() => (opened.current = post.id)}>
               <Post
                 now={now}
                 post={{
-                  author: {
-                    name:
-                      post.account === props.account
-                        ? t.text("post.you")
-                        : t.text("post.account", { code: post.account.slice(0, 8) }),
-                  },
+                  author: social.author(post),
                   text: post.text,
                   lang: post.lang,
                   createdAt: post.createdAt,
@@ -191,6 +214,21 @@ export function Feed(props: {
                   place: post.zone === at.id ? undefined : nameOf(post.zone),
                 }}
                 media={<Pictures gateway={gateway} cids={post.media} />}
+                href={props.threadHref(post.id)}
+                counts={social.counts(post.id)}
+                liked={social.isLiked(post.id)}
+                reposted={social.isReposted(post.id)}
+                actions={{
+                  onReply: () => {
+                    open(post.id);
+                  },
+                  onLike: () => {
+                    social.toggleLike(post.id);
+                  },
+                  onRepost: () => {
+                    social.toggleRepost(post.id);
+                  },
+                }}
               />
             </li>
           ))}

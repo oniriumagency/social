@@ -5,7 +5,7 @@
 - **Fase actual:** F1 — Core social (alfa cerrada por invitación). G0 aprobada el 2026-12-11 (`G0-informe.md`).
 - **Siguiente compuerta:** G1
 - **País del piloto:** Colombia. Ciudad: Bogotá (D-01, confirmada el 2026-11-24)
-- **Última actualización:** 2026-12-30 (F1-T10 en revisión)
+- **Última actualización:** 2026-12-30 (F1-T21, parte 1, en revisión)
 
 ## Estados
 
@@ -61,7 +61,7 @@
 | F1-T07 | `social-zones` | hecha | Claude Code | [#55](https://github.com/oniriumagency/social/pull/55) | 2026-12-29 |
 | F1-T08 | Feed por zona | hecha | Claude Code | [#58](https://github.com/oniriumagency/social/pull/58) | 2026-12-30 |
 | F1-T09 | Hilos, republicaciones y borrado | hecha | Claude Code | [#63](https://github.com/oniriumagency/social/pull/63) (ADR-055) | 2026-12-30 |
-| F1-T10 | Seguimiento, reacciones y perfil | en revisión | Claude Code | `tarea/F1-T10-perfiles-y-reacciones` (ADR-056) | 2026-12-30 |
+| F1-T10 | Seguimiento, reacciones y perfil | hecha | Claude Code | [#64](https://github.com/oniriumagency/social/pull/64) (ADR-056) | 2026-12-30 |
 | F1-T11 | Niveles altos por puntuación | pendiente | | | |
 | F1-T12 | Media v0 | hecha | Claude Code | [#60](https://github.com/oniriumagency/social/pull/60) (ADR-053) | 2026-12-30 |
 | F1-T13 | Tiempo real | pendiente | | | |
@@ -72,7 +72,7 @@
 | F1-T18 | Gestión de llaves en el cliente | hecha | Claude Code | [PR 45](https://github.com/oniriumagency/social/pull/45) | 2026-12-26 |
 | F1-T19 | Web: bienvenida | hecha. Falta probar la ubicación en Firefox y Safari | Claude Code | [#57](https://github.com/oniriumagency/social/pull/57) (ADR-050) | 2026-12-29 |
 | F1-T20 | Web: feed y composición | hecha | Claude Code | [#61](https://github.com/oniriumagency/social/pull/61) | 2026-12-30 |
-| F1-T21 | Web: hilo, perfil y social | pendiente | | | |
+| F1-T21 | Web: hilo, perfil y social | en revisión (parte 1: conversación) | Claude Code | `tarea/F1-T21-conversacion` (ADR-057) | 2026-12-30 |
 | F1-T22 | Web: endurecimiento | pendiente | | | |
 | F1-T23 | Escritorio: cáscara Tauri | pendiente | | | |
 | F1-T24 | Observabilidad | pendiente | | | |

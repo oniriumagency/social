@@ -43,6 +43,8 @@ const MESSAGES: Readonly<Record<string, MessageKey>> = {
   E_DELEGATION_REVOKED: "error.device",
   E_DELEGATION_EXPIRED: "error.device",
   E_LIMIT_EXCEEDED: "error.tooLong",
+  E_TARGET_UNKNOWN: "error.gone",
+  E_NOT_FOUND: "error.gone",
 };
 
 export const messageFor = (code: string): MessageKey => MESSAGES[code] ?? "error.unknown";

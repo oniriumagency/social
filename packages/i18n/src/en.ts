@@ -3,8 +3,11 @@ import type { Messages } from "./index.ts";
 /** Textos en inglés. El tipo obliga a que estén todas las claves del español. */
 export const en: Messages = {
   "action.back": "Back",
+  "action.cancel": "Cancel",
+  "action.close": "Close",
   "action.continue": "Continue",
   "action.like": "Like",
+  "action.remove": "Delete",
   "action.reply": "Reply",
   "action.repost": "Repost",
   "action.retry": "Try again",
@@ -43,6 +46,7 @@ export const en: Messages = {
   "error.exists": "This browser already has an account. Reload the page to see it.",
   "error.fewPeople":
     "There are still too few people on the list to create your account without it standing out. Come back later.",
+  "error.gone": "That post is no longer there.",
   "error.level": "Your account cannot do this yet. Try again later.",
   "error.locationDenied":
     "You did not allow access to your location. You can search for your zone by name.",
@@ -83,6 +87,7 @@ export const en: Messages = {
   "nav.search": "Search",
   "post.account": "Account {code}",
   "post.fromAfar": "Posting from afar",
+  "post.open": "Open the conversation, {ago}",
   "post.photo": "Photo {number} of {total}",
   "post.photoFailed": "The photo could not be loaded.",
   "post.you": "You",
@@ -103,6 +108,22 @@ export const en: Messages = {
   "theme.palette.grafito": "Graphite",
   "theme.palette.maiz": "Corn",
   "theme.palette.mora": "Berry",
+  "thread.answers": "Replying to {name}",
+  "thread.answersGone": "Replying to a deleted post",
+  "thread.answersMissing": "Replying to a post that could not be loaded",
+  "thread.answersYou": "Replying to you",
+  "thread.empty": "No replies yet.",
+  "thread.gone": "Its author deleted this post.",
+  "thread.missing": "This post could not be loaded.",
+  "thread.remove":
+    "Delete this from Social? This cannot be undone. If someone already copied it or took a screenshot, that copy cannot be deleted.",
+  "thread.removed": "It was deleted from Social.",
+  "thread.removing": "Deleting…",
+  "thread.replies": "Replies",
+  "thread.reply": "Write a reply",
+  "thread.replyTo": "Reply to {name}",
+  "thread.sent": "Your reply is now on Social.",
+  "thread.title": "Conversation",
   "welcome.closed.body":
     "This version is not connected to any network, so accounts cannot be created yet.",
   "welcome.closed.title": "Social is not open yet",

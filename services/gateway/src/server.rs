@@ -30,7 +30,7 @@ pub(crate) fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(crate::account::get_account_events))
         .routes(routes!(crate::account::get_account_devices))
         .routes(routes!(crate::account::get_following))
-        .routes(routes!(crate::account::get_likes))
+        .routes(routes!(crate::account::get_mine))
         .routes(routes!(crate::activity::get_open_zones))
         .routes(routes!(crate::activity::get_zone))
         .routes(routes!(crate::media::put_media, crate::media::get_media))

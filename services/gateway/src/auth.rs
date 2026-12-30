@@ -12,8 +12,10 @@ use crate::state::AppState;
 /// Lo que puede tardar una petición desde que se firma (`docs/06` §4).
 const MAX_AGE_SECS: i64 = 60;
 
-/// `purpose` del permiso para leer lo que solo ve su dueño: a quién sigue y qué le gusta.
-pub const READ_OWN: &str = "read_own";
+/// `purpose` de cada lectura que solo ve su dueño. Uno por ruta: el permiso de una no abre otra.
+pub const READ_FOLLOWING: &str = "read_following";
+pub const READ_FOLLOWING_FEED: &str = "read_following_feed";
+pub const READ_MINE: &str = "read_mine";
 
 /// El `auth.request` de la cabecera, si es válido, reciente y para `purpose`, y el nivel de su
 /// cuenta.
@@ -36,8 +38,12 @@ pub(crate) async fn permission(
 }
 
 /// La cuenta que pide leer lo suyo.
-pub(crate) async fn owner(state: &AppState, headers: &HeaderMap) -> Result<[u8; 32], ApiError> {
-    let (event, _) = permission(state, headers, READ_OWN).await?;
+pub(crate) async fn owner(
+    state: &AppState,
+    headers: &HeaderMap,
+    purpose: &str,
+) -> Result<[u8; 32], ApiError> {
+    let (event, _) = permission(state, headers, purpose).await?;
     Ok(*event.account())
 }
 

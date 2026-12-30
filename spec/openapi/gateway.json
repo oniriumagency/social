@@ -254,22 +254,6 @@
         ],
         "type": "object"
       },
-      "Likes": {
-        "description": "Qué le gusta a la cuenta que lo pide.",
-        "properties": {
-          "ids": {
-            "description": "De las publicaciones pedidas, las que le gustan.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "ids"
-        ],
-        "type": "object"
-      },
       "Limits": {
         "description": "Límites que comprueba el núcleo.",
         "properties": {
@@ -287,6 +271,30 @@
         "required": [
           "max_event_bytes",
           "max_tags"
+        ],
+        "type": "object"
+      },
+      "Mine": {
+        "description": "Lo que ha hecho la cuenta que lo pide, de lo más nuevo a lo más viejo. Hasta 1000 de cada.",
+        "properties": {
+          "likes": {
+            "description": "Publicaciones que le gustan.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "reposts": {
+            "description": "Sus republicaciones.",
+            "items": {
+              "$ref": "#/components/schemas/Reposted"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "likes",
+          "reposts"
         ],
         "type": "object"
       },
@@ -342,6 +350,24 @@
           "replies",
           "reposts",
           "likes"
+        ],
+        "type": "object"
+      },
+      "Reposted": {
+        "description": "Una republicación propia.",
+        "properties": {
+          "id": {
+            "description": "El `post.repost`: es lo que hay que borrar para deshacerla.",
+            "type": "string"
+          },
+          "target": {
+            "description": "La publicación que cita.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "target"
         ],
         "type": "object"
       },
@@ -1056,7 +1082,7 @@
             }
           },
           {
-            "description": "Social <auth.request con purpose read_own>, firmado hace menos de 60 s",
+            "description": "Social <auth.request con purpose read_following_feed>, firmado hace menos de 60 s",
             "in": "header",
             "name": "Authorization",
             "required": true,
@@ -1125,7 +1151,7 @@
         "operationId": "get_following",
         "parameters": [
           {
-            "description": "Social <auth.request con purpose read_own>, firmado hace menos de 60 s",
+            "description": "Social <auth.request con purpose read_following>, firmado hace menos de 60 s",
             "in": "header",
             "name": "Authorization",
             "required": true,
@@ -1205,84 +1231,6 @@
           }
         },
         "summary": "Versión de protocolo, llaves del registro y límites."
-      }
-    },
-    "/v1/likes": {
-      "get": {
-        "operationId": "get_likes",
-        "parameters": [
-          {
-            "description": "Identificadores separados por comas, hasta 50.",
-            "in": "query",
-            "name": "ids",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "Social <auth.request con purpose read_own>, firmado hace menos de 60 s",
-            "in": "header",
-            "name": "Authorization",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Likes"
-                }
-              }
-            },
-            "description": "Las que le gustan"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "La petición no se entiende"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Falta el permiso, o no es para esto"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Fallo interno"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "No se pudo consultar el nivel; vale reintentar"
-          }
-        },
-        "summary": "Cuáles de unas publicaciones le gustan a quien lo pide. Nadie más puede leerlo."
       }
     },
     "/v1/media/{cid}": {
@@ -1422,6 +1370,76 @@
           }
         },
         "summary": "Sube una imagen sin metadatos. Repetirla no hace nada."
+      }
+    },
+    "/v1/mine": {
+      "get": {
+        "description": "Se da de una vez, sin decir qué publicaciones interesan: preguntar por unas en concreto\ncontaría qué está leyendo la persona.",
+        "operationId": "get_mine",
+        "parameters": [
+          {
+            "description": "Social <auth.request con purpose read_mine>, firmado hace menos de 60 s",
+            "in": "header",
+            "name": "Authorization",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Mine"
+                }
+              }
+            },
+            "description": "Lo más reciente"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "El permiso no es válido"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Falta el permiso, o no es para esto"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fallo interno"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No se pudo consultar el nivel; vale reintentar"
+          }
+        },
+        "summary": "Lo que quien lo pide ha hecho con las publicaciones de otros. Nadie más puede leer lo que le\ngusta."
       }
     },
     "/v1/zones/open": {

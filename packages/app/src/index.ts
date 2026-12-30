@@ -11,7 +11,11 @@ export type {
   GatewayClient,
   GatewayOptions,
   Info,
+  Mine,
+  PostInfo,
   Published,
+  Surroundings,
+  ThreadPage,
 } from "./client.ts";
 export { GatewayError, ImageError, KeyringError } from "./errors.ts";
 export type { GatewayCode, ImageCode, KeyringCode } from "./errors.ts";
@@ -20,6 +24,8 @@ export { prepareImage } from "./images.ts";
 export type { PreparedImage } from "./images.ts";
 export { readPost } from "./posts.ts";
 export type { FeedPost } from "./posts.ts";
+export { readProfile } from "./profiles.ts";
+export type { Profile } from "./profiles.ts";
 export { createPublisher } from "./publish.ts";
 export type { PostDraft, Publisher, PublisherOptions } from "./publish.ts";
 export { createKeyring } from "./keyring.ts";

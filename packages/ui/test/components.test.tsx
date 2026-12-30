@@ -54,6 +54,21 @@ describe("publicación", () => {
     expect(screen.getByText("Publica desde lejos")).toBeTruthy();
   });
 
+  it("el enlace abre la conversación, y borrar solo sale si se puede", () => {
+    const actions = { onReply: vi.fn(), onRepost: vi.fn(), onLike: vi.fn() };
+    const { rerender } = render(
+      <Post post={post} now={now} href="#p/1" {...{ counts, actions }} />,
+    );
+    const link = screen.getByRole("link", { name: /^Abrir la conversación, / });
+    expect(link.getAttribute("href")).toBe("#p/1");
+    expect(screen.queryByRole("button", { name: "Borrar" })).toBeNull();
+    const onRemove = vi.fn();
+    rerender(<Bubble post={post} now={now} counts={counts} actions={{ ...actions, onRemove }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Borrar" }));
+    expect(onRemove).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("button", { name: /^Republicar/ })).toBeNull();
+  });
+
   it("cambia de idioma", () => {
     render(
       <I18nProvider locale="en">
