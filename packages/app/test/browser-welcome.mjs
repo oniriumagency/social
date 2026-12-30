@@ -14,6 +14,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { chromium } from "playwright";
 import { createServer } from "vite";
 
+import { es } from "../../i18n/src/es.ts";
 import { answer, fakeNode, membershipVectors, virtualPasskey } from "./list-app.mjs";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
@@ -26,6 +27,7 @@ const listed = vectors.valid.find((v) => v.name === "alta en los 30 días finale
 const zones = new URL("../../../data/zones/", import.meta.url);
 const { catalog, files } = JSON.parse(await readFile(new URL("manifest.json", zones), "utf8"));
 
+const texts = Object.values(es).join("\n");
 const AXE = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 const shots = process.env["SOCIAL_APP_SHOTS"];
 
@@ -155,7 +157,12 @@ try {
     await answers((word) => word.toUpperCase());
     await screen("Protege tu cuenta en este equipo");
     const left = await page.evaluate(() => document.body.innerText + JSON.stringify(localStorage));
-    assert.ok(words.filter((word) => word.length > 6).every((word) => !left.includes(word)));
+    // Alguna palabra puede salir también en los textos de la app, como «escribir».
+    const secret = words.filter((word) => word.length > 6 && !texts.includes(word));
+    assert.deepEqual(
+      secret.filter((word) => left.includes(word)),
+      [],
+    );
     await press("Usar huella, rostro o PIN");
     await screen("Usa tu invitación");
     // El código del principio sigue ahí.
