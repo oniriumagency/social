@@ -39,7 +39,7 @@
 
 | Componente | Qué hace | Fase |
 | :-- | :-- | :-- |
-| **Núcleo** (`social-core`, `social-crypto`, `social-zones`) | Tipos de evento, canonicalización, firma, validación, resolución de zonas. Compila a nativo y a WASM. | F0 |
+| **Núcleo** (`social-core`, `social-crypto`, `social-zones`, `social-media`) | Tipos de evento, canonicalización, firma, validación, resolución de zonas, limpieza de imágenes. Compila a nativo y a WASM. | F0 |
 | **Pasarela** (`services/gateway`) | Monolito modular: ingesta de eventos, feeds por zona, hilos, media, moderación, flujo en tiempo real. | F1 |
 | **Web** (`apps/web`) | Cliente ligero en navegador. | F1 |
 | **Escritorio** (`apps/desktop`) | Cliente y, desde F3, nodo. | F1, F3 |
@@ -66,7 +66,7 @@
 | :-- | :-- | :-- | :-- |
 | Eventos (publicaciones) | Pasarela del proyecto. Los eventos ya son firmados y exportables. | Igual, más archivo replicado en nodos. | Varias pasarelas e indexadores de terceros con el mismo protocolo. |
 | Feeds e índices | Indexador del proyecto. | Igual. | Indexadores independientes; el cliente elige. |
-| Media | Almacenamiento de objetos (copia ancla). | Copia ancla más réplicas en nodos comunitarios. | Sin ancla cuando la disponibilidad medida lo permita; codificación de borrado. |
+| Media | Copia ancla en la pasarela: una carpeta en la alfa (ADR-053). | Copia ancla más réplicas en nodos comunitarios. | Sin ancla cuando la disponibilidad medida lo permita; codificación de borrado. |
 | Registro de humanidad | Lista pública replicada en los nodos, sin firmante (ADR-028); en la alfa, los nodos del proyecto. | Igual, con más nodos. | Igual, con nodos independientes. |
 | Claves de contenido | No aplica. | Servicio del proyecto. | Custodia umbral entre operadores. |
 | Ledger | No existe. | PostgreSQL del proyecto con cadena de hashes y raíz diaria publicada. | Evaluación de puente o cadena, con dictamen legal. |

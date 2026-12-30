@@ -47,6 +47,7 @@ social/
 │   ├── social-crypto/         Único punto de acceso a criptografía
 │   ├── social-core/           Eventos, validación, llaves
 │   ├── social-zones/          Catálogo y resolución de zonas
+│   ├── social-media/          Limpieza y comprobación de imágenes
 │   ├── social-core-wasm/      Enlaces WASM
 │   ├── social-governor/       (F3) Gobernador de recursos
 │   ├── social-link/           Canal local entre el administrador y el portero
@@ -84,8 +85,8 @@ social/
 ```
 apps/*  ─▶ packages/app ─▶ packages/ui
                 │
-                └────────▶ packages/core ─▶ social-core-wasm ─▶ social-core, social-zones ─▶ social-crypto
-services/* ─▶ social-core, social-zones ─▶ social-crypto
+                └────────▶ packages/core ─▶ social-core-wasm ─▶ social-core, social-zones, social-media ─▶ social-crypto
+services/* ─▶ social-core, social-zones, social-media ─▶ social-crypto
 ```
 
 1. Solo `social-crypto` importa crates criptográficos. `deny.toml` y una comprobación en CI lo hacen cumplir.

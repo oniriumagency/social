@@ -27,6 +27,8 @@ const TABLES: &[&str] = &[
     "device_grants",
     "events",
     "follows",
+    "media",
+    "post_media",
     "post_zones",
     "posts",
     "zone_stats",

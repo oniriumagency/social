@@ -141,6 +141,8 @@ Hoy una revocación de dispositivo solo afecta a los eventos con `created_at` ig
 
 **Recomendación:** la pantalla de revisión del responsable más la opción B. La pantalla es la forma de decidir qué conservar y la fecha «desde» hace que esa decisión valga en toda la red. Cambia el protocolo (`06` §4, ADR, esquemas y vectores), así que se implementa con su tarea antes de F3, no ahora.
 
+**Por resolver también (revisión de F1-T05).** `device.revoke` exige hoy que la cuenta tenga nivel, como cualquier otro evento (`06` §3, paso 6). Quien pierda el nivel no podría quitarle el permiso a un equipo perdido. Hay que decidir si la revocación queda exenta; cambiarlo pide ADR.
+
 ## D-19. Llaves no extraíbles en web frente a I-8 — DECIDIDA
 
 **Decisión del responsable (2026-12-11):** en web la llave de dispositivo es **no extraíble y queda atada al navegador**. Cambiar de navegador equivale a un dispositivo nuevo: se crea otra llave y se autoriza desde otro dispositivo propio (QR), con la passkey sincronizada o con la frase. La llave raíz se crea, se respalda y después no se guarda en el navegador. La vía técnica (B o A, abajo) no la decidió: queda abierta hasta probar B en navegadores. La recomendación sigue siendo B; A cambia I-8 y exigiría una aprobación aparte (ADR-022).

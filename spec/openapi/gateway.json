@@ -23,6 +23,10 @@
         ],
         "type": "string"
       },
+      "Binary": {
+        "format": "binary",
+        "type": "string"
+      },
       "ErrorBody": {
         "description": "Cuerpo de toda respuesta de error. Solo describe la API: lo escribe [`ApiError`].",
         "properties": {
@@ -78,7 +82,16 @@
           "E_KIND_NOT_ACCEPTED",
           "E_LEVEL_UNAVAILABLE",
           "E_ZONE_UNKNOWN",
-          "E_QUERY_INVALID"
+          "E_QUERY_INVALID",
+          "E_MEDIA_FORMAT",
+          "E_MEDIA_CORRUPT",
+          "E_MEDIA_TOO_LARGE",
+          "E_MEDIA_DIMENSIONS",
+          "E_MEDIA_METADATA",
+          "E_MEDIA_MISMATCH",
+          "E_MEDIA_MISSING",
+          "E_MEDIA_UNAVAILABLE",
+          "E_AUTH_INVALID"
         ],
         "type": "string"
       },
@@ -491,6 +504,145 @@
           }
         },
         "summary": "Versión de protocolo, llaves del registro y límites."
+      }
+    },
+    "/v1/media/{cid}": {
+      "get": {
+        "operationId": "get_media",
+        "parameters": [
+          {
+            "description": "Identificador de contenido (docs/06 §7)",
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              }
+            },
+            "description": "La imagen"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No está, o nadie la ha publicado"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fallo interno"
+          }
+        },
+        "summary": "Una imagen que usa alguna publicación. Quien la recibe comprueba su `cid`."
+      },
+      "put": {
+        "description": "`Authorization` lleva `Social ` y un `auth.request` de hace menos de un minuto, firmado por\nel dispositivo, con `purpose` `media_upload` y la huella BLAKE3 del archivo en `nonce`.\nHace falta nivel 2.",
+        "operationId": "put_media",
+        "parameters": [
+          {
+            "description": "Identificador de contenido (docs/06 §7)",
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`Social ` y el evento `auth.request`",
+            "in": "header",
+            "name": "authorization",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "$ref": "#/components/schemas/Binary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Guardada"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No vale"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "El permiso no es para esto"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Es demasiado grande"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fallo interno"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Ahora no se puede; vale reintentar"
+          }
+        },
+        "summary": "Sube una imagen sin metadatos. Repetirla no hace nada."
       }
     },
     "/v1/zones/open": {

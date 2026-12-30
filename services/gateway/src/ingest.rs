@@ -13,7 +13,7 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use serde::Serialize;
 use social_core::vectors::MemoryContext;
-use social_core::{Attestation, ErrorCode, MAX_EVENT_BYTES, validate_event};
+use social_core::{Attestation, ErrorCode, Event, MAX_EVENT_BYTES, validate_event};
 use utoipa::ToSchema;
 
 use crate::error::{ApiCode, ApiError, ErrorBody};
@@ -60,6 +60,49 @@ pub async fn post_event(
         .await
         .map_err(read_error)?;
 
+    let (event, level) = validate(&state, &bytes).await?;
+    // Paso 7: solo en la ingesta.
+    check_clock(&state, &event, MAX_CLOCK_SKEW_SECS)?;
+    if EPHEMERAL_KINDS.contains(&event.kind()) {
+        return Err(ApiError::new(
+            ApiCode::KindNotAccepted,
+            "este tipo no se guarda ni se reenvía",
+        ));
+    }
+
+    let status = match store::insert_event(&state.pool, &event, &bytes, level)
+        .await
+        .map_err(|err| internal(&err))?
+    {
+        Stored::New => StatusCode::CREATED,
+        Stored::Known => StatusCode::OK,
+        Stored::ZoneUnknown => {
+            return Err(ApiError::new(
+                ApiCode::ZoneUnknown,
+                "la zona no está en el catálogo de esta pasarela",
+            ));
+        }
+        Stored::MediaMissing => {
+            return Err(ApiError::new(
+                ApiCode::MediaMissing,
+                "hay una imagen que no se ha subido",
+            ));
+        }
+    };
+    Ok((
+        status,
+        Json(Accepted {
+            id: hex::encode(event.id()),
+        }),
+    ))
+}
+
+/// Validación universal (pasos 1 a 6 y límites del tipo) contra el estado de la base y de la
+/// lista. Da también el nivel de la cuenta, si hizo falta consultarlo.
+pub(crate) async fn validate(
+    state: &AppState,
+    bytes: &[u8],
+) -> Result<(Event, Option<u8>), ApiError> {
     // Primera pasada sin estado de la base, solo con las llaves: rechaza sin consultar la
     // base todo lo que falla en los pasos 1 a 4 (esquema, id, firma). Si solo le falta
     // estado (delegación o nivel), se carga el de ese evento y se valida de nuevo.
@@ -67,15 +110,15 @@ pub async fn post_event(
     let keys_only = store::context(&state.pool, &state.keys, None)
         .await
         .map_err(|err| internal(&err))?;
-    let (event, level) = match validate_event(&bytes, &keys_only) {
-        Ok(event) => (event, None),
+    match validate_event(bytes, &keys_only) {
+        Ok(event) => Ok((event, None)),
         Err(err) if needs_state(err.code) => {
-            let lookup = Lookup::from_bytes(&bytes);
+            let lookup = Lookup::from_bytes(bytes);
             let mut ctx = store::context(&state.pool, &state.keys, lookup)
                 .await
                 .map_err(|err| internal(&err))?;
-            let known = add_level(&state, lookup, &mut ctx).await;
-            let event = validate_event(&bytes, &ctx).map_err(|err| match err.code {
+            let known = add_level(state, lookup, &mut ctx).await;
+            let event = validate_event(bytes, &ctx).map_err(|err| match err.code {
                 // Sin la lista no se sabe si de verdad le falta nivel.
                 ErrorCode::AttestationMissing | ErrorCode::LevelInsufficient if !known => {
                     ApiError::new(
@@ -104,45 +147,21 @@ pub async fn post_event(
                 .get(event.account())
                 .and_then(|known| known.first())
                 .map(|known| known.level);
-            (event, level)
+            Ok((event, level))
         }
-        Err(err) => return Err(err.into()),
-    };
+        Err(err) => Err(err.into()),
+    }
+}
 
-    // Paso 7: solo en la ingesta.
-    let now = (state.clock)();
-    if (event.created_at() - now).abs() > MAX_CLOCK_SKEW_SECS {
+/// El evento se firmó hace poco según el reloj del servidor.
+pub(crate) fn check_clock(state: &AppState, event: &Event, max_secs: i64) -> Result<(), ApiError> {
+    if (event.created_at() - (state.clock)()).abs() > max_secs {
         return Err(ApiError::new(
             ApiCode::ClockSkew,
-            "created_at está a más de 10 minutos del reloj del servidor",
+            format!("created_at está a más de {max_secs} segundos del reloj del servidor"),
         ));
     }
-    if EPHEMERAL_KINDS.contains(&event.kind()) {
-        return Err(ApiError::new(
-            ApiCode::KindNotAccepted,
-            "este tipo no se guarda ni se reenvía",
-        ));
-    }
-
-    let status = match store::insert_event(&state.pool, &event, &bytes, level)
-        .await
-        .map_err(|err| internal(&err))?
-    {
-        Stored::New => StatusCode::CREATED,
-        Stored::Known => StatusCode::OK,
-        Stored::ZoneUnknown => {
-            return Err(ApiError::new(
-                ApiCode::ZoneUnknown,
-                "la zona no está en el catálogo de esta pasarela",
-            ));
-        }
-    };
-    Ok((
-        status,
-        Json(Accepted {
-            id: hex::encode(event.id()),
-        }),
-    ))
+    Ok(())
 }
 
 /// Pone en el contexto el nivel que da la lista pública. Falso si no se pudo consultar, o si

@@ -108,3 +108,14 @@ fn the_file_of_the_public_list_needs_its_full_path() {
     assert_eq!(err.var, ENV_REGISTRY_LEVELS);
     assert!(!err.to_string().contains("run/levels"));
 }
+
+#[test]
+fn the_image_folder_needs_its_full_path() {
+    use social_gateway::config::ENV_MEDIA_DIR;
+    assert_eq!(load(&[]).unwrap().media_dir, None);
+    let path = std::env::temp_dir().join("media");
+    let c = load(&[(ENV_MEDIA_DIR, path.to_str().unwrap())]).unwrap();
+    assert_eq!(c.media_dir, Some(path));
+    let err = load(&[(ENV_MEDIA_DIR, "run/media")]).unwrap_err();
+    assert_eq!(err.var, ENV_MEDIA_DIR);
+}

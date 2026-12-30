@@ -62,6 +62,7 @@ Viven en `spec/vectors/` como JSON. Son la definición ejecutable del protocolo.
 - El tráfico de una sesión completa no contiene coordenadas.
 - Los registros de una sesión completa no contienen llaves, IP ni coordenadas.
 - La web no carga ningún recurso de otro origen.
+- Una foto con ubicación se publica limpia, sin error para la persona, y ninguna petición lleva la ubicación.
 - Una imagen con metadatos se rechaza en el servidor.
 
 **Zonas**

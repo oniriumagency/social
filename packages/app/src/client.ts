@@ -1,10 +1,13 @@
 import { eventId, initCore, verifyEnvelope } from "@social/core";
+import { checkImage } from "@social/core/images";
 
 import { invalidResponse } from "./errors.ts";
 import { receiveEvent } from "./events.ts";
 import type { SignedEvent } from "./events.ts";
 import type { components, paths } from "./generated/gateway.ts";
 import { createHttp, isRecord, parseJson } from "./http.ts";
+import type { PreparedImage } from "./images.ts";
+import type { Keyring } from "./keyring.ts";
 
 /** Datos de la pasarela. */
 export type Info = components["schemas"]["Info"];
@@ -52,17 +55,32 @@ export interface GatewayClient {
   openZones(signal?: AbortSignal): Promise<readonly string[]>;
   /** Envía un evento firmado. Repetir el mismo no lo duplica. */
   publish(event: string, signal?: AbortSignal): Promise<Published>;
+  /**
+   * Sube una imagen, antes de publicar lo que la usa. `sign` es la de `createKeyring`: el
+   * permiso vale un minuto y solo para esta imagen. Repetirla no la duplica.
+   */
+  uploadImage(image: PreparedImage, sign: Keyring["sign"], signal?: AbortSignal): Promise<void>;
+  /** Una imagen publicada, ya comprobada contra su `cid`. */
+  image(cid: string, signal?: AbortSignal): Promise<Blob>;
 }
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 /** Ninguna respuesta de hoy se acerca. Evita que una pasarela llene la memoria. */
 const MAX_RESPONSE_BYTES = 1024 * 1024;
+/** Una imagen de 5 MB con una conexión lenta. */
+const IMAGE_TIMEOUT_MS = 120_000;
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 export function createGatewayClient(options: GatewayOptions): GatewayClient {
   const { baseUrl, call } = createHttp({
     baseUrl: options.baseUrl,
     timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
     maxResponseBytes: MAX_RESPONSE_BYTES,
+  });
+  const images = createHttp({
+    baseUrl: options.baseUrl,
+    timeoutMs: options.timeoutMs ?? IMAGE_TIMEOUT_MS,
+    maxResponseBytes: MAX_IMAGE_BYTES,
   });
 
   return {
@@ -118,7 +136,36 @@ export function createGatewayClient(options: GatewayOptions): GatewayClient {
       if (!isRecord(accepted) || accepted["id"] !== id) throw invalidResponse();
       return { id, isNew: answer.status === 201 };
     },
+
+    async uploadImage({ cid, digest, bytes }, sign, signal) {
+      const permission = await sign({
+        kind: "auth.request",
+        created_at: Math.floor(Date.now() / 1000),
+        tags: [],
+        content: { purpose: "media_upload", nonce: digest },
+      });
+      const headers = {
+        authorization: `Social ${permission}`,
+        "content-type": "application/octet-stream",
+      };
+      await images.call(mediaPath(cid), { method: "PUT", headers, body: bytes }, signal);
+    },
+
+    async image(cid, signal) {
+      await initCore();
+      const { bytes } = await images.call(mediaPath(cid), {}, signal);
+      try {
+        return new Blob([new Uint8Array(bytes)], { type: checkImage(bytes, cid) });
+      } catch (err) {
+        throw invalidResponse(err);
+      }
+    },
   };
+}
+
+function mediaPath(cid: string): string {
+  const path: keyof paths = "/v1/media/{cid}";
+  return path.replace("{cid}", encodeURIComponent(cid));
 }
 
 function isStrings(value: unknown): value is string[] {

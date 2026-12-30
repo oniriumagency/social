@@ -1,0 +1,19 @@
+[package]
+name = "social-media"
+description = "Imágenes de Social: quita los metadatos en el dispositivo y comprueba que no lleven en el servidor"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+social-crypto = { path = "../social-crypto" }
+
+[dev-dependencies]
+# Crea las imágenes de prueba y comprueba que se siguen viendo igual.
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
+proptest = "1.12.0"
