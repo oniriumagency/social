@@ -26,6 +26,8 @@ export interface FindOptions {
   precision?: ZoneLevel;
   /** `chosen.id` de la última vez, para no saltar de zona junto a un límite. */
   current?: string;
+  /** Margen de error que se acepta, en metros. Por defecto, cualquiera. */
+  maxError?: number;
   signal?: AbortSignal;
 }
 
@@ -70,9 +72,9 @@ export function createZoneFinder(options: ZoneFinderOptions): ZoneFinder {
 
     credits: async () => (await opened()).credits(),
 
-    async find({ precision = DEFAULT_PRECISION, current, signal } = {}) {
+    async find({ precision = DEFAULT_PRECISION, current, maxError, signal } = {}) {
       const zones = await opened();
-      const here = await locateDevice();
+      const here = await locateDevice(maxError);
       try {
         signal?.throwIfAborted();
         const pack = zones.missing(here);

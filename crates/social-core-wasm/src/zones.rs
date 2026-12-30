@@ -135,6 +135,8 @@ mod device {
         #[wasm_bindgen(method, getter)]
         fn longitude(this: &Coords) -> f64;
         #[wasm_bindgen(method, getter)]
+        fn accuracy(this: &Coords) -> Option<f64>;
+        #[wasm_bindgen(method, getter)]
         fn code(this: &PositionError) -> Option<f64>;
     }
 
@@ -144,10 +146,11 @@ mod device {
     /// Pide la ubicación, una sola vez. El navegador pregunta antes a la persona.
     ///
     /// # Errors
-    /// `E_ZONES_LOCATION_DENIED` si no da permiso y `E_ZONES_LOCATION_UNAVAILABLE` si no se
-    /// puede saber.
+    /// `E_ZONES_LOCATION_DENIED` si no da permiso, `E_ZONES_LOCATION_UNAVAILABLE` si no se
+    /// puede saber y `E_ZONES_LOCATION_UNCERTAIN` si el margen de error pasa de `max_error`
+    /// metros. Con un margen de kilómetros la zona podría ser otra.
     #[wasm_bindgen(js_name = locateDevice)]
-    pub async fn locate_device() -> Result<Whereabouts, JsError> {
+    pub async fn locate_device(max_error: Option<f64>) -> Result<Whereabouts, JsError> {
         let unavailable = || JsError::new("E_ZONES_LOCATION_UNAVAILABLE");
         let options = Object::new();
         Reflect::set(&options, &"timeout".into(), &TIMEOUT_MS.into()).map_err(|_| unavailable())?;
@@ -161,6 +164,11 @@ mod device {
         match JsFuture::from(asked.ok_or_else(unavailable)?).await {
             Ok(position) => {
                 let coords = position.unchecked_into::<Position>().coords();
+                if let Some(max) = max_error
+                    && coords.accuracy().is_none_or(|error| error > max)
+                {
+                    return Err(JsError::new("E_ZONES_LOCATION_UNCERTAIN"));
+                }
                 Coordinates::new(coords.latitude(), coords.longitude())
                     .map(Whereabouts)
                     .map_err(to_js)

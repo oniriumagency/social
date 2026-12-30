@@ -3,6 +3,13 @@ import type { NextConfig } from "next";
 
 /** Entrada del nodo en este mismo equipo (`docs/06` §11.10). Solo para desarrollo. */
 const NODE = process.env["SOCIAL_WEB_NODE"] ?? "http://127.0.0.1:8790";
+/** Pasarela en este mismo equipo. Solo para desarrollo. */
+const GATEWAY = process.env["SOCIAL_WEB_GATEWAY"] ?? "http://127.0.0.1:8080";
+const PROXIED = {
+  [NODE]: ["list/:path*", "invites/:path*"],
+  // Los archivos del mapa los sirve la propia web.
+  [GATEWAY]: ["info", "events/:path*", "events", "feed", "media/:path*", "zones/open"],
+};
 
 export default function config(phase: string): NextConfig {
   return {
@@ -19,10 +26,9 @@ export default function config(phase: string): NextConfig {
     // web: vería la dirección de quien se inscribe (I-4).
     rewrites: async () =>
       phase === PHASE_DEVELOPMENT_SERVER
-        ? ["list", "invites"].map((part) => ({
-            source: `/v1/${part}/:path*`,
-            destination: `${NODE}/v1/${part}/:path*`,
-          }))
+        ? Object.entries(PROXIED).flatMap(([to, paths]) =>
+            paths.map((path) => ({ source: `/v1/${path}`, destination: `${to}/v1/${path}` })),
+          )
         : [],
   };
 }

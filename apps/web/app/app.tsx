@@ -2,11 +2,13 @@
 
 import {
   browserHomeZone,
+  createGatewayClient,
   createInvitations,
   createKeyring,
   createListMembership,
   createZoneFinder,
 } from "@social/app";
+import { Home, type HomeServices } from "@social/app/home";
 import { Closed, Welcome, type WelcomeServices } from "@social/app/welcome";
 import { pickLocale, type Locale } from "@social/i18n";
 import { applyTheme, I18nProvider, loadTheme, saveTheme, type Theme } from "@social/ui";
@@ -18,13 +20,14 @@ interface Device {
   locale: Locale;
   theme: Theme;
   /** Falta si esta versión no está conectada a ninguna red. */
-  services: WelcomeServices | undefined;
+  services: (WelcomeServices & HomeServices) | undefined;
 }
 
 /** Lo que solo se sabe en el navegador. */
 function open(): Device {
   const { hostname, origin } = window.location;
   const keys = network(hostname);
+  const gateway = createGatewayClient({ baseUrl: origin });
   return {
     locale: pickLocale(navigator.languages),
     theme: loadTheme(),
@@ -32,9 +35,9 @@ function open(): Device {
       keyring: createKeyring(),
       invitations: createInvitations({ ...keys, baseUrl: origin }),
       membership: createListMembership({ ...keys, baseUrl: origin }),
-      // El catálogo lo sirve la propia web. En la bienvenida aún no se publica: no hace falta
-      // saber qué zonas tienen gente.
-      zones: createZoneFinder({ baseUrl: origin, crowded: () => Promise.resolve([]) }),
+      gateway,
+      // El catálogo lo sirve la propia web.
+      zones: createZoneFinder({ baseUrl: origin, crowded: (signal) => gateway.openZones(signal) }),
       homeZone: browserHomeZone(),
     },
   };
@@ -60,7 +63,14 @@ export function App() {
       {services === undefined ? (
         <Closed />
       ) : (
-        <Welcome services={services} theme={theme} onTheme={changeTheme} />
+        <Welcome
+          services={services}
+          theme={theme}
+          onTheme={changeTheme}
+          home={(ready) => (
+            <Home services={services} theme={theme} onTheme={changeTheme} {...ready} />
+          )}
+        />
       )}
     </I18nProvider>
   );

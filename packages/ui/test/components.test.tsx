@@ -41,6 +41,14 @@ describe("publicación", () => {
     expect(actions.onReply).not.toHaveBeenCalled();
   });
 
+  it("sin contadores ni nivel, solo se lee", () => {
+    const only = { ...post, author: { name: "Cuenta 1" }, text: "", place: "Suba" };
+    render(<Post post={only} now={now} media={<img alt="Foto" />} />);
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.getAllByRole("img").map((i) => i.getAttribute("alt"))).toEqual(["Foto"]);
+    expect(screen.getByText("Suba")).toBeTruthy();
+  });
+
   it("dice con palabras cuándo se publica desde lejos", () => {
     render(<Bubble post={{ ...post, mode: "remote" }} now={now} />);
     expect(screen.getByText("Publica desde lejos")).toBeTruthy();
@@ -65,6 +73,13 @@ describe("controles", () => {
     expect(screen.getByRole<HTMLInputElement>("radio", { name: "Localidad" }).checked).toBe(true);
     fireEvent.click(screen.getByRole("radio", { name: "Global" }));
     expect(onChange).toHaveBeenCalledWith("global");
+  });
+
+  it("el selector y la barra solo enseñan lo que hay", () => {
+    render(<ScaleSelector scale="city" scales={["city", "global"]} onChange={vi.fn()} />);
+    expect(screen.getAllByRole("radio")).toHaveLength(2);
+    render(<NavBar hrefs={{ home: "#inicio" }} onPost={vi.fn()} />);
+    expect(screen.getAllByRole("link")).toHaveLength(1);
   });
 
   it("escoger un color conserva el modo, y al revés", () => {

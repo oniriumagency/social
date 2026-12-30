@@ -53,6 +53,11 @@ pub fn clean(bytes: &[u8]) -> Option<Part> {
                 out.extend([0, 100, 0, 0, 0, 0, body[11]]);
                 continue;
             }
+            // Una marca de colores que no se entiende: al quitarla podrían cambiar.
+            0xee => {
+                faithful &= !body.starts_with(ADOBE);
+                continue;
+            }
             0xe1 => {
                 if let Some(exif) = body.strip_prefix(EXIF) {
                     faithful &= tiff::upright(exif);

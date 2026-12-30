@@ -1,3 +1,5 @@
 /* Los estilos de la app: los de @social/ui y las clases que usan estas pantallas. */
 @import "@social/ui/styles.css";
 @source "./welcome";
+@source "./home";
+@source "./zone-picker.tsx";

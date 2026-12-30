@@ -5,7 +5,7 @@
 - **Fase actual:** F1 — Core social (alfa cerrada por invitación). G0 aprobada el 2026-12-11 (`G0-informe.md`).
 - **Siguiente compuerta:** G1
 - **País del piloto:** Colombia. Ciudad: Bogotá (D-01, confirmada el 2026-11-24)
-- **Última actualización:** 2026-12-30 (F1-T12 en revisión)
+- **Última actualización:** 2026-12-30 (F1-T20 en revisión)
 
 ## Estados
 
@@ -63,7 +63,7 @@
 | F1-T09 | Hilos, republicaciones y borrado | pendiente | | | |
 | F1-T10 | Seguimiento, reacciones y perfil | pendiente | | | |
 | F1-T11 | Niveles altos por puntuación | pendiente | | | |
-| F1-T12 | Media v0 | en revisión | Claude Code | `tarea/F1-T12-media` (ADR-053) | 2026-12-30 |
+| F1-T12 | Media v0 | hecha | Claude Code | [#60](https://github.com/oniriumagency/social/pull/60) (ADR-053) | 2026-12-30 |
 | F1-T13 | Tiempo real | pendiente | | | |
 | F1-T14 | Límites de frecuencia | pendiente | | | |
 | F1-T15 | Moderación v0 | pendiente | | | |
@@ -71,7 +71,7 @@
 | F1-T17 | Cliente de API y estado | hecha | Claude Code | [PR 44](https://github.com/oniriumagency/social/pull/44) | 2026-12-26 |
 | F1-T18 | Gestión de llaves en el cliente | hecha | Claude Code | [PR 45](https://github.com/oniriumagency/social/pull/45) | 2026-12-26 |
 | F1-T19 | Web: bienvenida | hecha. Falta probar la ubicación en Firefox y Safari | Claude Code | [#57](https://github.com/oniriumagency/social/pull/57) (ADR-050) | 2026-12-29 |
-| F1-T20 | Web: feed y composición | pendiente | | | |
+| F1-T20 | Web: feed y composición | en revisión | Claude Code | `tarea/F1-T20-feed-y-composicion` (ADR-054) | 2026-12-30 |
 | F1-T21 | Web: hilo, perfil y social | pendiente | | | |
 | F1-T22 | Web: endurecimiento | pendiente | | | |
 | F1-T23 | Escritorio: cáscara Tauri | pendiente | | | |

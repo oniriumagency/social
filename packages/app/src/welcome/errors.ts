@@ -30,7 +30,19 @@ const MESSAGES: Readonly<Record<string, MessageKey>> = {
   E_CRYPTO_NOT_A_MEMBER: "error.notMember",
   E_ZONES_LOCATION_DENIED: "error.locationDenied",
   E_ZONES_LOCATION_UNAVAILABLE: "error.locationUnavailable",
+  E_ZONES_LOCATION_UNCERTAIN: "error.locationUncertain",
   E_ZONES_FILE: "error.map",
+  E_ZONE_UNKNOWN: "error.map",
+  E_IMAGE_UNREADABLE: "error.photoUnreadable",
+  E_IMAGE_CANVAS_BLOCKED: "error.photoBlocked",
+  E_MEDIA_BUSY: "error.busy",
+  E_MEDIA_UNAVAILABLE: "error.photosOff",
+  E_LEVEL_UNAVAILABLE: "error.busy",
+  E_LEVEL_INSUFFICIENT: "error.level",
+  E_ATTESTATION_MISSING: "error.level",
+  E_DELEGATION_REVOKED: "error.device",
+  E_DELEGATION_EXPIRED: "error.device",
+  E_LIMIT_EXCEEDED: "error.tooLong",
 };
 
 export const messageFor = (code: string): MessageKey => MESSAGES[code] ?? "error.unknown";

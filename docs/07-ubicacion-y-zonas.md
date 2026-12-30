@@ -70,7 +70,7 @@ El piloto es Colombia, con Bogotá como ciudad por defecto (`15` D-01). Las fuen
 | :-- | :-- |
 | **R1. Resolución local** | La conversión de coordenadas a zona ocurre en el dispositivo. El tipo `Coordinates` de `social-zones` no se puede serializar ni registrar, y solo guarda la celda de resolución 9, no la latitud ni la longitud. |
 | **R2. Zona fija por defecto** | En la bienvenida el usuario elige su zona. Puede dar permiso de ubicación una sola vez para recibir una sugerencia, o elegirla a mano. Las publicaciones usan esa zona hasta que la cambie. |
-| **R3. Ubicación en vivo opcional** | Apagada por defecto. Si se activa, la zona se recalcula al publicar y el modo es `live`. |
+| **R3. Ubicación en vivo opcional** | Apagada por defecto. La zona se calcula al pulsar «Usar donde estoy ahora» y el modo es `live`. Con un margen de error de más de 1 km se pide elegirla por su nombre (ADR-054). |
 | **R4. Precisión por defecto** | Localidad; si no existe, ciudad. Barrio es opcional, por publicación o como ajuste. |
 | **R5. Umbral de k-anonimato, por escalones** | Global, continente, país y ciudad están siempre abiertos. Una localidad o un barrio se abre cuando la zona que lo contiene llega a `k` cuentas activas de nivel 2 o superior en 30 días. Si la zona elegida no está abierta, el cliente sube al nivel padre, y repite. `k` inicial: 30 (ADR-051). |
 | **R6. Sin jitter** | La zona es determinista. No se añade ruido. |
@@ -116,7 +116,7 @@ La actividad de cada zona se publica solo por intervalos ("menos de 30", "30 a 1
 **Ideas para después, sin decidir** (responsable, 2026-12-28):
 
 - Que la comunidad proponga los barrios que faltan y corrija nombres.
-- Un feed «cerca de mí». Un radio alrededor de la ubicación exacta no cabe en I-2 y permitiría triangular a una persona. La alternativa es mostrar el sector H3 de resolución 7 propio y sus vecinos, calculados en el dispositivo (se valora en F1-T20).
+- Un feed «cerca de mí». Un radio alrededor de la ubicación exacta no cabe en I-2 y permitiría triangular a una persona. La alternativa es mostrar el sector H3 de resolución 7 propio y sus vecinos, calculados en el dispositivo. Se valoró en F1-T20 y no se hace por ahora: pide publicar un dato más preciso que la zona (ADR-054).
 
 ## 5. La zona es una etiqueta, no una prueba
 

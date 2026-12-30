@@ -10,7 +10,28 @@ export const en: Messages = {
   "action.retry": "Try again",
   "action.send": "Send",
   "action.withCount": "{action}, {count}",
+  "compose.attach": "Add photos",
+  "compose.change": "Change the zone",
+  "compose.done": "Your post is now on Social.",
+  "compose.fewPeople":
+    "There are still few people on Social in {wanted}, so someone could guess who you are. That is why it is posted in {zone}.",
+  "compose.from": "You can post from {when}. Until then you can read.",
+  "compose.letters": "{count} of {max}",
+  "compose.locate": "Use where I am now",
+  "compose.locateHint":
+    "Your exact location does not leave this device. Only the name of the zone is posted.",
+  "compose.over": "{count} too many",
+  "compose.photos": "Your photos",
+  "compose.place": "Posting in {zone}",
+  "compose.preparing": "Preparing…",
+  "compose.remote": "People will see that you are posting from afar.",
+  "compose.removePhoto": "Remove photo {number}",
+  "compose.sending": "Posting…",
+  "compose.text": "What is going on?",
+  "compose.title": "New post",
+  "compose.yours": "Your zones",
   "error.browser": "This browser cannot keep your key safely. Update it or try another one.",
+  "error.busy": "Social is very busy right now. Try again in a moment.",
   "error.clock":
     "The list we received looks old. Check that the date and time on your device are right. If they are, try later.",
   "error.code": "That code is not typed correctly. Check it.",
@@ -18,13 +39,16 @@ export const en: Messages = {
     "We could not find that invitation. It may have expired or not been sent yet. Ask the person who invited you.",
   "error.codeUsed":
     "That code has already been used. Ask the person who invited you for another one.",
+  "error.device": "This browser is no longer allowed to post with your account.",
   "error.exists": "This browser already has an account. Reload the page to see it.",
   "error.fewPeople":
     "There are still too few people on the list to create your account without it standing out. Come back later.",
+  "error.level": "Your account cannot do this yet. Try again later.",
   "error.locationDenied":
     "You did not allow access to your location. You can search for your zone by name.",
   "error.locationUnavailable":
     "The device could not tell where it is. Search for your zone by name.",
+  "error.locationUncertain": "This device is not sure where it is. Choose the zone by name.",
   "error.map": "The map we received is not the one for this version. Reload the page.",
   "error.network": "Cannot reach Social. Check your internet and try again. Nothing was lost.",
   "error.notMember": "This account is not on the list yet. Use an invitation.",
@@ -32,12 +56,24 @@ export const en: Messages = {
   "error.passkeyDenied": "The fingerprint, face or PIN was not completed. You can try again.",
   "error.passkeyUnsupported":
     "The key that was saved does not work for this. It happens with some password managers. Try again and choose this device, or continue without it.",
+  "error.photoBlocked":
+    "This browser protects your privacy and does not let us prepare this photo. Try another photo or another browser.",
+  "error.photoUnreadable": "That photo could not be opened. Try another one.",
+  "error.photosOff": "Photos cannot be uploaded for now. You can post without them.",
   "error.phrase": "The words are not right. There must be 24, in the same order.",
   "error.storage":
     "The browser does not allow saving anything. It usually happens in private or incognito mode.",
+  "error.tooLong": "The post is too long.",
   "error.unknown": "Something went wrong. Try again. Code: {code}",
   "error.untrusted":
     "The server answered something that cannot be verified, so we did not use it. Try later.",
+  "feed.empty": "There are no posts here yet. You can write the first one.",
+  "feed.loading": "Loading…",
+  "feed.more": "See more",
+  "feed.myZone": "Back to my zone",
+  "feed.otherZone": "See another zone",
+  "feed.posts": "Posts",
+  "feed.refresh": "Refresh",
   "level.badge": "Level {level} of 3",
   "nav.home": "Home",
   "nav.label": "Main",
@@ -45,7 +81,11 @@ export const en: Messages = {
   "nav.post": "Post",
   "nav.profile": "Your account",
   "nav.search": "Search",
+  "post.account": "Account {code}",
   "post.fromAfar": "Posting from afar",
+  "post.photo": "Photo {number} of {total}",
+  "post.photoFailed": "The photo could not be loaded.",
+  "post.you": "You",
   "scale.city": "City",
   "scale.continent": "Continent",
   "scale.country": "Country",
@@ -72,6 +112,7 @@ export const en: Messages = {
   "welcome.confirm.word": "Word {number}",
   "welcome.confirm.wrong":
     "Some of them do not match. Check your paper or look at the words again.",
+  "welcome.done.enter": "Go to Social",
   "welcome.done.from": "It works from {when}.",
   "welcome.done.look": "Choose how it looks",
   "welcome.done.renew":

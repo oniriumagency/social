@@ -11,7 +11,7 @@ export {
   type PostCounts,
   type ZoneMode,
 } from "./post.tsx";
-export { TextField } from "./text-field.tsx";
+export { TextArea, TextField } from "./text-field.tsx";
 export { ThemePicker } from "./theme-picker.tsx";
 export {
   applyTheme,

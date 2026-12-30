@@ -6,6 +6,10 @@ pub const MAGIC: &[u8] = b"\x89PNG\r\n\x1a\n";
 
 /// `gAMA` de una imagen sRGB normal.
 const SRGB_GAMMA: [u8; 4] = 45_455_u32.to_be_bytes();
+/// `cHRM` de una imagen sRGB normal: blanco, rojo, verde y azul.
+const SRGB_COLORS: [u32; 8] = [
+    31_270, 32_900, 64_000, 33_000, 30_000, 60_000, 15_000, 6_000,
+];
 
 pub fn clean(bytes: &[u8]) -> Option<Part> {
     let mut input = Reader(bytes);
@@ -45,6 +49,11 @@ pub fn clean(bytes: &[u8]) -> Option<Part> {
                 faithful &= body == SRGB_GAMMA;
                 false
             }
+            b"cHRM" => {
+                faithful &= body == SRGB_COLORS.map(u32::to_be_bytes).as_flattened();
+                false
+            }
+            // `sRGB` no se mira: sin él, los colores ya se toman por sRGB.
             b"eXIf" => {
                 faithful &= tiff::upright(body);
                 false

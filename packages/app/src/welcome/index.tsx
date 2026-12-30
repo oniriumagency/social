@@ -1,6 +1,6 @@
 import type { Theme } from "@social/ui";
 import { useTranslator } from "@social/ui";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 import type { HomeZone } from "../home-zone.ts";
 import type { KeyringStatus, PendingAccount } from "../keyring.ts";
@@ -45,6 +45,8 @@ export function Welcome(props: {
   onTheme: (theme: Theme) => void;
   /** Hora actual, en segundos. */
   now?: () => number;
+  /** Lo que se abre con la cuenta lista. Sin ello, se dice que está creada. */
+  home?: (ready: { account: string; status: ListStatus; zone: HomeZone }) => ReactNode;
 }) {
   const { services } = props;
   const now = (props.now ?? (() => Math.floor(Date.now() / 1000)))();
@@ -55,6 +57,8 @@ export function Welcome(props: {
   const [restoring, setRestoring] = useState(false);
   const [account, setAccount] = useState<PendingAccount>();
   const [confirmed, setConfirmed] = useState(false);
+  /** Acaba de terminar: antes de entrar, se le dice. */
+  const [justCreated, setJustCreated] = useState(false);
   const [joinedElsewhere, setJoinedElsewhere] = useState(false);
 
   const reload = useCallback(async () => {
@@ -137,13 +141,26 @@ export function Welcome(props: {
         services={services}
         needsPhrase={needsPhrase}
         renewing={listing !== undefined}
-        onDone={reload}
+        onDone={async () => {
+          if (listing === undefined) setJustCreated(true);
+          await reload();
+        }}
         onInvite={joinedElsewhere ? () => setJoinedElsewhere(false) : undefined}
       />
     );
   }
+  if (props.home !== undefined && !justCreated) {
+    return props.home({ account: keys.account, status: listing, zone });
+  }
   return (
-    <Done status={listing} zone={zone} now={now} theme={props.theme} onTheme={props.onTheme} />
+    <Done
+      status={listing}
+      zone={zone}
+      now={now}
+      theme={props.theme}
+      onTheme={props.onTheme}
+      onEnter={props.home && (() => setJustCreated(false))}
+    />
   );
 }
 
