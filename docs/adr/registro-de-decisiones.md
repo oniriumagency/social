@@ -81,6 +81,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 | 053 | Las imágenes pasan por la pasarela y se revisan antes de guardarlas |
 | 054 | Cómo se lee y se publica en la app |
 | 055 | Qué se borra al borrar, y qué se queda |
+| 056 | Del perfil, los «me gusta» y los seguidos solo se guarda lo último, y a quién sigue cada quien solo lo ve su dueño |
 
 ---
 
@@ -965,7 +966,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 
 ## ADR-055. Qué se borra al borrar, y qué se queda
 
-- **Fecha y estado.** 2026-12-30. El responsable aprobó ese día el plan con su migración, y que las respuestas de otras personas se queden. El resto es propuesta y se acepta al fusionar. Tarea relacionada: F1-T09.
+- **Fecha y estado.** 2026-12-30. El responsable aprobó ese día el plan con su migración, y que las respuestas de otras personas se queden. El resto se aceptó al fusionar el PR #63. Tarea relacionada: F1-T09.
 - **Contexto.** `06` §5 decía que se elimina el contenido y queda una lápida, pero no qué pasa con las respuestas, las republicaciones y las imágenes, ni qué ve quien abre la conversación.
 - **Decisión.**
   1. **Se elimina el contenido, no se esconde.** Quedan la fila del evento, vacía, y el `post.delete`. Sin esa fila, cualquiera con una copia podría volver a subirlo.
@@ -973,7 +974,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
   3. **En el hueco se entrega el `post.delete` firmado.** La app puede comprobar que lo borró su autor. Si falta algo y no hay lápida, la pasarela no lo está enseñando, y la app no debe decir que se borró.
   4. **La conversación se entrega entera y en orden de fecha,** no solo lo que cuelga de la publicación pedida. Si se borra una respuesta intermedia, las que la seguían no se pierden.
   5. **No se responde, republica ni borra lo que no está.** `root` tiene que ser el principio de la conversación de `reply_to`; si no, una respuesta podría colarse en una conversación ajena.
-  6. **Borrar una publicación quita sus republicaciones.** Una republicación se deshace borrándola, y no se puede republicar otra republicación.
+  6. **Borrar una publicación quita sus republicaciones.** Una republicación se deshace borrándola, y no se puede republicar otra republicación. El `post.repost` de algo ya borrado se sigue sirviendo por su `id`, pero solo dice qué `id` se republicó, no su contenido.
 - **Descartado.** Ocultar toda la conversación al borrar la primera publicación: quien publica podría hacer desaparecer lo que otros le contestaron. Guardar un `post.delete` que llega antes que su publicación: con una sola pasarela no ocurre; con varias (F5) habrá que hacerlo.
 - **Consecuencias.**
   - La migración permite `events.raw` vacío solo en lo borrado, y crea `reposts`.
@@ -981,3 +982,25 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
   - Borrar exige que la cuenta tenga nivel (`06` §3, paso 6). Quien lo tenga vencido tiene que renovarlo antes; cambiarlo afecta al núcleo y se anota junto a D-18.
   - Faltan las pantallas y el aviso de que una copia ajena no se puede borrar (F1-T21), los límites por cuenta (F1-T14) y el plazo de las copias de seguridad (F1-T27).
 - **Invariantes y amenazas.** I-5: solo cuentas y llaves públicas. I-9: el borrado pasa la validación completa y solo vale si es de la misma cuenta.
+
+## ADR-056. Qué se guarda y qué se enseña de perfiles, «me gusta» y seguidos
+
+- **Fecha y estado.** 2026-12-30. El responsable aprobó ese día el plan con su migración, y que a quién sigue cada quien solo lo vea esa persona. El resto es propuesta y se acepta al fusionar. Tarea relacionada: F1-T10.
+- **Contexto.** `06` §4 dice que estos eventos son reemplazables, pero no qué pasa con el anterior ni con los empates. Y `06` §6 dejaba pedir el feed de seguidos de cualquier cuenta: con eso cualquiera averiguaba a quién sigue, que dice mucho de una persona.
+- **Decisión.**
+  1. **Solo se guarda el último evento.** El anterior se borra: no queda un historial de nombres ni de gustos. Si dos son del mismo segundo, vale el de `id` mayor, y así el resultado no depende del orden de llegada.
+  2. **Dejar de seguir o quitar un «me gusta» deja una marca,** para que el evento anterior no se pueda volver a subir.
+  3. **A quién sigue una cuenta y qué le gusta solo se le entrega a ella,** con un permiso firmado de 60 segundos. Los demás ven cuántos, no quiénes. Esos eventos tampoco se sirven por su `id`.
+  4. **Los nombres se pueden repetir.** La app tiene que enseñar también el código de la cuenta en el perfil.
+  5. **Cada página trae los perfiles firmados de sus autores y los contadores,** para que la app no tenga que pedirlos uno a uno, lo que además diría qué está leyendo.
+  6. **2000 seguidos como mucho.** El feed de seguidos se calcula al leerlo.
+  7. **La pasarela entrega los permisos de los dispositivos de una cuenta,** para que la app pueda comprobar quién firma por ella.
+- **Descartado.** Listas públicas de seguidos y seguidores: abrirlas después es fácil, y volver a esconderlas no. Guardar el historial de perfiles. Exigir nombres únicos: pide un registro central. Quitar las filas al dejar de seguir: el evento viejo volvería a valer.
+- **Consecuencias.**
+  - Protege frente a otras personas, no frente a quien opera la pasarela, que guarda esos eventos. Cuando varios nodos compartan eventos (F3) hay que rediseñarlo: `15` D-27.
+  - Los contadores son lo que dice la pasarela. No se pueden comprobar.
+  - Los contadores no distinguen niveles: una cuenta de nivel 1 suma igual.
+  - Borrar una publicación con 100.000 «me gusta» tarda unos 6 segundos, porque también se borran sus eventos.
+  - La tabla `accounts` de F1-T02 sigue sin uso y se borra en F1-T27.
+  - Faltan las pantallas (F1-T21) y los límites por cuenta (F1-T14).
+- **Invariantes y amenazas.** I-5: solo cuentas y llaves públicas. I-9: el permiso de lectura pasa la validación completa.

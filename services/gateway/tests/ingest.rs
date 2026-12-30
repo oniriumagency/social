@@ -216,6 +216,13 @@ async fn every_valid_golden_vector_is_stored_once_with_its_exact_bytes(pool: PgP
                 .unwrap();
             load_into_db(&pool, &load_context(&s).unwrap()).await;
         }
+        // De estos solo queda el último de la cuenta: se quita para que no compita con el siguiente.
+        if ["account.profile", "reaction.set", "follow.set"].contains(&kind.as_str()) {
+            sqlx::query("TRUNCATE profiles, reactions, follows")
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
     }
     assert_eq!(stored, 24);
     let count: i64 = sqlx::query_scalar("SELECT count(*) FROM events WHERE raw <> $1")
@@ -652,6 +659,14 @@ async fn an_image_needs_level_two_on_the_list(pool: PgPool) {
     .sign(&key)
     .expect("sign")
     .to_canonical_vec();
+    sqlx::query(
+        "INSERT INTO media (cid, type, width, height, bytes, uploaded_at)
+         VALUES ($1, 'image/png', 1, 1, 1, 0)",
+    )
+    .bind(social_core::vectors::CID)
+    .execute(&pool)
+    .await
+    .unwrap();
     let state = AppState::new(pool.clone(), Keys::default()).with_clock(move || at);
     for (answer, code) in [(0, "E_ATTESTATION_MISSING"), (1, "E_LEVEL_INSUFFICIENT")] {
         let file = list_service(THEIRS, move |_, _| answer).await;

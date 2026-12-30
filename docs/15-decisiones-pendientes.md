@@ -30,6 +30,7 @@ Decisiones que corresponden al responsable humano. Cada una tiene un **valor por
 | D-24 | Cifrado de la conexión con PostgreSQL frente a I-8 (`sqlx` sin TLS) | Ninguna: hoy la pasarela conecta sin cifrar | F1-T27 | Pendiente; hallazgo de la revisión de F1-T02 (ADR-025) |
 | D-25 | Qué atestación cuenta cuando dos están vigentes a la vez (solapadas) | La de `valid_from` más reciente | F1-T04 | **Decidida el 2026-12-13** (la más reciente; ADR-027) |
 | D-26 | Si el aval puede dar nivel 3, y si el número de avalistas depende del nivel de quien pide | El aval da nivel 2 con 2 avalistas de nivel 3, como en `05` §3 | F1-T32 | Pendiente; propuesta del responsable del 2026-12-16 |
+| D-27 | Cómo se mantiene privado a quién sigue cada quien cuando varios nodos compartan eventos | Ninguna: hoy lo protege la única pasarela (ADR-056) | F3 | Pendiente; hallazgo de F1-T10 |
 
 ---
 
@@ -263,6 +264,10 @@ El responsable propuso el 2026-12-16 que el aval pueda llevar al nivel 3 (cédul
 - **Opciones.** A: el aval da nivel 2, con 2 avalistas de nivel 3 (diseño actual). B: el aval da nivel 3 bajo condiciones fuertes; exige cambiar el significado del nivel 3 y la invariante I-14 con ADR. C: un camino aparte para quien no tiene documento, con privilegios propios y sin puntos.
 - **Recomendación.** A para la alfa; estudiar C con el diseño del aval.
 - **Bloquea:** F1-T32.
+
+## D-27. Seguidos y «me gusta» privados con varios nodos
+
+`follow.set` y `reaction.set` son eventos firmados como los demás. Con una sola pasarela basta con que no los enseñe (ADR-056). Cuando los nodos compartan eventos (F3), cualquiera que tenga un nodo podría leerlos. Hay que decidir antes si no se replican, si viajan cifrados para su dueño o si pasan a ser públicos, y avisarlo a las personas si cambia. Cambiar el evento exige ADR.
 
 ## Registro de decisiones tomadas
 

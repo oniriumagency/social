@@ -10,13 +10,18 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use utoipa::{IntoParams, ToSchema};
 
+use crate::about::{PostInfo, about};
 use crate::db::DbError;
 use crate::error::{ApiCode, ApiError, ErrorBody};
-use crate::feed::{Cursor, DEFAULT_LIMIT, MAX_LIMIT, Row, cut, text};
+use crate::feed::{Cursor, DEFAULT_LIMIT, MAX_LIMIT, MAX_PAGE_BYTES, Row, cut, text};
 use crate::state::AppState;
 
 /// Cuántas publicaciones anteriores a la pedida se dan como mucho, además de la primera.
 pub const MAX_ANCESTORS: i32 = 6;
+/// Tamaño de las lápidas de una página como mucho.
+const MAX_DELETED_BYTES: usize = 64 * 1024;
+/// Lo que puede ocupar el camino: la pedida, sus anteriores y la primera.
+const MAX_PATH_BYTES: usize = (MAX_ANCESTORS as usize + 2) * social_core::MAX_EVENT_BYTES;
 
 /// Lo que se pide.
 #[derive(Debug, Deserialize, IntoParams)]
@@ -40,6 +45,10 @@ pub struct ThreadPage {
     /// Los `post.delete` de lo que falta en esta página: la pedida, la primera o aquello a lo
     /// que alguien responde. Demuestran que lo borró su autor.
     pub deleted: Vec<String>,
+    /// Nivel y contadores de las publicaciones de `path` y `replies`.
+    pub posts: Vec<PostInfo>,
+    /// Los `account.profile` de sus autores. Puede faltar alguno: no tiene, o no cabía.
+    pub authors: Vec<String>,
     /// Con qué pedir la página siguiente. Ausente si no hay más.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
@@ -161,7 +170,9 @@ async fn page(
     .fetch_all(pool)
     .await
     .map_err(db)?;
-    let (replies, next) = cut(rows, limit)?;
+    // El camino también cuenta: entre los dos no pasan del tamaño de una página.
+    let taken: usize = path.iter().map(|row| row.raw.len()).sum();
+    let (replies, next) = cut(rows, limit, MAX_PAGE_BYTES - taken.min(MAX_PATH_BYTES))?;
 
     let shown: Vec<Vec<u8>> = path
         .iter()
@@ -181,13 +192,25 @@ async fn page(
     .await
     .map_err(db)?;
 
+    let (posts, authors) = about(pool, &shown).await?;
+    let mut bytes = 0;
+    let deleted = deleted.into_iter().take_while(|raw| {
+        bytes += raw.len();
+        bytes <= MAX_DELETED_BYTES
+    });
+
     let texts = |rows: Vec<Row>| -> Result<Vec<_>, DbError> {
         rows.into_iter().map(|row| text(row.raw)).collect()
     };
     Ok(Some(ThreadPage {
         path: texts(path)?,
         replies: texts(replies)?,
-        deleted: deleted.into_iter().map(text).collect::<Result<_, _>>()?,
+        deleted: deleted.map(text).collect::<Result<_, _>>()?,
+        posts,
+        authors,
         next,
     }))
 }
+
+// Con el camino más largo todavía cabe una respuesta: si no, la conversación se quedaría parada.
+const _: () = assert!(MAX_PATH_BYTES + social_core::MAX_EVENT_BYTES <= MAX_PAGE_BYTES);

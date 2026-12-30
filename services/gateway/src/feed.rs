@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use utoipa::{IntoParams, ToSchema};
 
+use crate::about::{PostInfo, about};
 use crate::db::DbError;
 use crate::error::{ApiCode, ApiError, ErrorBody};
 use crate::state::AppState;
@@ -29,7 +30,7 @@ pub(crate) struct Cursor {
 
 impl Cursor {
     /// Delante de la publicación más nueva.
-    const START: Self = Self {
+    pub(crate) const START: Self = Self {
         created_at: i64::MAX,
         id: [0xff; 32],
     };
@@ -57,21 +58,39 @@ pub(crate) struct Row {
 }
 
 /// Las que caben en una página, como texto, y el cursor de la siguiente si quedan más.
-/// En `rows` viene una de más que `limit` si la hay.
-pub(crate) fn cut(mut rows: Vec<Row>, limit: u8) -> Result<(Vec<Row>, Option<String>), DbError> {
+/// En `rows` viene una de más que `limit` si la hay. La página se corta antes de `max_bytes`,
+/// que no puede ser menos que un evento.
+pub(crate) fn cut(
+    rows: Vec<Row>,
+    limit: u8,
+    max_bytes: usize,
+) -> Result<(Vec<Row>, Option<String>), DbError> {
+    cut_with(
+        rows.into_iter().map(|row| (row, 0)).collect(),
+        limit,
+        max_bytes,
+    )
+}
+
+/// Como [`cut`], cuando cada publicación arrastra otros tantos bytes.
+pub(crate) fn cut_with(
+    mut rows: Vec<(Row, usize)>,
+    limit: u8,
+    max_bytes: usize,
+) -> Result<(Vec<Row>, Option<String>), DbError> {
     let mut bytes = 0;
     let fits = rows
         .iter()
         .take(usize::from(limit))
-        .take_while(|row| {
-            bytes += row.raw.len();
-            bytes <= MAX_PAGE_BYTES
+        .take_while(|(row, extra)| {
+            bytes += row.raw.len() + extra;
+            bytes <= max_bytes
         })
         .count();
     let more = rows.len() > fits;
     rows.truncate(fits);
     let next = match rows.last() {
-        Some(last) if more => Some(
+        Some((last, _)) if more => Some(
             Cursor {
                 created_at: last.created_at,
                 id: last.post_id[..].try_into().map_err(|_| unreadable())?,
@@ -80,7 +99,39 @@ pub(crate) fn cut(mut rows: Vec<Row>, limit: u8) -> Result<(Vec<Row>, Option<Str
         ),
         _ => None,
     };
-    Ok((rows, next))
+    Ok((rows.into_iter().map(|(row, _)| row).collect(), next))
+}
+
+/// Qué página se pide de una lista, de lo más nuevo a lo más viejo.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct PageQuery {
+    /// `next` de la página anterior. Sin él, empieza por lo más nuevo.
+    cursor: Option<String>,
+    /// Elementos por página, de 1 a 50. Por omisión, 30.
+    #[param(minimum = 1, maximum = 50)]
+    limit: Option<u8>,
+}
+
+impl PageQuery {
+    /// Desde dónde y cuántos.
+    pub(crate) fn read(
+        query: Result<Query<Self>, QueryRejection>,
+    ) -> Result<(Cursor, u8), ApiError> {
+        let invalid = |what| ApiError::new(ApiCode::QueryInvalid, what);
+        let Query(query) = query.map_err(|_| invalid("limit es un número"))?;
+        let limit = query.limit.unwrap_or(DEFAULT_LIMIT);
+        if !(1..=MAX_LIMIT).contains(&limit) {
+            return Err(invalid("limit va de 1 a 50"));
+        }
+        let after = match &query.cursor {
+            None => Cursor::START,
+            Some(text) => {
+                Cursor::decode(text).ok_or_else(|| invalid("cursor no es de una página"))?
+            }
+        };
+        Ok((after, limit))
+    }
 }
 
 /// Los bytes exactos de un evento, como texto.
@@ -113,6 +164,10 @@ pub struct FeedQuery {
 pub struct FeedPage {
     /// Cada evento, como texto con sus bytes exactos, para poder comprobar la firma.
     pub events: Vec<String>,
+    /// Nivel y contadores de esas publicaciones.
+    pub posts: Vec<PostInfo>,
+    /// Los `account.profile` de sus autores. Puede faltar alguno: no tiene, o no cabía.
+    pub authors: Vec<String>,
     /// Con qué pedir la página siguiente. Ausente si no hay más.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
@@ -195,13 +250,20 @@ async fn page(
         }
     }
 
-    let (rows, next) = cut(rows, limit)?;
+    let (rows, next) = cut(rows, limit, MAX_PAGE_BYTES)?;
+    let ids: Vec<_> = rows.iter().map(|row| row.post_id.clone()).collect();
+    let (posts, authors) = about(pool, &ids).await?;
     let events = rows
         .into_iter()
         .map(|row| text(row.raw))
         .collect::<Result<_, _>>()?;
-    Ok(Some(FeedPage { events, next }))
+    Ok(Some(FeedPage {
+        events,
+        posts,
+        authors,
+        next,
+    }))
 }
 
-// Un evento cabe siempre en una página: si no, el feed se quedaría parado en él.
-const _: () = assert!(social_core::MAX_EVENT_BYTES <= MAX_PAGE_BYTES);
+// Un evento y el que republica caben siempre en una página: si no, el feed se quedaría parado.
+const _: () = assert!(2 * social_core::MAX_EVENT_BYTES <= MAX_PAGE_BYTES);

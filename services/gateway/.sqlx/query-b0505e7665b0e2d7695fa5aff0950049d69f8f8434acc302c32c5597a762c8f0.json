@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT pg_advisory_xact_lock(hashtext('device_grants'), hashtext(encode($1, 'hex')))",
+  "query": "SELECT pg_advisory_xact_lock(hashtext($1), hashtext(encode($2, 'hex')))",
   "describe": {
     "columns": [
       {
@@ -12,6 +12,7 @@
     ],
     "parameters": {
       "Left": [
+        "Text",
         "Bytea"
       ]
     },
@@ -19,5 +20,5 @@
       null
     ]
   },
-  "hash": "7029893aa7d6bcd2e5ef9baf18d2e1fb97bf0fb9a4fc15eb233667488888854c"
+  "hash": "b0505e7665b0e2d7695fa5aff0950049d69f8f8434acc302c32c5597a762c8f0"
 }

@@ -54,6 +54,8 @@ pub enum ApiCode {
     RootMismatch,
     /// Solo el autor borra lo suyo.
     NotAuthor,
+    /// La cuenta ya sigue a todas las que puede.
+    FollowLimit,
 }
 
 impl ApiCode {
@@ -80,6 +82,7 @@ impl ApiCode {
         Self::TargetUnknown,
         Self::RootMismatch,
         Self::NotAuthor,
+        Self::FollowLimit,
     ];
 
     /// Código estable en el cable.
@@ -103,6 +106,7 @@ impl ApiCode {
             Self::TargetUnknown => "E_TARGET_UNKNOWN",
             Self::RootMismatch => "E_ROOT_MISMATCH",
             Self::NotAuthor => "E_NOT_AUTHOR",
+            Self::FollowLimit => "E_FOLLOW_LIMIT",
         }
     }
 
@@ -124,7 +128,8 @@ impl ApiCode {
             | Self::MediaMismatch
             | Self::MediaMissing
             | Self::TargetUnknown
-            | Self::RootMismatch => StatusCode::BAD_REQUEST,
+            | Self::RootMismatch
+            | Self::FollowLimit => StatusCode::BAD_REQUEST,
             Self::NotAuthor => StatusCode::FORBIDDEN,
             Self::AuthInvalid => StatusCode::UNAUTHORIZED,
             Self::LevelUnavailable | Self::MediaUnavailable | Self::MediaBusy => {

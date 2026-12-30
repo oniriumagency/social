@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT e.raw AS \"raw!\" FROM profiles f JOIN events e ON e.id = f.event_id\n           WHERE f.account IN (SELECT account FROM events WHERE id = ANY($1))\n           ORDER BY octet_length(e.raw), f.account",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "raw!",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "events",
+            "name": "raw"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "ByteaArray"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "077d214bfc2a12122cd180d4e0a48f5496d0fc10ee6933d0bb4d39757654619b"
+}

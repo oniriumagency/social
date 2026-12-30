@@ -1,0 +1,46 @@
+//! Permiso de una petición (`docs/06` §4 y §7): un `auth.request` firmado por un dispositivo,
+//! en la cabecera `Authorization: Social <evento>`.
+
+use axum::http::HeaderMap;
+use axum::http::header::AUTHORIZATION;
+use social_core::{Event, Json};
+
+use crate::error::{ApiCode, ApiError};
+use crate::ingest;
+use crate::state::AppState;
+
+/// Lo que puede tardar una petición desde que se firma (`docs/06` §4).
+const MAX_AGE_SECS: i64 = 60;
+
+/// `purpose` del permiso para leer lo que solo ve su dueño: a quién sigue y qué le gusta.
+pub const READ_OWN: &str = "read_own";
+
+/// El `auth.request` de la cabecera, si es válido, reciente y para `purpose`, y el nivel de su
+/// cuenta.
+pub(crate) async fn permission(
+    state: &AppState,
+    headers: &HeaderMap,
+    purpose: &str,
+) -> Result<(Event, Option<u8>), ApiError> {
+    let event = headers
+        .get(AUTHORIZATION)
+        .and_then(|value| value.as_bytes().strip_prefix(b"Social "))
+        .ok_or_else(|| invalid("falta el permiso"))?;
+    let (event, level) = ingest::validate(state, event).await?;
+    let asked = event.content().get("purpose").and_then(Json::as_str);
+    if event.kind() != "auth.request" || asked != Some(purpose) {
+        return Err(invalid("el permiso no es para esto"));
+    }
+    ingest::check_clock(state, &event, MAX_AGE_SECS)?;
+    Ok((event, level))
+}
+
+/// La cuenta que pide leer lo suyo.
+pub(crate) async fn owner(state: &AppState, headers: &HeaderMap) -> Result<[u8; 32], ApiError> {
+    let (event, _) = permission(state, headers, READ_OWN).await?;
+    Ok(*event.account())
+}
+
+pub(crate) fn invalid(detail: &'static str) -> ApiError {
+    ApiError::new(ApiCode::AuthInvalid, detail)
+}

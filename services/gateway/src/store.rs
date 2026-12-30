@@ -1,7 +1,7 @@
 //! Almacén de la ingesta en PostgreSQL (F1-T03): el estado que la validación consulta
 //! (delegaciones) y la inserción idempotente de eventos, con la proyección de las
 //! publicaciones a los feeds de sus zonas (F1-T08), de los permisos de dispositivo (F1-T05), de
-//! las republicaciones y del borrado (F1-T09).
+//! las republicaciones y del borrado (F1-T09), y de los perfiles, «me gusta» y seguidos (F1-T10).
 //!
 //! La validación del núcleo es síncrona y consulta un [`ValidationContext`]. Antes de
 //! validar, la pasarela carga de la base solo lo que ese evento puede consultar (la
@@ -98,10 +98,13 @@ pub async fn context(
     Ok(ctx)
 }
 
-/// Bytes exactos de un evento, si está y no se ha borrado.
+/// Bytes exactos de un evento, si está, no se ha borrado y se puede enseñar a cualquiera. No lo
+/// son a quién se sigue ni qué gusta (ADR-056), ni los reportes (`docs/06` §4): el identificador
+/// se puede adivinar probando fechas.
 pub async fn event(pool: &PgPool, id: &[u8; 32]) -> Result<Option<Vec<u8>>, DbError> {
     sqlx::query_scalar!(
-        r#"SELECT raw AS "raw!" FROM events WHERE id = $1 AND deleted_at IS NULL"#,
+        r#"SELECT raw AS "raw!" FROM events WHERE id = $1 AND deleted_at IS NULL
+             AND kind NOT IN ('follow.set', 'reaction.set', 'report.create')"#,
         &id[..]
     )
     .fetch_optional(pool)
@@ -114,7 +117,7 @@ pub async fn event(pool: &PgPool, id: &[u8; 32]) -> Result<Option<Vec<u8>>, DbEr
 pub enum Stored {
     /// Es nuevo.
     New,
-    /// Ya estaba: la ingesta es idempotente por `id`.
+    /// Ya estaba, porque la ingesta es idempotente por `id`, o hay uno más nuevo que lo reemplaza.
     Known,
     /// No se guardó: es una publicación en una zona que no está en el catálogo.
     ZoneUnknown,
@@ -126,11 +129,16 @@ pub enum Stored {
     RootMismatch,
     /// No se guardó: quiere borrar algo de otra cuenta.
     NotAuthor,
+    /// No se guardó: ya sigue a [`MAX_FOLLOWED`] cuentas.
+    FollowLimit,
 }
 
+/// Cuentas que se pueden seguir a la vez: el feed de seguidos se arma al leerlo.
+pub const MAX_FOLLOWED: i64 = 2000;
+
 /// Guarda un evento validado con sus bytes exactos y lo que se deduce de él: los feeds de una
-/// publicación, el permiso que da o quita, la republicación o el borrado. O se guarda todo o nada. `level` es el nivel de
-/// la cuenta en ese instante.
+/// publicación, el permiso que da o quita, la republicación, el borrado, el perfil, el «me gusta» o
+/// a quién se sigue. O se guarda todo o nada. `level` es el nivel de la cuenta en ese instante.
 pub async fn insert_event(
     pool: &PgPool,
     event: &Event,
@@ -163,6 +171,9 @@ pub async fn insert_event(
         "post.delete" => delete(&mut tx, event).await?,
         "device.grant" => insert_grant(&mut tx, event).await?,
         "device.revoke" => revoke(&mut tx, event).await?,
+        "account.profile" => set_profile(&mut tx, event).await?,
+        "reaction.set" => set_reaction(&mut tx, event).await?,
+        "follow.set" => set_follow(&mut tx, event).await?,
         _ => Stored::New,
     };
     if done != Stored::New {
@@ -339,6 +350,18 @@ async fn delete(tx: &mut PgConnection, event: &Event) -> Result<Stored, DbError>
     .execute(&mut *tx)
     .await
     .map_err(db)?;
+    // Los «me gusta» se van con sus eventos, que también dicen de quién son.
+    let reactions = sqlx::query_scalar!(
+        "DELETE FROM reactions WHERE target = $1 RETURNING event_id",
+        &target[..]
+    )
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(db)?;
+    sqlx::query!("DELETE FROM events WHERE id = ANY($1)", &reactions)
+        .execute(&mut *tx)
+        .await
+        .map_err(db)?;
     sqlx::query!(
         "UPDATE events SET raw = NULL, deleted_at = now(), deleted_by = $2 WHERE id = $1",
         &target[..],
@@ -369,7 +392,7 @@ async fn insert_grant(tx: &mut PgConnection, event: &Event) -> Result<Stored, Db
         .get("expires_at")
         .and_then(Json::as_int)
         .ok_or_else(incomplete)?;
-    lock_devices(tx, event.account()).await?;
+    lock_account(tx, "device_grants", event.account()).await?;
     // El reloj de la ingesta deja pocas: solo las fechadas después de un permiso reciente.
     let revocations = sqlx::query!(
         r#"SELECT raw AS "raw!", created_at FROM events
@@ -409,7 +432,7 @@ async fn insert_grant(tx: &mut PgConnection, event: &Event) -> Result<Stored, Db
 /// (incluido). Un permiso posterior lo autoriza de nuevo.
 async fn revoke(tx: &mut PgConnection, event: &Event) -> Result<Stored, DbError> {
     let device = key_of(event.content(), "device").ok_or_else(incomplete)?;
-    lock_devices(tx, event.account()).await?;
+    lock_account(tx, "device_grants", event.account()).await?;
     // LEAST no cuenta los nulos: queda la primera revocación.
     sqlx::query!(
         "UPDATE device_grants SET revoked_at = LEAST(revoked_at, $3)
@@ -424,11 +447,175 @@ async fn revoke(tx: &mut PgConnection, event: &Event) -> Result<Stored, DbError>
     Ok(Stored::New)
 }
 
-/// Un permiso y su revocación que llegan a la vez van uno detrás de otro: si no, ninguno
-/// vería al otro y el permiso quedaría sin revocar. Dura lo que la transacción.
-async fn lock_devices(tx: &mut PgConnection, account: &[u8; 32]) -> Result<(), DbError> {
+/// Pone el perfil de una cuenta, si no hay otro más nuevo.
+async fn set_profile(tx: &mut PgConnection, event: &Event) -> Result<Stored, DbError> {
+    let db = |e: sqlx::Error| DbError::from_sqlx("E_DB", &e);
+    lock_account(tx, event.kind(), event.account()).await?;
+    let current = sqlx::query_as!(
+        Current,
+        "SELECT event_id, created_at FROM profiles WHERE account = $1",
+        &event.account()[..]
+    )
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(db)?;
+    if current.as_ref().is_some_and(|c| c.wins(event)) {
+        return Ok(Stored::Known);
+    }
+    let avatar = event.content().get("avatar").and_then(Json::as_str);
+    if let Some(cid) = avatar {
+        // Queda bloqueada hasta el final: el borrado de huérfanas no se la puede llevar.
+        let found = sqlx::query_scalar!("SELECT cid FROM media WHERE cid = $1 FOR KEY SHARE", cid)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(db)?;
+        if found.is_none() {
+            return Ok(Stored::MediaMissing);
+        }
+    }
     sqlx::query!(
-        "SELECT pg_advisory_xact_lock(hashtext('device_grants'), hashtext(encode($1, 'hex')))",
+        "INSERT INTO profiles (account, event_id, avatar, created_at) VALUES ($1, $2, $3, $4)
+         ON CONFLICT (account) DO UPDATE SET
+           event_id = EXCLUDED.event_id, avatar = EXCLUDED.avatar, created_at = EXCLUDED.created_at",
+        &event.account()[..],
+        &event.id()[..],
+        avatar,
+        event.created_at()
+    )
+    .execute(&mut *tx)
+    .await
+    .map_err(db)?;
+    replace(tx, current).await
+}
+
+/// Pone o quita el «me gusta» de una cuenta en una publicación, si no hay otro más nuevo.
+async fn set_reaction(tx: &mut PgConnection, event: &Event) -> Result<Stored, DbError> {
+    let db = |e: sqlx::Error| DbError::from_sqlx("E_DB", &e);
+    let target = key_of(event.content(), "target").ok_or_else(incomplete)?;
+    let value = event.content().get("value").and_then(Json::as_str);
+    let liked = value.ok_or_else(incomplete)? == "like";
+    if lock_post(tx, &target).await?.is_none() {
+        return Ok(Stored::TargetUnknown);
+    }
+    lock_account(tx, event.kind(), event.account()).await?;
+    let current = sqlx::query_as!(
+        Current,
+        "SELECT event_id, created_at FROM reactions WHERE target = $1 AND account = $2",
+        &target[..],
+        &event.account()[..]
+    )
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(db)?;
+    if current.as_ref().is_some_and(|c| c.wins(event)) {
+        return Ok(Stored::Known);
+    }
+    sqlx::query!(
+        "INSERT INTO reactions (target, account, event_id, liked, created_at)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (target, account) DO UPDATE SET
+           event_id = EXCLUDED.event_id, liked = EXCLUDED.liked, created_at = EXCLUDED.created_at",
+        &target[..],
+        &event.account()[..],
+        &event.id()[..],
+        liked,
+        event.created_at()
+    )
+    .execute(&mut *tx)
+    .await
+    .map_err(db)?;
+    replace(tx, current).await
+}
+
+/// Sigue o deja de seguir a una cuenta, si no hay otro evento más nuevo.
+async fn set_follow(tx: &mut PgConnection, event: &Event) -> Result<Stored, DbError> {
+    let db = |e: sqlx::Error| DbError::from_sqlx("E_DB", &e);
+    let followee = key_of(event.content(), "target_account").ok_or_else(incomplete)?;
+    let following = match event.content().get("value") {
+        // Seguirse a sí misma no cuenta.
+        Some(Json::Bool(value)) => *value && followee != *event.account(),
+        _ => return Err(incomplete()),
+    };
+    lock_account(tx, event.kind(), event.account()).await?;
+    let current = sqlx::query_as!(
+        Current,
+        "SELECT event_id, since AS created_at FROM follows WHERE follower = $1 AND followee = $2",
+        &event.account()[..],
+        &followee[..]
+    )
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(db)?;
+    if current.as_ref().is_some_and(|c| c.wins(event)) {
+        return Ok(Stored::Known);
+    }
+    if following {
+        let others = sqlx::query_scalar!(
+            r#"SELECT count(*) AS "n!" FROM follows
+               WHERE follower = $1 AND following AND followee <> $2"#,
+            &event.account()[..],
+            &followee[..]
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(db)?;
+        if others >= MAX_FOLLOWED {
+            return Ok(Stored::FollowLimit);
+        }
+    }
+    sqlx::query!(
+        "INSERT INTO follows (follower, followee, event_id, following, since)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (follower, followee) DO UPDATE SET
+           event_id = EXCLUDED.event_id, following = EXCLUDED.following, since = EXCLUDED.since",
+        &event.account()[..],
+        &followee[..],
+        &event.id()[..],
+        following,
+        event.created_at()
+    )
+    .execute(&mut *tx)
+    .await
+    .map_err(db)?;
+    replace(tx, current).await
+}
+
+/// El evento reemplazable que vale ahora.
+struct Current {
+    event_id: Vec<u8>,
+    created_at: i64,
+}
+
+impl Current {
+    /// Gana el más nuevo y, en el mismo segundo, el de `id` mayor: así no depende del orden de
+    /// llegada (`docs/06` §4).
+    fn wins(&self, event: &Event) -> bool {
+        (self.created_at, &self.event_id[..]) > (event.created_at(), &event.id()[..])
+    }
+}
+
+/// Borra el evento que se acaba de reemplazar: no queda historial.
+async fn replace(tx: &mut PgConnection, old: Option<Current>) -> Result<Stored, DbError> {
+    if let Some(old) = old {
+        sqlx::query!("DELETE FROM events WHERE id = $1", old.event_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| DbError::from_sqlx("E_DB", &e))?;
+    }
+    Ok(Stored::New)
+}
+
+/// Dos eventos de la misma cuenta que tocan lo mismo y llegan a la vez van uno detrás de otro:
+/// si no, ninguno vería al otro. Un permiso quedaría sin revocar, o un perfil viejo ganaría al
+/// nuevo. Dura lo que la transacción.
+async fn lock_account(
+    tx: &mut PgConnection,
+    what: &str,
+    account: &[u8; 32],
+) -> Result<(), DbError> {
+    sqlx::query!(
+        "SELECT pg_advisory_xact_lock(hashtext($1), hashtext(encode($2, 'hex')))",
+        what,
         &account[..]
     )
     .execute(&mut *tx)

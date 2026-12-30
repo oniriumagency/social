@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO follows (follower, followee, event_id, following, since)\n         VALUES ($1, $2, $3, $4, $5)\n         ON CONFLICT (follower, followee) DO UPDATE SET\n           event_id = EXCLUDED.event_id, following = EXCLUDED.following, since = EXCLUDED.since",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Bytea",
+        "Bytea",
+        "Bool",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6c90d3b93ba5c425fe68b87e0a460ac6f326894f593b1b4edab1ba16fe30131a"
+}

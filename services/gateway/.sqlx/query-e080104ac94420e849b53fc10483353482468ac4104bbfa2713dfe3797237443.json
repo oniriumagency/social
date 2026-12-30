@@ -1,0 +1,61 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.id, p.level,\n                  (SELECT count(*) FROM posts r WHERE r.reply_to = p.id) AS \"replies!\",\n                  (SELECT count(DISTINCT r.account) FROM reposts r WHERE r.target = p.id)\n                    AS \"reposts!\",\n                  (SELECT count(*) FROM reactions r WHERE r.target = p.id AND r.liked) AS \"likes!\"\n           FROM posts p WHERE p.id = ANY($1) ORDER BY p.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "posts",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "level",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "posts",
+            "name": "level"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "replies!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "reposts!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "likes!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "ByteaArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "e080104ac94420e849b53fc10483353482468ac4104bbfa2713dfe3797237443"
+}

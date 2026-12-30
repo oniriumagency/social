@@ -14,6 +14,31 @@
         ],
         "type": "object"
       },
+      "Account": {
+        "description": "Lo que se sabe de una cuenta.",
+        "properties": {
+          "followers": {
+            "description": "Cuántas cuentas la siguen. No se dice cuáles.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "level": {
+            "description": "Su nivel ahora, según la lista pública. Ausente si no tiene.",
+            "format": "int32",
+            "maximum": 3,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "profile": {
+            "description": "Su `account.profile`, como texto con sus bytes exactos. Ausente si no ha escrito ninguno.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "followers"
+        ],
+        "type": "object"
+      },
       "Activity": {
         "description": "Cuánta gente activa hay, sin la cifra exacta.",
         "enum": [
@@ -26,6 +51,26 @@
       "Binary": {
         "format": "binary",
         "type": "string"
+      },
+      "DevicesPage": {
+        "description": "Una página de permisos de dispositivo.",
+        "properties": {
+          "events": {
+            "description": "Los `device.grant` y `device.revoke` de la cuenta, del más nuevo al más viejo, cada uno\ncomo texto con sus bytes exactos.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "Con qué pedir la página siguiente. Ausente si no hay más.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "events"
+        ],
+        "type": "object"
       },
       "ErrorBody": {
         "description": "Cuerpo de toda respuesta de error. Solo describe la API: lo escribe [`ApiError`].",
@@ -95,7 +140,8 @@
           "E_AUTH_INVALID",
           "E_TARGET_UNKNOWN",
           "E_ROOT_MISMATCH",
-          "E_NOT_AUTHOR"
+          "E_NOT_AUTHOR",
+          "E_FOLLOW_LIMIT"
         ],
         "type": "string"
       },
@@ -120,6 +166,13 @@
       "FeedPage": {
         "description": "Una página de publicaciones.",
         "properties": {
+          "authors": {
+            "description": "Los `account.profile` de sus autores. Puede faltar alguno: no tiene, o no cabía.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "events": {
             "description": "Cada evento, como texto con sus bytes exactos, para poder comprobar la firma.",
             "items": {
@@ -130,10 +183,35 @@
           "next": {
             "description": "Con qué pedir la página siguiente. Ausente si no hay más.",
             "type": "string"
+          },
+          "posts": {
+            "description": "Nivel y contadores de esas publicaciones.",
+            "items": {
+              "$ref": "#/components/schemas/PostInfo"
+            },
+            "type": "array"
           }
         },
         "required": [
-          "events"
+          "events",
+          "posts",
+          "authors"
+        ],
+        "type": "object"
+      },
+      "Following": {
+        "description": "A quién sigue la cuenta que lo pide.",
+        "properties": {
+          "accounts": {
+            "description": "Cuentas, en hexadecimal, de la más reciente a la más antigua.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "accounts"
         ],
         "type": "object"
       },
@@ -176,6 +254,22 @@
         ],
         "type": "object"
       },
+      "Likes": {
+        "description": "Qué le gusta a la cuenta que lo pide.",
+        "properties": {
+          "ids": {
+            "description": "De las publicaciones pedidas, las que le gustan.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "type": "object"
+      },
       "Limits": {
         "description": "Límites que comprueba el núcleo.",
         "properties": {
@@ -212,9 +306,55 @@
         ],
         "type": "object"
       },
+      "PostInfo": {
+        "description": "Lo que la pasarela sabe de una publicación. No va firmado: es lo que ella cuenta.",
+        "properties": {
+          "id": {
+            "description": "Identificador de la publicación.",
+            "type": "string"
+          },
+          "level": {
+            "description": "Nivel de la cuenta cuando la publicó.",
+            "format": "int32",
+            "maximum": 3,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "likes": {
+            "description": "Cuentas a las que les gusta.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "replies": {
+            "description": "Respuestas directas.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "reposts": {
+            "description": "Cuentas que la han republicado.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "level",
+          "replies",
+          "reposts",
+          "likes"
+        ],
+        "type": "object"
+      },
       "ThreadPage": {
         "description": "Una página de una conversación. Cada evento va como texto con sus bytes exactos.",
         "properties": {
+          "authors": {
+            "description": "Los `account.profile` de sus autores. Puede faltar alguno: no tiene, o no cabía.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "deleted": {
             "description": "Los `post.delete` de lo que falta en esta página: la pedida, la primera o aquello a lo\nque alguien responde. Demuestran que lo borró su autor.",
             "items": {
@@ -233,6 +373,13 @@
             },
             "type": "array"
           },
+          "posts": {
+            "description": "Nivel y contadores de las publicaciones de `path` y `replies`.",
+            "items": {
+              "$ref": "#/components/schemas/PostInfo"
+            },
+            "type": "array"
+          },
           "replies": {
             "description": "Todas las respuestas de la conversación, de la más vieja a la más nueva.",
             "items": {
@@ -244,7 +391,53 @@
         "required": [
           "path",
           "replies",
-          "deleted"
+          "deleted",
+          "posts",
+          "authors"
+        ],
+        "type": "object"
+      },
+      "TimelinePage": {
+        "description": "Una página de lo que publican unas cuentas, de lo más nuevo a lo más viejo.",
+        "properties": {
+          "authors": {
+            "description": "Los `account.profile` de sus autores. Puede faltar alguno: no tiene, o no cabía.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "events": {
+            "description": "Publicaciones y republicaciones (`post.create` y `post.repost`), cada una como texto con\nsus bytes exactos.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "Con qué pedir la página siguiente. Ausente si no hay más.",
+            "type": "string"
+          },
+          "posts": {
+            "description": "Nivel y contadores de las publicaciones de las dos listas.",
+            "items": {
+              "$ref": "#/components/schemas/PostInfo"
+            },
+            "type": "array"
+          },
+          "reposted": {
+            "description": "Las publicaciones que citan esas republicaciones.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "events",
+          "reposted",
+          "posts",
+          "authors"
         ],
         "type": "object"
       },
@@ -320,6 +513,225 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/v1/accounts/{account}": {
+      "get": {
+        "operationId": "get_account",
+        "parameters": [
+          {
+            "description": "Llave pública raíz, en hexadecimal",
+            "in": "path",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            },
+            "description": "La cuenta"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No es una cuenta conocida"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fallo interno"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No se pudo consultar el nivel; vale reintentar"
+          }
+        },
+        "summary": "Perfil, nivel y número de seguidores de una cuenta."
+      }
+    },
+    "/v1/accounts/{account}/devices": {
+      "get": {
+        "operationId": "get_account_devices",
+        "parameters": [
+          {
+            "description": "Llave pública raíz, en hexadecimal",
+            "in": "path",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`next` de la página anterior. Sin él, empieza por lo más nuevo.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Elementos por página, de 1 a 50. Por omisión, 30.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "maximum": 50,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DevicesPage"
+                }
+              }
+            },
+            "description": "Una página"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "La petición no se entiende"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No es una llave"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fallo interno"
+          }
+        },
+        "summary": "Los permisos de los dispositivos de una cuenta, para comprobar quién firma por ella."
+      }
+    },
+    "/v1/accounts/{account}/events": {
+      "get": {
+        "operationId": "get_account_events",
+        "parameters": [
+          {
+            "description": "Llave pública raíz, en hexadecimal",
+            "in": "path",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`next` de la página anterior. Sin él, empieza por lo más nuevo.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Elementos por página, de 1 a 50. Por omisión, 30.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "maximum": 50,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelinePage"
+                }
+              }
+            },
+            "description": "Una página"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "La petición no se entiende"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No es una llave"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fallo interno"
+          }
+        },
+        "summary": "Lo que publica y republica una cuenta, sin sus respuestas. Vacío si no hay nada."
+      }
+    },
     "/v1/events": {
       "post": {
         "operationId": "post_event",
@@ -343,7 +755,7 @@
                 }
               }
             },
-            "description": "Ya estaba"
+            "description": "Ya estaba, o hay uno más nuevo que lo reemplaza"
           },
           "201": {
             "content": {
@@ -618,6 +1030,165 @@
         "summary": "Publicaciones de una zona, de la más nueva a la más vieja, sin las respuestas."
       }
     },
+    "/v1/feed/following": {
+      "get": {
+        "operationId": "get_following_feed",
+        "parameters": [
+          {
+            "description": "`next` de la página anterior. Sin él, empieza por lo más nuevo.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Elementos por página, de 1 a 50. Por omisión, 30.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "maximum": 50,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Social <auth.request con purpose read_own>, firmado hace menos de 60 s",
+            "in": "header",
+            "name": "Authorization",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelinePage"
+                }
+              }
+            },
+            "description": "Una página"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "La petición no se entiende"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Falta el permiso, o no es para esto"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fallo interno"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No se pudo consultar el nivel; vale reintentar"
+          }
+        },
+        "summary": "Lo que publican y republican las cuentas que sigue quien lo pide."
+      }
+    },
+    "/v1/following": {
+      "get": {
+        "operationId": "get_following",
+        "parameters": [
+          {
+            "description": "Social <auth.request con purpose read_own>, firmado hace menos de 60 s",
+            "in": "header",
+            "name": "Authorization",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Following"
+                }
+              }
+            },
+            "description": "Las cuentas"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "El permiso no es válido"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Falta el permiso, o no es para esto"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fallo interno"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No se pudo consultar el nivel; vale reintentar"
+          }
+        },
+        "summary": "A quién sigue quien lo pide. Nadie más puede leerlo."
+      }
+    },
     "/v1/info": {
       "get": {
         "operationId": "get_info",
@@ -634,6 +1205,84 @@
           }
         },
         "summary": "Versión de protocolo, llaves del registro y límites."
+      }
+    },
+    "/v1/likes": {
+      "get": {
+        "operationId": "get_likes",
+        "parameters": [
+          {
+            "description": "Identificadores separados por comas, hasta 50.",
+            "in": "query",
+            "name": "ids",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Social <auth.request con purpose read_own>, firmado hace menos de 60 s",
+            "in": "header",
+            "name": "Authorization",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Likes"
+                }
+              }
+            },
+            "description": "Las que le gustan"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "La petición no se entiende"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Falta el permiso, o no es para esto"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fallo interno"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No se pudo consultar el nivel; vale reintentar"
+          }
+        },
+        "summary": "Cuáles de unas publicaciones le gustan a quien lo pide. Nadie más puede leerlo."
       }
     },
     "/v1/media/{cid}": {
@@ -682,7 +1331,7 @@
             "description": "Fallo interno"
           }
         },
-        "summary": "Una imagen que usa alguna publicación. Quien la recibe comprueba su `cid`."
+        "summary": "Una imagen que usa alguna publicación o algún perfil. Quien la recibe comprueba su `cid`."
       },
       "put": {
         "description": "`Authorization` lleva `Social ` y un `auth.request` de hace menos de un minuto, firmado por\nel dispositivo, con `purpose` `media_upload` y la huella BLAKE3 del archivo en `nonce`.\nHace falta nivel 2.",

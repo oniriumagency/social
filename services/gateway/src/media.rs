@@ -1,8 +1,8 @@
 //! Imágenes (`docs/06` §7, F1-T12, ADR-053).
 //!
 //! `PUT /v1/media/{cid}` recibe una imagen, la comprueba entera antes de guardarla y la deja
-//! en una carpeta. `GET /v1/media/{cid}` la sirve solo si una publicación la usa. Lo que nadie
-//! publica se borra un día después.
+//! en una carpeta. `GET /v1/media/{cid}` la sirve solo si una publicación o un perfil la usa. Lo que
+//! nadie usa se borra un día después.
 //!
 //! Descodificar un archivo de un desconocido es lo más arriesgado que hace la pasarela: lo
 //! hace otro proceso, sin entorno, con tiempo y memoria limitados ([`decode_stdin`]).
@@ -16,7 +16,7 @@ use std::time::Duration;
 use axum::body::{Body, to_bytes};
 use axum::extract::{Path, State};
 use axum::http::header::{
-    AUTHORIZATION, CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, X_CONTENT_TYPE_OPTIONS,
+    CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, X_CONTENT_TYPE_OPTIONS,
 };
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -32,9 +32,9 @@ use utoipa::openapi::schema::{KnownFormat, ObjectBuilder, SchemaFormat, Type};
 use utoipa::openapi::{RefOr, Schema};
 use utoipa::{PartialSchema, ToSchema};
 
+use crate::auth;
 use crate::db::DbError;
 use crate::error::{ApiCode, ApiError, ErrorBody};
-use crate::ingest;
 use crate::partitions::now_unix;
 use crate::state::AppState;
 
@@ -43,8 +43,6 @@ use crate::state::AppState;
 pub const PURPOSE: &str = "media_upload";
 /// Orden del binario que ejecuta [`decode_stdin`].
 pub const DECODE_COMMAND: &str = "decode-image";
-/// Lo que puede tardar una petición desde que se firma (`docs/06` §4).
-const MAX_AUTH_AGE_SECS: i64 = 60;
 /// Nivel mínimo para subir imágenes (`docs/05` §4).
 const MIN_LEVEL: u8 = 2;
 /// Segundos que se guarda una imagen que nadie ha publicado.
@@ -252,7 +250,7 @@ pub async fn put_media(
         .map_err(read_error)?;
     let digest = Digest::of(&bytes);
     if allowed != *digest.as_bytes() {
-        return Err(auth_error("el permiso es para otro archivo"));
+        return Err(auth::invalid("el permiso es para otro archivo"));
     }
     if digest.cid() != cid {
         return Err(ApiError::new(
@@ -271,16 +269,7 @@ pub async fn put_media(
 
 /// La huella que autoriza el `auth.request` de la cabecera.
 async fn authorize(state: &AppState, headers: &HeaderMap) -> Result<[u8; 32], ApiError> {
-    let event = headers
-        .get(AUTHORIZATION)
-        .and_then(|value| value.as_bytes().strip_prefix(b"Social "))
-        .ok_or_else(|| auth_error("falta el permiso"))?;
-    let (event, level) = ingest::validate(state, event).await?;
-    let text = |name: &str| event.content().get(name).and_then(Json::as_str);
-    if event.kind() != "auth.request" || text("purpose") != Some(PURPOSE) {
-        return Err(auth_error("el permiso no es para subir imágenes"));
-    }
-    ingest::check_clock(state, &event, MAX_AUTH_AGE_SECS)?;
+    let (event, level) = auth::permission(state, headers, PURPOSE).await?;
     if level.is_none_or(|level| level < MIN_LEVEL) {
         return Err(ApiError::new(
             ApiCode::Core(ErrorCode::LevelInsufficient),
@@ -288,9 +277,12 @@ async fn authorize(state: &AppState, headers: &HeaderMap) -> Result<[u8; 32], Ap
         ));
     }
     let mut nonce = [0; 32];
-    text("nonce")
+    event
+        .content()
+        .get("nonce")
+        .and_then(Json::as_str)
         .and_then(|nonce_hex| hex::decode_to_slice(nonce_hex, &mut nonce).ok())
-        .ok_or_else(|| auth_error("falta la huella"))?;
+        .ok_or_else(|| auth::invalid("falta la huella"))?;
     Ok(nonce)
 }
 
@@ -324,7 +316,7 @@ async fn save(
     tx.commit().await.map_err(|e| db_failed(&e))
 }
 
-/// Una imagen que usa alguna publicación. Quien la recibe comprueba su `cid`.
+/// Una imagen que usa alguna publicación o algún perfil. Quien la recibe comprueba su `cid`.
 #[utoipa::path(
     get,
     path = "/v1/media/{cid}",
@@ -345,9 +337,10 @@ pub async fn get_media(
         return Err(missing());
     }
     let kind = sqlx::query_scalar!(
-        "SELECT type FROM media m WHERE cid = $1 AND EXISTS (
-           SELECT 1 FROM post_media p JOIN events e ON e.id = p.post_id
-           WHERE p.cid = m.cid AND e.deleted_at IS NULL)",
+        "SELECT type FROM media m WHERE cid = $1 AND (
+           EXISTS (SELECT 1 FROM post_media p JOIN events e ON e.id = p.post_id
+                   WHERE p.cid = m.cid AND e.deleted_at IS NULL)
+           OR EXISTS (SELECT 1 FROM profiles f WHERE f.avatar = m.cid))",
         cid
     )
     .fetch_optional(&state.pool)
@@ -386,7 +379,7 @@ pub fn start(pool: PgPool, media: Media, every: Duration) -> JoinHandle<()> {
     })
 }
 
-/// Borra las imágenes que llevan un día sin que ninguna publicación las use. Devuelve cuántas.
+/// Borra las imágenes que llevan un día sin que las use ninguna publicación ni ningún perfil. Devuelve cuántas.
 pub async fn clean_orphans(pool: &PgPool, media: &Media, now: i64) -> Result<usize, DbError> {
     let db = |e: sqlx::Error| DbError::from_sqlx("E_DB", &e);
     let mut total = 0;
@@ -395,6 +388,7 @@ pub async fn clean_orphans(pool: &PgPool, media: &Media, now: i64) -> Result<usi
         let old = sqlx::query_scalar!(
             "SELECT cid FROM media m
              WHERE uploaded_at < $1 AND NOT EXISTS (SELECT 1 FROM post_media p WHERE p.cid = m.cid)
+               AND NOT EXISTS (SELECT 1 FROM profiles f WHERE f.avatar = m.cid)
              ORDER BY uploaded_at LIMIT $2 FOR UPDATE SKIP LOCKED",
             now - ORPHAN_SECS,
             CLEAN_BATCH
@@ -407,6 +401,7 @@ pub async fn clean_orphans(pool: &PgPool, media: &Media, now: i64) -> Result<usi
         let gone = sqlx::query_scalar!(
             "DELETE FROM media m
              WHERE cid = ANY($1) AND NOT EXISTS (SELECT 1 FROM post_media p WHERE p.cid = m.cid)
+               AND NOT EXISTS (SELECT 1 FROM profiles f WHERE f.avatar = m.cid)
              RETURNING cid",
             &old
         )
@@ -433,10 +428,6 @@ pub async fn check_dir(dir: &FsPath) -> io::Result<()> {
     let probe = dir.join("write-test.tmp");
     tokio::fs::write(&probe, b"").await?;
     tokio::fs::remove_file(&probe).await
-}
-
-fn auth_error(detail: &'static str) -> ApiError {
-    ApiError::new(ApiCode::AuthInvalid, detail)
 }
 
 fn read_error(err: axum::Error) -> ApiError {

@@ -1,0 +1,37 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (SELECT e.raw FROM profiles f JOIN events e ON e.id = f.event_id\n                   WHERE f.account = $1) AS profile,\n                  (SELECT count(*) FROM follows WHERE followee = $1 AND following) AS \"followers!\",\n                  EXISTS (SELECT 1 FROM events WHERE account = $1) AS \"known!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "profile",
+        "type_info": "Bytea",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "followers!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "known!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "f1bd34ac3e83230ff8343a525992ce6a45bbfde74a8a680125abc0f1a990c416"
+}
