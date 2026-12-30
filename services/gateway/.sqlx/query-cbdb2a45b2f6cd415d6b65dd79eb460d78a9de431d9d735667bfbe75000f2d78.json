@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT coalesce(max(updated_at) <= to_timestamp($1::bigint), true) AS \"due!\"\n           FROM zone_stats",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "due!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "cbdb2a45b2f6cd415d6b65dd79eb460d78a9de431d9d735667bfbe75000f2d78"
+}

@@ -104,6 +104,58 @@ describe("recibir", () => {
   });
 });
 
+describe("feed", () => {
+  const post = vectors.valid.map((v) => v.expect).find((e) => e.event.includes('"post.create"'));
+  const other = vectors.valid.map((v) => v.expect).find((e) => !e.event.includes('"post.create"'));
+  if (post === undefined || other === undefined) throw new Error("faltan vectores");
+
+  it("pide una zona y entrega sus publicaciones, comprobadas", async () => {
+    const urls: (string | undefined)[] = [];
+    const client = await gateway((req, res) => {
+      urls.push(req.url);
+      answer(200, JSON.stringify({ events: [post.event], next: "ab" }))(req, res);
+    });
+    const page = await client.feed("z_1");
+    expect(page).toEqual({ events: [JSON.parse(post.event)], next: "ab" });
+    await client.feed("z&1", { cursor: "ab", limit: 5 });
+    expect(urls).toEqual(["/v1/feed?zone=z_1", "/v1/feed?zone=z%261&cursor=ab&limit=5"]);
+  });
+
+  it("la última página no trae con qué seguir", async () => {
+    const client = await gateway(answer(200, '{"events":[]}'));
+    expect(await client.feed("z_1")).toEqual({ events: [] });
+  });
+
+  it("rechaza la página si algo no es una publicación auténtica", async () => {
+    let body: unknown;
+    const client = await gateway((req, res) => {
+      answer(200, JSON.stringify(body))(req, res);
+    });
+    const forged = post.event.replace(/"sig":"../, '"sig":"00');
+    for (const bad of [
+      {},
+      { events: [JSON.parse(post.event)] },
+      { events: [post.event], next: 1 },
+      { events: [post.event, forged] },
+      { events: [other.event] },
+    ]) {
+      body = bad;
+      expect((await failure(client.feed("z_1"))).code).toBe("E_RESPONSE_INVALID");
+    }
+  });
+
+  it("da todas las zonas abiertas de una vez", async () => {
+    let body = '{"zones":["z_1","z_2"]}';
+    const client = await gateway((req, res) => {
+      expect(req.url).toBe("/v1/zones/open");
+      answer(200, body)(req, res);
+    });
+    expect(await client.openZones()).toEqual(["z_1", "z_2"]);
+    body = '{"zones":[1]}';
+    expect((await failure(client.openZones())).code).toBe("E_RESPONSE_INVALID");
+  });
+});
+
 describe("publicar", () => {
   it("envía los bytes canónicos y dice si era nuevo", async () => {
     let status = 201;

@@ -31,6 +31,8 @@ if (action === "dev" || action === "build") {
       readFileSync(join(font, "LICENSE"), "utf8").trim(),
       "Mapa de zonas: Open Database License 1.0 (ODbL-1.0)",
       readFileSync(join(root, "LICENSES/ODbL-1.0.txt"), "utf8").trim(),
+      "Nombres de países del mapa: Unicode CLDR (Unicode-3.0)",
+      readFileSync(join(root, "LICENSES/Unicode-3.0.txt"), "utf8").trim(),
       "",
     ].join("\n\n"),
   );

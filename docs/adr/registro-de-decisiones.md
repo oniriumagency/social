@@ -869,4 +869,26 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
   - La web incluye en `licenses.txt` la licencia de la letra (ADR-049) y la del mapa.
   - Preguntar si se quiere seguir a quien invitó queda para F1-T21, cuando se pueda seguir. Publicar la autorización del navegador en la pasarela queda para F1-T20, con la primera publicación.
   - Las cabeceras de la web segura son F1-T22.
+  - Las palabras pasan por textos de JavaScript, que no se pueden borrar de la memoria: duran hasta que el navegador la recicla.
 - **Invariantes y amenazas.** I-2, I-3 e I-6: la prueba en Chromium falla si sale una coordenada, una palabra o una petición a otro servidor. I-4: puntos 2 y 7.
+
+## ADR-051. El feed por zona y las zonas que se abren por escalones
+
+- **Fecha y estado.** 2026-12-30. El responsable decidió el punto 1 y aprobó el plan con su migración el 2026-12-29. Los demás puntos son propuestas y se aceptan al fusionar. Tarea relacionada: F1-T08.
+- **Contexto.** Con la regla R5 de `07`, una zona solo valía si ella misma tenía 30 personas activas. Pero una zona solo suma personas cuando alguien publica en ella, y la app no dejaba publicar en una zona sin 30. Ningún barrio, localidad ni ciudad se habría abierto nunca: todo habría ido a la global.
+- **Decisión.**
+  1. **Las zonas se abren por escalones.** Global, continente, país y ciudad están siempre abiertos. Una localidad se abre con 30 personas activas en su ciudad, y un barrio con 30 en su localidad. Se vuelven a cerrar si la cifra baja.
+  2. **Quién cuenta:** las cuentas de nivel 2 o más que publicaron o respondieron en los últimos 30 días desde la zona o desde alguna de dentro. No cuentan las publicaciones en modo `remote`: quien habla de un barrio desde lejos no esconde a quien vive en él.
+  3. **El nivel se guarda con cada publicación** (`posts.level`), tal como lo dio la lista al recibirla. Es solo el nivel (I-5).
+  4. **Se cuenta una vez al día** y se publica por intervalos. Contar al momento dejaría ver cuándo llega cada persona.
+  5. **La app pide todas las zonas abiertas de una vez,** en `GET /v1/zones/open`.
+  6. **Una publicación en una zona que no está en el catálogo se rechaza** (`E_ZONE_UNKNOWN`). Guardada, no saldría en ningún feed.
+  7. **El feed entrega cada evento como texto,** con sus bytes exactos. Dentro del JSON, el cliente tendría que volver a serializarlo para comprobar la firma, y eso es lógica de protocolo fuera del núcleo.
+  8. **No se construye `GET /v1/zones/search`.** La app busca en el dispositivo (ADR-050), y preguntar por un nombre diría qué zona interesa.
+- **Descartado.** Todo abierto desde el inicio: la primera persona de cada barrio quedaría señalada. Solo ciudad: se pierde lo local. Que la pasarela rechace lo publicado en una zona cerrada: la lista cambia cada día y rechazaría a quien la bajó ayer.
+- **Consecuencias.**
+  - En una localidad o un barrio recién abiertos puede haber una sola persona de Social. Lo compensa en parte que la app use la localidad si nadie elige el barrio (`07` R4).
+  - 30 cuentas de nivel 2 coordinadas pueden abrir una zona antes de tiempo, y una pasarela tramposa puede decir que está abierta. El daño es el mismo que el del punto anterior.
+  - País, continente y global van por orden de fecha hasta F1-T11.
+  - Nadie puede publicar todavía por esta vía: falta guardar las autorizaciones de dispositivo (F1-T05).
+- **Invariantes y amenazas.** I-2: solo viajan identificadores de zona. I-4: la consulta no lleva cuenta y no se registra. I-5: punto 3. I-9: el cliente comprueba la firma de cada evento del feed.

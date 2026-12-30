@@ -535,3 +535,36 @@ async fn the_ingest_history_migration_refuses_existing_rows(pool: PgPool) {
     .unwrap();
     assert_eq!(ty, "jsonb");
 }
+
+/// La migración de F1-T08 no deja publicaciones sin nivel, que no saldrían en ningún feed.
+#[sqlx::test(migrations = false)]
+async fn the_posts_level_migration_refuses_existing_posts(pool: PgPool) {
+    let dir = format!("{}/migrations", env!("CARGO_MANIFEST_DIR"));
+    let run = async |name: &str| {
+        let sql = std::fs::read_to_string(format!("{dir}/{name}")).unwrap();
+        sqlx::raw_sql(sqlx::AssertSqlSafe(sql)).execute(&pool).await
+    };
+    run("20261212000000_initial_schema.sql").await.unwrap();
+    run("20261213000000_ingest_history.sql").await.unwrap();
+    sqlx::query(
+        "INSERT INTO events (id, account, signer, kind, created_at, raw)
+         VALUES ($1, $1, $1, 'post.create', 0, '{}')",
+    )
+    .bind(vec![1u8; 32])
+    .execute(&pool)
+    .await
+    .unwrap();
+    let last = "20261229000000_posts_level.sql";
+    let err = run(last).await.expect_err("must refuse existing posts");
+    assert!(
+        err.to_string().contains("publicaciones anteriores"),
+        "{err}"
+    );
+
+    // Los demás eventos no estorban.
+    sqlx::query("UPDATE events SET kind = 'account.profile'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    run(last).await.unwrap();
+}

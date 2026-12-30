@@ -9,7 +9,7 @@ use std::process::ExitCode;
 
 use social_gateway::server::shutdown_signal;
 use social_gateway::{
-    AppState, Config, DbConfig, DbError, Keys, db, partitions, serve, telemetry, zones,
+    AppState, Config, DbConfig, DbError, Keys, activity, db, partitions, serve, telemetry, zones,
 };
 
 enum Command {
@@ -80,6 +80,8 @@ async fn run_server(config: Config, pool: sqlx::PgPool) -> ExitCode {
         Err(err) => return fail(&err, "cannot prepare the database"),
     };
 
+    let counting = activity::start(pool.clone(), activity::CHECK_INTERVAL);
+
     let listener = match tokio::net::TcpListener::bind(config.bind).await {
         Ok(l) => l,
         Err(err) => {
@@ -102,6 +104,7 @@ async fn run_server(config: Config, pool: sqlx::PgPool) -> ExitCode {
     .with_levels(config.registry_levels.clone());
     let result = serve(listener, state, shutdown_signal(), config.shutdown_grace).await;
     maintenance.abort();
+    counting.abort();
     pool.close().await;
     match result {
         Ok(()) => {

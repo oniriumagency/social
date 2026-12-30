@@ -1,0 +1,44 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE up AS (\n             SELECT id, level, parent_id, names FROM zones WHERE id = $1\n             UNION\n             SELECT z.id, z.level, z.parent_id, z.names FROM zones z JOIN up ON z.id = up.parent_id\n           )\n           SELECT up.id AS \"id!\", up.level AS \"level!\", up.names::text AS \"names!\",\n                  coalesce(s.active_accounts_30d, 0) AS \"accounts!\"\n           FROM up LEFT JOIN zone_stats s ON s.zone_id = up.id ORDER BY up.level DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "level!",
+        "type_info": "Int2",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "names!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "accounts!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "8d4e17163ccadd91d5de1e1e1209e651c9f29594fea3a66c1066b3208cf36c65"
+}

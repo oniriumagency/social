@@ -1,5 +1,6 @@
 //! Almacén de la ingesta en PostgreSQL (F1-T03): el estado que la validación consulta
-//! (delegaciones) y la inserción idempotente de eventos.
+//! (delegaciones) y la inserción idempotente de eventos, con la proyección de las
+//! publicaciones a los feeds de sus zonas (F1-T08).
 //!
 //! La validación del núcleo es síncrona y consulta un [`ValidationContext`]. Antes de
 //! validar, la pasarela carga de la base solo lo que ese evento puede consultar (la
@@ -8,7 +9,7 @@
 
 use social_core::vectors::MemoryContext;
 use social_core::{DeviceGrant, Event, Json};
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 
 use crate::db::DbError;
 use crate::state::Keys;
@@ -105,9 +106,27 @@ pub async fn event(pool: &PgPool, id: &[u8; 32]) -> Result<Option<Vec<u8>>, DbEr
     .map_err(|e| DbError::from_sqlx("E_DB", &e))
 }
 
-/// Guarda un evento validado con sus bytes exactos. Devuelve `false` si ya estaba
-/// (la ingesta es idempotente por `id`).
-pub async fn insert_event(pool: &PgPool, event: &Event, raw: &[u8]) -> Result<bool, DbError> {
+/// Qué pasó al guardar un evento.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stored {
+    /// Es nuevo.
+    New,
+    /// Ya estaba: la ingesta es idempotente por `id`.
+    Known,
+    /// No se guardó: es una publicación en una zona que no está en el catálogo.
+    ZoneUnknown,
+}
+
+/// Guarda un evento validado con sus bytes exactos y, si es una publicación, la pone en los
+/// feeds de su zona. O se guarda todo o nada. `level` es el nivel de la cuenta en ese instante.
+pub async fn insert_event(
+    pool: &PgPool,
+    event: &Event,
+    raw: &[u8],
+    level: Option<u8>,
+) -> Result<Stored, DbError> {
+    let db = |e: sqlx::Error| DbError::from_sqlx("E_DB", &e);
+    let mut tx = pool.begin().await.map_err(db)?;
     let inserted = sqlx::query_scalar!(
         r#"INSERT INTO events (id, account, signer, kind, created_at, raw)
            VALUES ($1, $2, $3, $4, $5, $6)
@@ -120,8 +139,100 @@ pub async fn insert_event(pool: &PgPool, event: &Event, raw: &[u8]) -> Result<bo
         event.created_at(),
         raw
     )
-    .fetch_optional(pool)
+    .fetch_optional(&mut *tx)
     .await
-    .map_err(|e| DbError::from_sqlx("E_DB", &e))?;
-    Ok(inserted.is_some())
+    .map_err(db)?;
+    if inserted.is_none() {
+        return Ok(Stored::Known);
+    }
+    if event.kind() == "post.create" && !insert_post(&mut tx, event, level).await? {
+        return Ok(Stored::ZoneUnknown);
+    }
+    tx.commit().await.map_err(db)?;
+    Ok(Stored::New)
+}
+
+/// Proyecta una publicación (`docs/06` §9). Falso si su zona no está en el catálogo.
+async fn insert_post(
+    tx: &mut PgConnection,
+    event: &Event,
+    level: Option<u8>,
+) -> Result<bool, DbError> {
+    let db = |e: sqlx::Error| DbError::from_sqlx("E_DB", &e);
+    // La validación ya exigió estos campos y el nivel.
+    let (post, level) = Post::of(event).zip(level).ok_or_else(|| DbError {
+        code: "E_INTERNAL",
+        detail: "a una publicación válida le faltan datos".to_owned(),
+    })?;
+    let known = sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM zones WHERE id = $1) AS "known!""#,
+        post.zone
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(db)?;
+    if !known {
+        return Ok(false);
+    }
+    sqlx::query!(
+        "INSERT INTO posts (id, account, zone_id, zone_mode, reply_to, root, lang, created_at, level)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+        &event.id()[..],
+        &event.account()[..],
+        post.zone,
+        post.mode,
+        post.reply_to,
+        post.root,
+        post.lang,
+        event.created_at(),
+        i16::from(level)
+    )
+    .execute(&mut *tx)
+    .await
+    .map_err(db)?;
+    // Las respuestas no van a los feeds: se leen con su hilo.
+    if post.root.is_none() {
+        sqlx::query!(
+            "WITH RECURSIVE up AS (
+               SELECT id, parent_id FROM zones WHERE id = $1
+               UNION
+               SELECT z.id, z.parent_id FROM zones z JOIN up ON z.id = up.parent_id
+             )
+             INSERT INTO post_zones (zone_id, created_at, post_id) SELECT id, $2, $3 FROM up",
+            post.zone,
+            event.created_at(),
+            &event.id()[..]
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(db)?;
+    }
+    Ok(true)
+}
+
+/// Lo que se proyecta de una publicación.
+struct Post<'a> {
+    zone: &'a str,
+    mode: &'a str,
+    lang: &'a str,
+    reply_to: Option<Vec<u8>>,
+    root: Option<Vec<u8>>,
+}
+
+impl<'a> Post<'a> {
+    fn of(event: &'a Event) -> Option<Self> {
+        let content = event.content();
+        let zone = content.get("zone")?.as_object()?;
+        let id = |name: &str| match content.get(name) {
+            None => Some(None),
+            Some(value) => hex::decode(value.as_str()?).ok().map(Some),
+        };
+        Some(Self {
+            zone: zone.get("id")?.as_str()?,
+            mode: zone.get("mode")?.as_str()?,
+            lang: content.get("lang")?.as_str()?,
+            reply_to: id("reply_to")?,
+            root: id("root")?,
+        })
+    }
 }

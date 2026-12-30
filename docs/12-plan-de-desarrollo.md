@@ -62,7 +62,7 @@ Plan completo de cero a fin. Cada tarea está pensada para que un agente la comp
 | F1-T05 | Delegación de dispositivos | Proyección de `device.grant` y `device.revoke`. Un evento firmado por un dispositivo revocado o caducado se rechaza. | T03 |
 | F1-T06 | Catálogo de zonas v0 | `tools/zone-pipeline` produce el catálogo y los paquetes de la ciudad piloto más la escalera país, continente y global para todo el mundo; carga en la tabla `zones`; paquetes comprobados con la huella del catálogo (ADR-048). Barrios oficiales en Bogotá. | G0, S3 |
 | F1-T07 | `social-zones` | Resolución en el dispositivo según `07` §4, adherencia de bordes, subida por k-anonimato. El tipo de coordenadas no es serializable (prueba de compilación). Pruebas de `07` §8. | T06 |
-| F1-T08 | Feed por zona | Proyección a `posts` y `post_zones`; `GET /v1/feed` con cursor; `GET /v1/zones/*`, incluidos los paquetes de `/v1/zones/packs` si el escritorio los necesita (la web ya sirve los suyos, ADR-050); `zone_stats` por lotes y publicada por intervalos. Una ruta da de una vez las zonas que llegan al umbral, para que la app no pregunte por la suya (`07` §4). p95 menor a 150 ms con 10 millones de publicaciones sintéticas. | T03, T06 |
+| F1-T08 | Feed por zona | Proyección a `posts` y `post_zones`; `GET /v1/feed` con cursor; `GET /v1/zones/open` y `GET /v1/zones/{id}`; `zone_stats` por lotes y publicada por intervalos. La primera da de una vez las zonas abiertas, para que la app no pregunte por la suya (`07` §4). p95 menor a 150 ms con 10 millones de publicaciones sintéticas. | T03, T06 |
 | F1-T09 | Hilos, republicaciones y borrado | `reply_to` y `root`, `GET /v1/events/{id}/thread`, `post.repost`, `post.delete` con lápida y eliminación de contenido. | T08 |
 | F1-T10 | Seguimiento, reacciones y perfil | `follow.set`, `reaction.set`, `account.profile`, feed de seguidos, endpoints de cuenta. | T08 |
 | F1-T11 | Niveles altos por puntuación | Muestra por lotes para país, continente y global con la fórmula documentada. | T10 |
@@ -82,7 +82,7 @@ Plan completo de cero a fin. Cada tarea está pensada para que un agente la comp
 | F1-T20 | Web: feed y composición | Selector de escala (barrio a global) y de zona concreta, composición con zona y modo, adjuntar imágenes con limpieza de metadatos en el cliente. Con la primera publicación, enviar antes a la pasarela la autorización del navegador (ADR-050). | T08, T12, T19 |
 | F1-T21 | Web: hilo, perfil y social | Hilo, perfil, seguir, reaccionar, republicar, borrar, silenciar, bloquear, reportar. Si la invitación traía el nombre de quien invita, preguntar si se le quiere seguir (ADR-047 y 050). | T09, T10, T20 |
 | F1-T22 | Web: endurecimiento | CSP y cabeceras de `10` §2; cero recursos de terceros (prueba automática); páginas públicas de lectura con renderizado en servidor. | T20 |
-| F1-T23 | Escritorio: cáscara Tauri | `apps/desktop` con las mismas pantallas, llaves en el almacén seguro del sistema, enlace de dispositivo por QR con la web. Comprobar que la ubicación funciona dentro de Tauri. Compila en los tres sistemas. | T21, S5 |
+| F1-T23 | Escritorio: cáscara Tauri | `apps/desktop` con las mismas pantallas, llaves en el almacén seguro del sistema, enlace de dispositivo por QR con la web. Comprobar que la ubicación funciona dentro de Tauri. Decidir si los archivos del catálogo van dentro del programa o los sirve la pasarela en `/v1/zones/packs`. Compila en los tres sistemas. | T21, S5 |
 
 ### Operación y cierre
 

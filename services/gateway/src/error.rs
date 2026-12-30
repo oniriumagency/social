@@ -31,6 +31,10 @@ pub enum ApiCode {
     KindNotAccepted,
     /// No se pudo consultar el nivel de la cuenta. Vale reintentar con el mismo evento.
     LevelUnavailable,
+    /// La zona de la publicación no está en el catálogo.
+    ZoneUnknown,
+    /// Los parámetros de una consulta no se entienden.
+    QueryInvalid,
 }
 
 impl ApiCode {
@@ -42,6 +46,8 @@ impl ApiCode {
         Self::ClockSkew,
         Self::KindNotAccepted,
         Self::LevelUnavailable,
+        Self::ZoneUnknown,
+        Self::QueryInvalid,
     ];
 
     /// Código estable en el cable.
@@ -54,6 +60,8 @@ impl ApiCode {
             Self::ClockSkew => "E_CLOCK_SKEW",
             Self::KindNotAccepted => "E_KIND_NOT_ACCEPTED",
             Self::LevelUnavailable => "E_LEVEL_UNAVAILABLE",
+            Self::ZoneUnknown => "E_ZONE_UNKNOWN",
+            Self::QueryInvalid => "E_QUERY_INVALID",
         }
     }
 
@@ -65,7 +73,9 @@ impl ApiCode {
             Self::NotFound => StatusCode::NOT_FOUND,
             Self::MethodNotAllowed => StatusCode::METHOD_NOT_ALLOWED,
             Self::Internal => StatusCode::INTERNAL_SERVER_ERROR,
-            Self::ClockSkew | Self::KindNotAccepted => StatusCode::BAD_REQUEST,
+            Self::ClockSkew | Self::KindNotAccepted | Self::ZoneUnknown | Self::QueryInvalid => {
+                StatusCode::BAD_REQUEST
+            }
             Self::LevelUnavailable => StatusCode::SERVICE_UNAVAILABLE,
         }
     }
