@@ -1,0 +1,94 @@
+/* Los cinco colores que cada persona puede escoger.
+   Cada valor lleva el de día y el de noche. `test/palettes.test.ts` comprueba que estén todos
+   y que el texto se lea (WCAG AA). */
+
+:root {
+  color-scheme: light dark;
+}
+:root[data-mode="light"] {
+  color-scheme: light;
+}
+:root[data-mode="dark"] {
+  color-scheme: dark;
+}
+
+/* amarillo y negro */
+:root,
+[data-palette="maiz"] {
+  --ground: light-dark(#ffffff, #121211);
+  --ink: light-dark(#1c1c1a, #f6f6f2);
+  --muted: light-dark(#5e5e58, #c0c0b9);
+  --map: light-dark(#ececea, #222220);
+  --map-alt: light-dark(#dcdcd8, #30302d);
+  --map-near: light-dark(#ffe48a, #7a6000);
+  --mark: light-dark(#ffc400, #ffc400);
+  --line: light-dark(#e2e2de, #33332f);
+  --action: light-dark(#1c1c1a, #ffc400);
+  --on-action: light-dark(#ffffff, #121211);
+  --here: light-dark(#ffeaa0, #594600);
+  --far: light-dark(#e6e6e3, #333330);
+}
+
+/* verde y lila */
+[data-palette="cerros"] {
+  --ground: light-dark(#ffffff, #0b1812);
+  --ink: light-dark(#10291f, #ebf6ef);
+  --muted: light-dark(#4d655a, #a3baad);
+  --map: light-dark(#dfeae2, #16291f);
+  --map-alt: light-dark(#cbdccf, #1f3a2c);
+  --map-near: light-dark(#8fd3a6, #1f6b42);
+  --mark: light-dark(#0c8a4d, #4fd68a);
+  --line: light-dark(#d6e2da, #21392d);
+  --action: light-dark(#0a7441, #4fd68a);
+  --on-action: light-dark(#ffffff, #0b1812);
+  --here: light-dark(#d3f0dc, #17462d);
+  --far: light-dark(#e9e1fb, #37305c);
+}
+
+/* azul y amarillo */
+[data-palette="cielo"] {
+  --ground: light-dark(#ffffff, #0d1122);
+  --ink: light-dark(#111a3a, #eef1ff);
+  --muted: light-dark(#525c7d, #a9b2d3);
+  --map: light-dark(#e4e9f7, #191f3a);
+  --map-alt: light-dark(#d1daf1, #232c50);
+  --map-near: light-dark(#9db6ff, #2f4bab);
+  --mark: light-dark(#2450f0, #7f9dff);
+  --line: light-dark(#dbe1f0, #262e4f);
+  --action: light-dark(#2450f0, #7f9dff);
+  --on-action: light-dark(#ffffff, #0d1122);
+  --here: light-dark(#dbe5ff, #22347a);
+  --far: light-dark(#ffedb0, #554312);
+}
+
+/* rosado y aguamarina */
+[data-palette="mora"] {
+  --ground: light-dark(#ffffff, #1a0c14);
+  --ink: light-dark(#2e1022, #fdeef5);
+  --muted: light-dark(#6f5165, #cba9bb);
+  --map: light-dark(#f1e6ec, #2d1824);
+  --map-alt: light-dark(#e5d3dd, #402233);
+  --map-near: light-dark(#f5a3c4, #8a2453);
+  --mark: light-dark(#cf1f68, #ff6fa6);
+  --line: light-dark(#eadde4, #40263a);
+  --action: light-dark(#bd1a5e, #ff6fa6);
+  --on-action: light-dark(#ffffff, #1a0c14);
+  --here: light-dark(#ffdbe8, #671f42);
+  --far: light-dark(#d5eeea, #15443f);
+}
+
+/* escala de grises */
+[data-palette="grafito"] {
+  --ground: light-dark(#ffffff, #121213);
+  --ink: light-dark(#18181a, #f4f4f5);
+  --muted: light-dark(#5b5b60, #bcbcc2);
+  --map: light-dark(#ececee, #212123);
+  --map-alt: light-dark(#dedee1, #2f2f32);
+  --map-near: light-dark(#b4b4ba, #65656b);
+  --mark: light-dark(#3a3a3f, #e6e6ea);
+  --line: light-dark(#e2e2e5, #333336);
+  --action: light-dark(#18181a, #f4f4f5);
+  --on-action: light-dark(#ffffff, #121213);
+  --here: light-dark(#dededf, #47474c);
+  --far: light-dark(#f4f4f5, #232325);
+}

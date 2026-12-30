@@ -22,7 +22,8 @@ describe("vectores dorados en WASM (Node)", () => {
     });
   }
 
-  it("membership.json, en el módulo de alta", async () => {
+  // Crea y comprueba pruebas de verdad: tarda segundos, más en un equipo cargado.
+  it("membership.json, en el módulo de alta", { timeout: 60_000 }, async () => {
     const membership = await loadMembershipInNode();
     const report = membership.runVectorSuite(readVectors("membership.json"));
     expect(report.failures).toEqual([]);

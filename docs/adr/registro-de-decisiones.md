@@ -828,3 +828,22 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
   - Los barrios dependen de la ciudad: casi completos en Madrid o Buenos Aires, muy pocos en Medellín o Lima. Donde faltan queda la localidad.
   - Queda sin confirmar por un abogado la mezcla de ODbL con CC BY 4.0.
 - **Invariantes y amenazas.** I-2: resolver la zona sigue siendo local; el paquete que se descarga solo revela una región. I-6: los paquetes los sirve Social, no Overture. I-8: el SHA-256 sale de `social-crypto`.
+
+## ADR-049. El diseño de la app: mapa y globos, con cinco colores para escoger
+
+- **Fecha y estado.** 2026-12-29. El responsable eligió ese día el estilo entre varios dibujos: una lista limpia con el mapa de hexágonos arriba, y las conversaciones en globos. También decidió que cada persona escoja su color entre cuatro, más uno en escala de grises. Los demás puntos son propuestas y se aceptan al fusionar. Tarea relacionada: F1-T16.
+- **Contexto.** La web y el escritorio comparten las pantallas (`11` §2), y los clientes no cargan nada de terceros (I-6).
+- **Decisión.**
+  1. **Cinco colores:** Maíz, Cerros, Cielo, Mora y Grafito, cada uno de día y de noche. Maíz es el de fábrica. Están en `packages/ui/src/palettes.css`, con los mismos doce tonos cada uno, y una prueba calcula el contraste del texto (AA).
+  2. **El color y el modo se guardan en el dispositivo** y no se publican. Sin escoger modo, manda el del equipo.
+  3. **El color del globo dice si se habla desde la zona o desde lejos** (`07` §5), y siempre lo dicen también unas palabras.
+  4. **El mapa de la cabecera es un adorno.** El dibujo es siempre el mismo y no depende de la ubicación.
+  5. **La letra es Familjen Grotesk** (licencia OFL 1.1), servida por la propia app.
+  6. **Los componentes no llevan texto fijo.** Lo piden a `packages/i18n`, y una regla de ESLint rechaza lo demás. El tipo de los textos en inglés obliga a tener las mismas claves que en español.
+  7. **React y Tailwind CSS 4**, como dice `03`. Los controles son los del navegador (`button`, `input`, `a`), sin biblioteca de componentes.
+- **Descartado.** Un solo color para todos. Globos también en la lista del inicio: caben menos publicaciones.
+- **Consecuencias.**
+  - Los colores usan `light-dark()` de CSS, que pide navegadores de 2024 en adelante.
+  - `LevelBadge` muestra el nivel, pero si se enseña al público sigue abierto (`15` D-14).
+  - Al publicar la app hay que incluir el aviso de la licencia de la letra.
+- **Invariantes y amenazas.** I-2: ni la cabecera ni los componentes reciben coordenadas. I-5: la insignia solo recibe el nivel. I-6: una prueba en Chromium falla si la página pide algo a otro servidor.

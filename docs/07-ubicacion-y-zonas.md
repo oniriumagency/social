@@ -58,6 +58,7 @@ El piloto es Colombia, con Bogotá como ciudad por defecto (`15` D-01). Las fuen
 - **El departamento no es un nivel de feed.** Se guarda como atributo de la ciudad para desambiguar la búsqueda, porque hay municipios con el mismo nombre en departamentos distintos.
 - **Las divisiones de planeamiento de Bogotá** (unidades entre la localidad y el barrio) no se usan en la versión 1: la gente no se identifica con ellas.
 - **Zonas rurales y veredas:** sin dato fiable de barrio, se usa el barrio sintético por celda H3, que cuelga de su localidad («Suba, sector 3»).
+- **El identificador de un sector no oculta el lugar.** Aunque es un hash, cualquiera puede calcular los de todas las celdas y saber cuál es. Publicar en un sector dice dónde está ese sector, igual que publicar en un barrio.
 - **Nombres:** el dato oficial de Bogotá viene en mayúsculas, sin tildes ni eñes. Se restauran con una lista de palabras revisable, `tools/zone-pipeline/cities/bogota.words.json`; las demás diferencias de ortografía se dejan como están.
 - **Barrios repetidos:** los trozos pegados con el mismo nombre se unen. Si estaban en dos localidades, el barrio unido queda en la que contiene más celdas suyas. Si dos barrios separados de una localidad se llaman igual, el segundo se numera: «Bolivia (2)».
 - **Barrios sin celda:** unos 115 barrios de Bogotá son tan pequeños que no contienen el centro de ninguna celda. La ubicación no los sugiere; se pueden elegir a mano.
