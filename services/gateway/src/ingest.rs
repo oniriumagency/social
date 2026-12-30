@@ -4,8 +4,8 @@
 //! núcleo (pasos 1 a 6 y límites del tipo), primero solo con las llaves y, si falta
 //! estado, otra vez contra el estado de la base; aplica el paso 7
 //! (reloj); rechaza los tipos efímeros; guarda los bytes exactos, una sola vez por `id`,
-//! y pone las publicaciones en los feeds de su zona. Los límites de frecuencia (paso 8) llegan
-//! con F1-T14 y las demás proyecciones con F1-T05, F1-T09 y F1-T10.
+//! pone las publicaciones en los feeds de su zona y anota los permisos de dispositivo. Los
+//! límites de frecuencia (paso 8) llegan con F1-T14 y las demás proyecciones con F1-T09 y F1-T10.
 
 use axum::Json;
 use axum::body::{Body, to_bytes};

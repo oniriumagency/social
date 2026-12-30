@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE device_grants SET revoked_at = LEAST(revoked_at, $3)\n         WHERE account = $1 AND device = $2 AND granted_at <= $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Bytea",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1fbe4aa25a961012752bf9ec646a94b67dd84c91218a8c620e79765fbcf47c0b"
+}

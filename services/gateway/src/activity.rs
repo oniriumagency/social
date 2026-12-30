@@ -156,7 +156,7 @@ pub struct ZoneDetail {
     pub activity: Activity,
 }
 
-/// Todas las zonas abiertas de una vez, para que nadie tenga que preguntar por la suya.
+/// Todas las zonas abiertas del catálogo vigente de una vez, para que nadie tenga que preguntar por la suya.
 #[utoipa::path(
     get,
     path = "/v1/zones/open",
@@ -168,7 +168,8 @@ pub struct ZoneDetail {
 pub async fn get_open_zones(State(state): State<AppState>) -> Result<Json<OpenZones>, ApiError> {
     let zones = sqlx::query_scalar!(
         "SELECT z.id FROM zones z LEFT JOIN zone_stats parent ON parent.zone_id = z.parent_id
-         WHERE z.level <= $1 OR parent.active_accounts_30d >= $2
+         WHERE z.catalog_version = (SELECT max(catalog_version) FROM zones)
+           AND (z.level <= $1 OR parent.active_accounts_30d >= $2)
          ORDER BY z.id",
         ALWAYS_OPEN,
         K

@@ -518,7 +518,7 @@
             "description": "Fallo interno"
           }
         },
-        "summary": "Todas las zonas abiertas de una vez, para que nadie tenga que preguntar por la suya."
+        "summary": "Todas las zonas abiertas del catálogo vigente de una vez, para que nadie tenga que preguntar por la suya."
       }
     },
     "/v1/zones/{id}": {

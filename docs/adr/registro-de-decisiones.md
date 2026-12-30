@@ -874,13 +874,13 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 
 ## ADR-051. El feed por zona y las zonas que se abren por escalones
 
-- **Fecha y estado.** 2026-12-30. El responsable decidió el punto 1 y aprobó el plan con su migración el 2026-12-29. Los demás puntos son propuestas y se aceptan al fusionar. Tarea relacionada: F1-T08.
+- **Fecha y estado.** 2026-12-30. El responsable decidió el punto 1 y aprobó el plan con su migración el 2026-12-29. Los demás puntos se aceptaron al fusionar (PR 58). Tarea relacionada: F1-T08.
 - **Contexto.** Con la regla R5 de `07`, una zona solo valía si ella misma tenía 30 personas activas. Pero una zona solo suma personas cuando alguien publica en ella, y la app no dejaba publicar en una zona sin 30. Ningún barrio, localidad ni ciudad se habría abierto nunca: todo habría ido a la global.
 - **Decisión.**
   1. **Las zonas se abren por escalones.** Global, continente, país y ciudad están siempre abiertos. Una localidad se abre con 30 personas activas en su ciudad, y un barrio con 30 en su localidad. Se vuelven a cerrar si la cifra baja.
   2. **Quién cuenta:** las cuentas de nivel 2 o más que publicaron o respondieron en los últimos 30 días desde la zona o desde alguna de dentro. No cuentan las publicaciones en modo `remote`: quien habla de un barrio desde lejos no esconde a quien vive en él.
   3. **El nivel se guarda con cada publicación** (`posts.level`), tal como lo dio la lista al recibirla. Es solo el nivel (I-5).
-  4. **Se cuenta una vez al día** y se publica por intervalos. Contar al momento dejaría ver cuándo llega cada persona.
+  4. **Se cuenta una vez al día** y se publica por intervalos. Contar al momento dejaría ver cuándo llega cada persona. La cifra exacta queda en la base (`zone_stats`): la ve quien opera la pasarela, que de todos modos tiene las publicaciones.
   5. **La app pide todas las zonas abiertas de una vez,** en `GET /v1/zones/open`.
   6. **Una publicación en una zona que no está en el catálogo se rechaza** (`E_ZONE_UNKNOWN`). Guardada, no saldría en ningún feed.
   7. **El feed entrega cada evento como texto,** con sus bytes exactos. Dentro del JSON, el cliente tendría que volver a serializarlo para comprobar la firma, y eso es lógica de protocolo fuera del núcleo.
@@ -893,3 +893,19 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
   - Medido con 10 millones de publicaciones inventadas, de un año y medio millón de cuentas (25 GB): una página de 50 por HTTP, con 8 lectores a la vez, tarda 12 ms en el p95 y 73 ms como mucho; contar la gente activa de todas las zonas, 6,6 s. Fue en un contenedor de 4 núcleos con PostgreSQL 16 en el mismo equipo. El objetivo de `14` §5 es 150 ms.
   - Nadie puede publicar todavía por esta vía: falta guardar las autorizaciones de dispositivo (F1-T05).
 - **Invariantes y amenazas.** I-2: solo viajan identificadores de zona. I-4: la consulta no lleva cuenta y no se registra. I-5: punto 3. I-9: el cliente comprueba la firma de cada evento del feed.
+
+## ADR-052. Permisos de dispositivo que no dependen del orden de llegada
+
+- **Fecha y estado.** 2026-12-30. Propuesta; se acepta al fusionar. Tarea relacionada: F1-T05.
+- **Contexto.** ADR-021 dice qué delegación cuenta en cada instante, pero no a qué delegaciones alcanza una revocación, ni qué pasa si dos `device.grant` del mismo dispositivo llevan el mismo segundo. Tampoco qué hace un almacén cuando la revocación llega antes que el permiso. Si cada participante lo resolviera a su manera, el mismo evento valdría en unos y en otros no.
+- **Decisión.**
+  1. **Una revocación alcanza a todos los permisos de ese dispositivo fechados hasta ese segundo, incluido.** Si coinciden permiso y revocación, gana la revocación. Un permiso posterior autoriza de nuevo el dispositivo.
+  2. **De dos permisos del mismo segundo vale solo lo común:** los tipos que dan los dos y la caducidad más temprana.
+  3. **El orden de llegada no cambia el resultado.** Un permiso que llega después de una revocación que lo alcanza nace revocado.
+  4. **En la pasarela, el evento y su efecto se guardan juntos o no se guardan,** y los cambios de una misma cuenta van uno detrás de otro.
+- **Descartado.** Que gane el último en llegar: depende de la red. Que gane el identificador menor: obliga a guardar un dato más para un caso que la app no produce. Rechazar el segundo permiso: también depende del orden.
+- **Consecuencias.**
+  - No cambia el formato de ningún evento ni la validación del núcleo, que recibe el historial ya resuelto. Cuando los nodos guarden delegaciones (F3), aplican estas mismas reglas.
+  - La revocación no alcanza lo firmado con fecha anterior. En la pasarela, el reloj de la ingesta deja un margen de 10 minutos: durante ese tiempo, quien tenga el dispositivo aún puede publicar con fecha anterior. La solución completa es D-18, antes de F3.
+  - Dar o quitar un permiso exige que la cuenta tenga nivel (`06` §3, paso 6), igual que publicar. El límite de cuántos permisos acepta cada cuenta llega con F1-T14.
+- **Invariantes y amenazas.** I-5: solo cuentas y llaves públicas. I-9: el permiso pasa la validación completa antes de guardarse, y solo lo firma la raíz.

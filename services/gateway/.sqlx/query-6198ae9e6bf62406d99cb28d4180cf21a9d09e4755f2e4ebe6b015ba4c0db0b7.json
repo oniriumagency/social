@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO device_grants AS g (account, device, caps, granted_at, expires_at, revoked_at)\n         VALUES ($1, $2, $3, $4, $5, $6)\n         ON CONFLICT (account, device, granted_at) DO UPDATE SET\n           caps = ARRAY(SELECT unnest(g.caps) INTERSECT SELECT unnest(EXCLUDED.caps) ORDER BY 1),\n           expires_at = LEAST(g.expires_at, EXCLUDED.expires_at)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Bytea",
+        "TextArray",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6198ae9e6bf62406d99cb28d4180cf21a9d09e4755f2e4ebe6b015ba4c0db0b7"
+}
