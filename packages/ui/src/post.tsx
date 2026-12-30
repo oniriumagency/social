@@ -15,6 +15,8 @@ export interface PostContent {
     level?: Level | undefined;
     /** Su foto. Es de adorno: el nombre ya dice quién es. */
     picture?: ReactNode;
+    /** Dónde se ve su perfil. */
+    href?: string | undefined;
   };
   text: string;
   /** Idioma que declara el autor, para que un lector de pantalla lo pronuncie bien. */
@@ -38,12 +40,27 @@ function Byline({
   const t = useTranslator();
   const ago = t.ago(post.createdAt, now);
   const time = <time dateTime={new Date(post.createdAt).toISOString()}>{ago}</time>;
+  const name = (
+    <>
+      {post.author.picture}
+      {/* `bdi`: un nombre con texto de derecha a izquierda no desordena lo demás. */}
+      <bdi className="max-w-full truncate font-bold">{post.author.name}</bdi>
+    </>
+  );
   return (
     <>
       <div className="flex flex-wrap items-center gap-x-2">
-        {post.author.picture}
-        {/* `bdi`: un nombre con texto de derecha a izquierda no desordena lo demás. */}
-        <bdi className="max-w-full truncate font-bold">{post.author.name}</bdi>
+        {post.author.href === undefined ? (
+          name
+        ) : (
+          // Por encima del enlace que ocupa toda la publicación.
+          <a
+            href={post.author.href}
+            className="relative z-1 flex min-h-7 max-w-full min-w-0 items-center gap-x-2 underline-offset-4 hover:underline"
+          >
+            {name}
+          </a>
+        )}
         {post.author.level === undefined ? null : <LevelBadge level={post.author.level} />}
         <span className="ml-auto flex-none text-sm text-muted">
           {href === undefined ? (

@@ -16,11 +16,15 @@ export function Done(props: {
   onTheme: (theme: Theme) => void;
   /** Entrar a leer y publicar. */
   onEnter?: (() => void) | undefined;
+  onBack?: () => void;
 }) {
   const t = useTranslator();
   const { validFrom, renewAt } = props.status;
   return (
-    <Step title={props.title ?? t.text("welcome.done.title")}>
+    <Step
+      title={props.title ?? t.text("welcome.done.title")}
+      {...(props.onBack === undefined ? {} : { onBack: props.onBack })}
+    >
       <p className="font-bold">
         {validFrom > props.now
           ? t.text("welcome.done.from", { when: t.moment(validFrom * 1000) })

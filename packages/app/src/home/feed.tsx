@@ -1,15 +1,15 @@
 import type { Zone } from "@social/core/zones";
-import { Button, Post, SCALES, useTranslator, ZoneHeader } from "@social/ui";
+import { Button, SCALES, useTranslator, ZoneHeader } from "@social/ui";
 import { useEffect, useRef, useState } from "react";
 
 import type { GatewayClient } from "../client.ts";
 import { readPost, type FeedPost } from "../posts.ts";
-import { codeOf } from "../welcome/errors.ts";
-import { Failure } from "../welcome/parts.tsx";
 import { isInside, ladder } from "../zone-ladder.ts";
 import { Credits, ZoneSearch, type Catalog } from "../zone-picker.tsx";
 import { zoneName } from "../zone-search.ts";
-import { Pictures } from "./picture.tsx";
+import { usePages } from "./pages.ts";
+import { HREFS } from "./places.ts";
+import { focusPost, PostList } from "./post-list.tsx";
 import type { Social } from "./social.tsx";
 
 const PAGE = 20;
@@ -20,16 +20,6 @@ export interface View {
   at: string;
 }
 
-interface Pages {
-  posts: readonly FeedPost[];
-  /** Con qué pedir más. */
-  next: string | undefined;
-  state: "loading" | "ready" | "failed";
-  code: string | undefined;
-}
-
-const EMPTY: Pages = { posts: [], next: undefined, state: "loading", code: undefined };
-
 export function Feed(props: {
   gateway: GatewayClient;
   catalog: Catalog;
@@ -39,9 +29,7 @@ export function Feed(props: {
   /** Lo que esta persona acaba de publicar: se ve sin esperar a la pasarela. */
   own: readonly FeedPost[];
   social: Social;
-  /** Dónde se lee la conversación de una publicación. */
-  threadHref: (id: string) => string;
-  onOpen: (id: string) => void;
+  go: (hash: string) => void;
   /** Se está viendo. Al volver de una conversación, la lista sigue donde estaba. */
   active: boolean;
   /** Hora actual, en segundos. */
@@ -49,81 +37,39 @@ export function Feed(props: {
 }) {
   const t = useTranslator();
   const { gateway, catalog, home, view, onView, social, active } = props;
-  const { learn } = social;
   const { zones } = catalog;
-  const [pages, setPages] = useState<Pages>(EMPTY);
-  const [round, setRound] = useState(0);
   const [searching, setSearching] = useState(false);
-  const more = useRef<AbortController>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   /** La publicación que se abrió: ahí vuelve el foco. */
   const opened = useRef<string>(undefined);
   const list = useRef<HTMLUListElement>(null);
   useEffect(() => {
     if (!active) return;
-    const link =
-      opened.current === undefined
-        ? null
-        : list.current?.querySelector<HTMLElement>(
-            `a[href="${CSS.escape(props.threadHref(opened.current))}"]`,
-          );
-    opened.current = undefined;
     // Quien abre la lista por primera vez empieza por el título.
-    if (link) link.focus({ preventScroll: true });
-    else heading.current?.focus();
+    if (!focusPost(list.current, opened.current)) heading.current?.focus({ preventScroll: true });
+    opened.current = undefined;
     // Solo al llegar.
   }, [active]);
 
-  const read = async (cursor: string | undefined, signal: AbortSignal) => {
-    const page = await gateway.feed(
-      view.at,
-      { limit: PAGE, ...(cursor === undefined ? {} : { cursor }) },
-      signal,
-    );
-    // Una publicación de otro sitio, o de una zona que este catálogo no conoce, no se cuela
-    // en esta zona (I-9).
-    const posts = page.events
-      .map(readPost)
-      .filter((post) => post !== undefined)
-      // Tampoco una respuesta: se leen en su conversación.
-      .filter(({ zone, reply }) => reply === undefined && isInside(zones, zone, view.at));
-    learn(page);
-    return { posts, next: page.next };
-  };
-
-  useEffect(() => {
-    const stop = new AbortController();
-    more.current?.abort();
-    setPages(EMPTY);
-    read(undefined, stop.signal).then(
-      (page) => {
-        if (!stop.signal.aborted) setPages({ ...page, state: "ready", code: undefined });
-      },
-      (err: unknown) => {
-        if (!stop.signal.aborted) setPages({ ...EMPTY, state: "failed", code: codeOf(err) });
-      },
-    );
-    return () => {
-      stop.abort();
-      more.current?.abort();
-    };
-    // `read` solo depende de esto.
-  }, [gateway, zones, view.at, round, learn]);
-
-  const readMore = () => {
-    const stop = new AbortController();
-    more.current = stop;
-    setPages({ ...pages, state: "loading", code: undefined });
-    read(pages.next, stop.signal).then(
-      ({ posts, next }) => {
-        if (stop.signal.aborted) return;
-        setPages({ posts: [...pages.posts, ...posts], next, state: "ready", code: undefined });
-      },
-      (err: unknown) => {
-        if (!stop.signal.aborted) setPages({ ...pages, state: "failed", code: codeOf(err) });
-      },
-    );
-  };
+  const pages = usePages(
+    async (cursor, signal) => {
+      const page = await gateway.feed(
+        view.at,
+        { limit: PAGE, ...(cursor === undefined ? {} : { cursor }) },
+        signal,
+      );
+      // Una publicación de otro sitio, o de una zona que este catálogo no conoce, no se cuela
+      // en esta zona (I-9).
+      const posts = page.events
+        .map(readPost)
+        .filter((post) => post !== undefined)
+        // Tampoco una respuesta: se leen en su conversación.
+        .filter(({ zone, reply }) => reply === undefined && isInside(zones, zone, view.at));
+      social.learn(page);
+      return { items: posts, next: page.next };
+    },
+    [gateway, zones, view.at],
+  );
 
   const steps = ladder(zones, view.base);
   const at = steps.find(({ id }) => id === view.at);
@@ -135,15 +81,9 @@ export function Feed(props: {
   };
   const own = props.own.filter(({ zone }) => isInside(zones, zone, view.at));
   // Una publicación puede cambiar de página si entra otra mientras se lee.
-  const posts = [...new Map([...own, ...pages.posts].map((post) => [post.id, post])).values()]
-    .filter(({ id }) => !social.isRemoved(id))
-    .sort((a, b) => b.createdAt - a.createdAt);
-  const now = props.now() * 1000;
-  const open = (id: string) => {
-    opened.current = id;
-    props.onOpen(id);
-  };
-
+  const posts = [...new Map([...own, ...pages.items].map((post) => [post.id, post])).values()].sort(
+    (a, b) => b.createdAt - a.createdAt,
+  );
   return (
     <main hidden={!active}>
       <ZoneHeader
@@ -165,6 +105,12 @@ export function Feed(props: {
           >
             {t.text("feed.otherZone")}
           </button>
+          <a
+            href={HREFS.following}
+            className="flex min-h-11 items-center font-medium underline underline-offset-4"
+          >
+            {t.text("following.title")}
+          </a>
           {ladder(zones, home).some(({ id }) => id === view.base) ? null : (
             <button
               type="button"
@@ -191,68 +137,25 @@ export function Feed(props: {
           </section>
         ) : null}
         <div className="flex justify-end">
-          <Button
-            kind="quiet"
-            disabled={pages.state === "loading"}
-            onClick={() => setRound(round + 1)}
-          >
+          <Button kind="quiet" disabled={pages.state === "loading"} onClick={pages.refresh}>
             {t.text("feed.refresh")}
           </Button>
         </div>
-        <ul ref={list} aria-label={t.text("feed.posts")}>
-          {posts.map((post) => (
-            // También cuando se abre con el enlace de la publicación.
-            <li key={post.id} onClickCapture={() => (opened.current = post.id)}>
-              <Post
-                now={now}
-                post={{
-                  author: social.author(post),
-                  text: post.text,
-                  lang: post.lang,
-                  createdAt: post.createdAt,
-                  mode: post.mode,
-                  place: post.zone === at.id ? undefined : nameOf(post.zone),
-                }}
-                media={<Pictures gateway={gateway} cids={post.media} />}
-                href={props.threadHref(post.id)}
-                counts={social.counts(post.id)}
-                liked={social.isLiked(post.id)}
-                reposted={social.isReposted(post.id)}
-                actions={{
-                  onReply: () => {
-                    open(post.id);
-                  },
-                  onLike: () => {
-                    social.toggleLike(post.id);
-                  },
-                  onRepost: () => {
-                    social.toggleRepost(post.id);
-                  },
-                }}
-              />
-            </li>
-          ))}
-        </ul>
-        <p role="status" className="py-4">
-          {pages.state === "loading"
-            ? t.text("feed.loading")
-            : pages.state === "ready" && posts.length === 0
-              ? t.text("feed.empty")
-              : null}
-        </p>
-        <Failure code={pages.code} />
-        {pages.state === "failed" ? (
-          <Button
-            kind="secondary"
-            onClick={() => (pages.next === undefined ? setRound(round + 1) : readMore())}
-          >
-            {t.text("action.retry")}
-          </Button>
-        ) : pages.state === "ready" && pages.next !== undefined ? (
-          <Button kind="secondary" onClick={readMore}>
-            {t.text("feed.more")}
-          </Button>
-        ) : null}
+        <PostList
+          gateway={gateway}
+          catalog={catalog}
+          social={social}
+          entries={posts.map((post) => ({ post }))}
+          pages={pages}
+          empty={t.text("feed.empty")}
+          at={at.id}
+          list={list}
+          onOpened={(id) => {
+            opened.current = id;
+          }}
+          go={props.go}
+          now={props.now()}
+        />
       </div>
     </main>
   );

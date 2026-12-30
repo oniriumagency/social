@@ -74,12 +74,23 @@ const events = [
   await post("Saludos desde lejos", suba, "remote", 200),
 ];
 for (let i = 0; i < 25; i++) events.push(await post(`Mensaje ${i}`, bogota, "live", 300 + i));
-const gateway = { trick: [], fail: undefined, refuse: undefined, received: [], reads: 0 };
+const gateway = {
+  trick: [],
+  forged: [],
+  fail: undefined,
+  refuse: undefined,
+  received: [],
+  reads: 0,
+};
 /** Lápidas por publicación, «me gusta», republicaciones y perfiles. */
 const graves = new Map();
 const likes = new Map();
 const reposts = new Map();
+/** Republicaciones de otras personas. */
+const shared = [];
 const profiles = new Map();
+/** Cada cambio de a quién se sigue, y a quién se sigue ahora. */
+const follows = new Set();
 
 const parse = (text) => JSON.parse(text);
 const find = (id) => events.find((e) => parse(e).id === id);
@@ -101,7 +112,7 @@ const around = (page) => ({
 
 function threadOf(id, cursor) {
   const path = [];
-  const deleted = [];
+  const deleted = [...gateway.forged];
   for (let at = id; at !== undefined;) {
     const event = find(at);
     if (event === undefined) {
@@ -125,7 +136,14 @@ function threadOf(id, cursor) {
 }
 
 /** Aplica lo que cambia otra cosa. Devuelve si se aceptó. */
-function apply({ kind, id, content: { target, value } }, text) {
+function apply({ kind, id, account, content }, text) {
+  const { target, value, target_account: followed } = content;
+  if (kind === "follow.set") {
+    if (value) follows.add(followed);
+    else follows.delete(followed);
+    return true;
+  }
+  if (kind === "account.profile") profiles.set(account, text);
   if (!["reaction.set", "post.repost", "post.delete"].includes(kind)) return true;
   if (kind === "post.delete" && reposts.delete(target)) return true;
   if (find(target) === undefined) return false;
@@ -138,6 +156,25 @@ function apply({ kind, id, content: { target, value } }, text) {
     graves.set(target, text);
   }
   return true;
+}
+
+/** Lo que publican y republican unas cuentas. */
+function timeline(accounts, url) {
+  const from = Number(url.searchParams.get("cursor") ?? 0);
+  const limit = Number(url.searchParams.get("limit"));
+  const all = [...events, ...shared]
+    .filter((e) => accounts.includes(parse(e).account) && !parse(e).content.root)
+    .sort((a, b) => parse(b).created_at - parse(a).created_at);
+  const page = [...(from === 0 ? gateway.trick : []), ...all.slice(from, from + limit)];
+  const reposted = page.flatMap((e) => find(parse(e).content.target) ?? []);
+  const next = from + limit < all.length ? { next: String(from + limit) } : {};
+  return { events: page, reposted, ...around([...page, ...reposted]), ...next };
+}
+
+/** Comprueba para qué es el permiso. */
+function allowed(req, purpose) {
+  const permission = verifyEnvelope(req.headers.authorization.replace("Social ", ""));
+  assert.equal(parse(permission).content.purpose, purpose);
 }
 
 const json = (res, status, body) =>
@@ -163,10 +200,28 @@ async function serve(req, res) {
     return json(res, 200, threadOf(thread, Number(url.searchParams.get("cursor") ?? 0)));
   }
   if (url.pathname === "/v1/mine") {
-    const permission = verifyEnvelope(req.headers.authorization.replace("Social ", ""));
-    assert.equal(JSON.parse(permission).content.purpose, "read_mine");
+    allowed(req, "read_mine");
     gateway.reads += 1;
     return json(res, 200, { likes: [...likes.values()], reposts: [...reposts.values()] });
+  }
+  if (url.pathname === "/v1/following") {
+    allowed(req, "read_following");
+    return json(res, 200, { accounts: [...follows] });
+  }
+  if (url.pathname === "/v1/feed/following") {
+    allowed(req, "read_following_feed");
+    return json(res, 200, timeline([...follows], url));
+  }
+  const [, who, what] = /^\/v1\/accounts\/([0-9a-f]{64})(\/events)?$/.exec(url.pathname) ?? [];
+  if (who !== undefined) {
+    const known = [...events, ...gateway.received.map((e) => JSON.stringify(e))];
+    if (!known.some((e) => parse(e).account === who)) {
+      return json(res, 404, { error: { code: "E_NOT_FOUND" } });
+    }
+    if (what !== undefined) return json(res, 200, timeline([who], url));
+    const profile = profiles.get(who);
+    const followers = follows.has(who) ? 8 : 7;
+    return json(res, 200, { level: 2, followers, ...(profile === undefined ? {} : { profile }) });
   }
   if (url.pathname === "/v1/events") {
     const chunks = [];
@@ -238,6 +293,12 @@ try {
     }
     const width = await page.evaluate(() => document.documentElement.scrollWidth);
     assert.equal(width, 320, `«${title}» se sale del ancho de un teléfono pequeño`);
+    // Con la página entera a la vista, la barra de abajo no tapa a medias ningún botón.
+    const [scroll, tall] = await page.evaluate(() => [
+      window.scrollY,
+      document.documentElement.scrollHeight,
+    ]);
+    await page.setViewportSize({ width: 320, height: Math.max(700, tall) });
     await page.addScriptTag({ path: AXE });
     const violations = await page.evaluate(async () => {
       const result = await globalThis.axe.run(document, {
@@ -248,6 +309,8 @@ try {
       );
     });
     assert.deepEqual(violations, [], title);
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.evaluate((y) => window.scrollTo(0, y), scroll);
     if (shots) {
       shot += 1;
       await page.screenshot({ path: join(shots, `home-${String(shot).padStart(2, "0")}.png`) });
@@ -377,6 +440,11 @@ try {
   const elsewhere = await say(someone, "Otra cosa", 9_000);
   const smuggled = await say(someone, "Colada de otra", 50, reply(elsewhere, elsewhere));
   gateway.trick = [find(smuggled)];
+  // Una lápida auténtica, pero de otra cuenta: la publicación sigue ahí.
+  const content = { target: question };
+  gateway.forged = [
+    await someone.sign({ kind: "post.delete", created_at: start, tags: [], content }),
+  ];
   await page.getByRole("link", { name: "Tu cuenta" }).click();
   await page.getByRole("link", { name: "Inicio" }).click();
   await list.getByText("vuelve la luz").waitFor();
@@ -479,6 +547,8 @@ try {
   assert.equal(sentOf("post.delete").at(-1).content.target, sent.id);
   await main.getByRole("button", { name: "Responder, 2" }).first().waitFor();
 
+  gateway.forged = [];
+
   // Alguien borra la suya: queda el aviso, y las respuestas de los demás.
   const grave = await ana.sign({
     kind: "post.delete",
@@ -508,6 +578,112 @@ try {
   await page.waitForTimeout(200);
   assert.equal(sentOf("post.delete").at(-1).content.target, "f".repeat(64));
   console.log("✔ recuerda lo hecho desde otro navegador");
+
+  // El perfil de otra persona. La pasarela intenta colar lo de alguien más.
+  const anaId = JSON.parse(named).account;
+  for (let i = 0; i < 25; i++) await say(ana, `Diario ${i}`, 5_000 + i);
+  shared.push(
+    await ana.sign({
+      kind: "post.repost",
+      created_at: start - 30,
+      tags: [],
+      content: { target: elsewhere },
+    }),
+  );
+  await again2.getByRole("link", { name: "Ana" }).click();
+  await list.getByText("Buenos días a todos").waitFor();
+  await screen("Ana");
+  assert.match(await list.getByRole("listitem").nth(0).innerText(), /Ana republicó[^]*Otra cosa/);
+  await page.getByText("7 seguidores").waitFor();
+  await page.getByText(/^Código de la cuenta/).click();
+  await page.getByText(anaId.match(/.{4}/g).join(" ")).waitFor();
+  await screen("Ana", { arriving: false });
+  await page.getByText(/^Código de la cuenta/).click();
+
+  // Al volver de una conversación, la lista sigue como estaba y no se pide otra vez.
+  await press("Ver más");
+  const oldest = list.getByRole("listitem").filter({ hasText: "Diario 24" });
+  await oldest.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(100);
+  const deep = await page.evaluate(() => window.scrollY);
+  await oldest.getByRole("link", { name: /^Abrir la conversación/ }).evaluate((a) => a.click());
+  await heading("Conversación").waitFor();
+  await press("Volver");
+  await heading("Ana").waitFor();
+  await page.waitForTimeout(200);
+  assert.ok(Math.abs((await page.evaluate(() => window.scrollY)) - deep) < 60, "la altura");
+  assert.match(await page.evaluate(() => document.activeElement.ariaLabel), /^Abrir la conv/);
+
+  // Seguir: si falla se deshace.
+  gateway.refuse = "follow.set";
+  await press("Seguir");
+  await page.getByRole("alert").filter({ hasText: "Algo salió mal" }).waitFor();
+  await page.getByText("7 seguidores").waitFor();
+  gateway.refuse = undefined;
+  await press("Seguir");
+  await page.getByText("8 seguidores").waitFor();
+  await page.getByRole("button", { name: "Dejar de seguir" }).waitFor();
+  assert.deepEqual(sentOf("follow.set").at(-1).content, { target_account: anaId, value: true });
+  await page.evaluate((id) => (location.hash = `#c/${id}`), "0".repeat(64));
+  await page.getByText("No encontramos esta cuenta").waitFor();
+
+  gateway.trick = [await post("No me sigues", bogota, "home", 1)];
+  await page.getByRole("link", { name: "Inicio" }).click();
+  await page.getByRole("link", { name: "Siguiendo" }).click();
+  await list.getByText("Buenos días a todos").waitFor();
+  await screen("Siguiendo");
+  assert.equal(await page.getByText("No me sigues").locator("visible=true").count(), 0);
+  gateway.trick = [];
+  await list.getByRole("link", { name: "Ana" }).nth(1).click();
+  await press("Dejar de seguir");
+  await page.getByText("7 seguidores").waitFor();
+  await press("Volver");
+  await press("Actualizar");
+  await page.getByText("Aquí verás lo que publica la gente que sigues").waitFor();
+  console.log("✔ ver un perfil, seguir y leer a quien se sigue");
+
+  // El perfil propio.
+  await page.getByRole("link", { name: "Tu cuenta" }).click();
+  await press("Editar perfil");
+  await screen("Editar perfil");
+  const save = page.getByRole("button", { name: "Guardar" });
+  assert.ok(await save.isDisabled());
+  await page.getByLabel("Nombre").fill("x".repeat(51));
+  await page.getByText("Sobran 1").waitFor();
+  assert.ok(await save.isDisabled());
+  await page.getByLabel("Nombre").fill(" Lucía ");
+  await page.getByLabel("Descripción").fill("Vecina");
+  await page.locator("input[type=file]").setInputFiles([broken]);
+  await page.getByRole("alert").filter({ hasText: "No se pudo abrir esa foto" }).waitFor();
+  await page.locator("input[type=file]").setInputFiles([picture]);
+  await page.getByRole("button", { name: "Cambiar la foto" }).waitFor();
+  const shape = await page.locator("form img").evaluate(async (img) => {
+    await img.decode();
+    return [img.naturalWidth, img.naturalHeight];
+  });
+  assert.deepEqual(shape, [40, 40]);
+  await screen("Editar perfil", { arriving: false });
+  await save.click();
+  await screen("Lucía");
+  const first1 = sentOf("account.profile").at(-1);
+  assert.equal(first1.content.name, "Lucía");
+  assert.equal(first1.content.bio, "Vecina");
+  await page.getByText("Vecina", { exact: true }).waitFor();
+  await list.getByText("Café en la esquina").waitFor();
+  await press("Editar perfil");
+  await press("Quitar la foto");
+  await page.getByLabel("Descripción").fill("");
+  await save.click();
+  await heading("Lucía").waitFor();
+  const last = sentOf("account.profile").at(-1);
+  assert.deepEqual(last.content, { name: "Lucía" });
+  assert.ok(last.created_at > first1.created_at);
+  await page.getByRole("link", { name: "Ajustes" }).click();
+  await screen("Ajustes");
+  await press("Volver");
+  await heading("Lucía").waitFor();
+  await page.getByRole("link", { name: "Inicio" }).click();
+  console.log("✔ ponerse nombre y foto");
 
   // Desde otra zona, y desde donde está.
   const publishFrom = async (words, choose) => {
@@ -553,7 +729,8 @@ try {
   await text.fill("Aún no");
   assert.ok(await send.isDisabled());
   await page.getByRole("link", { name: "Tu cuenta" }).click();
-  await screen("Tu cuenta");
+  await page.getByText("Podrás ponerte un nombre y seguir gente desde el").waitFor();
+  assert.equal(await page.getByRole("button", { name: "Editar perfil" }).count(), 0);
   console.log("✔ cuenta nueva, y la pantalla de la cuenta");
 
   for (const sent of [...traffic, ...requests.map((r) => JSON.stringify(r))]) {

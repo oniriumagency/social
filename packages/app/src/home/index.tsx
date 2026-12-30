@@ -1,5 +1,5 @@
 import { Button, IconButton, NavBar, useTranslator, type Section, type Theme } from "@social/ui";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import type { GatewayClient } from "../client.ts";
 import type { HomeZone } from "../home-zone.ts";
@@ -15,69 +15,18 @@ import { useCatalog } from "../zone-picker.tsx";
 import type { ZoneFinder } from "../zones.ts";
 import { Compose, EMPTY_DRAFT, type Draft } from "./compose.tsx";
 import { Feed, type View } from "./feed.tsx";
+import { Following } from "./following.tsx";
+import { HREFS, usePlaces, type Screen } from "./places.ts";
+import { EditProfile, Profile } from "./profile.tsx";
 import { useSocial } from "./social.tsx";
-import { Thread } from "./thread.tsx";
+import { Thread, type KeptThreads } from "./thread.tsx";
+import type { Kept, Reading } from "./timeline.tsx";
 
 /** Lo que usa el inicio, además de la cuenta que deja lista la bienvenida. */
 export interface HomeServices {
   keyring: Keyring;
   gateway: GatewayClient;
   zones: ZoneFinder;
-}
-
-/** Las direcciones de cada pantalla. Van tras `#`: el servidor no las ve. */
-const HREFS = { home: "#inicio", post: "#publicar", profile: "#cuenta" } as const;
-type Place = keyof typeof HREFS | "thread";
-const THREAD = "#p/";
-const threadHref = (id: string) => `${THREAD}${id}`;
-
-/** Lo que dice la dirección. */
-function readPlace(hash: string): { place: Place; thread?: string } {
-  const thread = hash.startsWith(THREAD) ? hash.slice(THREAD.length) : "";
-  if (/^[0-9a-f]{64}$/.test(thread)) return { place: "thread", thread };
-  if (hash === HREFS.post) return { place: "post" };
-  return { place: hash === HREFS.profile ? "profile" : "home" };
-}
-
-/** Dónde se está. Al volver de una conversación, la lista sigue a la misma altura. */
-function usePlace() {
-  const [hash, setHash] = useState(() => window.location.hash);
-  const here = readPlace(hash);
-  const { place } = here;
-  const height = useRef(0);
-  const before = useRef(place);
-  useEffect(() => {
-    const changed = () => {
-      setHash(window.location.hash);
-    };
-    // El navegador cambiaría la altura antes de que la lista vuelva a estar.
-    window.history.scrollRestoration = "manual";
-    window.addEventListener("hashchange", changed);
-    return () => {
-      window.removeEventListener("hashchange", changed);
-    };
-  }, []);
-  useEffect(() => {
-    if (place !== "home") return;
-    const moved = () => {
-      height.current = window.scrollY;
-    };
-    window.addEventListener("scroll", moved, { passive: true });
-    return () => {
-      window.removeEventListener("scroll", moved);
-    };
-  }, [place]);
-  useLayoutEffect(() => {
-    const back = before.current === "thread" && place === "home";
-    before.current = place;
-    window.scrollTo(0, back ? height.current : 0);
-    if (!back && place === "home") height.current = 0;
-  }, [hash, place]);
-  return here;
-}
-
-function go(place: keyof typeof HREFS) {
-  window.location.hash = HREFS[place];
 }
 
 const nowInSeconds = () => Math.floor(Date.now() / 1000);
@@ -106,7 +55,15 @@ export function Home(props: {
   const [open, setOpen] = useState<ReadonlySet<string>>();
   const [openCode, setOpenCode] = useState<string>();
   const [attempt, setAttempt] = useState(0);
-  const { place, thread } = usePlace();
+  const places = usePlaces();
+  const { place, go, back } = places;
+  /** Lo leído en cada pantalla, para encontrarlo igual al volver atrás. */
+  const [kept] = useState<Kept>(() => new Map());
+  const [keptThreads] = useState<KeptThreads>(() => new Map());
+  /** El feed sigue ahí debajo de las demás pantallas. Se lee de nuevo si se llega de nuevo. */
+  const [feedStep, setFeedStep] = useState<number>();
+  const isNewFeed = feedStep === undefined || (!places.isBack && feedStep !== places.step);
+  if (place.screen === "home" && isNewFeed) setFeedStep(places.step);
   const social = useSocial({ gateway, publisher, account, active: status.validFrom <= now() });
   /** Lo que se está escribiendo en cada conversación. */
   const [replies, setReplies] = useState<Readonly<Record<string, string>>>({});
@@ -139,11 +96,47 @@ export function Home(props: {
     view ?? (home === undefined || start === undefined ? undefined : { base: home, at: start });
   const failed = openCode ?? catalog.code;
 
+  const timeline: Reading = {
+    gateway,
+    catalog,
+    social,
+    kept,
+    hash: places.hash,
+    isBack: places.isBack,
+    go,
+    now,
+  };
   let screen;
-  if (place === "profile") {
+  const profile =
+    place.screen === "account" ? place.id : place.screen === "profile" ? account : undefined;
+  if (profile !== undefined) {
+    screen = (
+      <Profile
+        key={places.hash}
+        account={profile}
+        reading={timeline}
+        status={status}
+        onBack={back}
+      />
+    );
+  } else if (place.screen === "edit") {
+    screen = (
+      <EditProfile
+        account={account}
+        gateway={gateway}
+        publisher={publisher}
+        social={social}
+        status={status}
+        onDone={back}
+      />
+    );
+  } else if (place.screen === "following") {
+    screen = <Following reading={timeline} publisher={publisher} status={status} onBack={back} />;
+  } else if (place.screen === "settings") {
     screen = (
       <Done
-        title={t.text("nav.profile")}
+        title={t.text("settings.title")}
+        onBack={back}
         status={status}
         zone={zone}
         now={now()}
@@ -170,7 +163,7 @@ export function Home(props: {
         )}
       </main>
     );
-  } else if (place === "post") {
+  } else if (place.screen === "post") {
     screen = (
       <Compose
         publisher={publisher}
@@ -188,27 +181,46 @@ export function Home(props: {
           setPublished(true);
           // Que se vea lo que se acaba de publicar.
           if (!isInside(zones, post.zone, reading.at)) setView({ base: post.zone, at: post.zone });
-          go("home");
+          go(HREFS.home);
         }}
+      />
+    );
+  } else if (place.screen === "thread") {
+    const { id } = place;
+    screen = (
+      <Thread
+        key={id}
+        id={id}
+        gateway={gateway}
+        publisher={publisher}
+        catalog={catalog}
+        social={social}
+        account={account}
+        status={status}
+        zone={firstOpen(zones, home, open, PRECISION)?.id ?? home}
+        draft={replies[id] ?? ""}
+        onDraft={(text) => {
+          setReplies((old) => ({ ...old, [id]: text }));
+        }}
+        onBack={back}
+        kept={keptThreads}
+        isBack={places.isBack}
+        now={now}
       />
     );
   } else {
     screen = null;
   }
-  // La lista sigue ahí debajo de una conversación: al volver no se carga otra vez.
   let feed = null;
-  const listed = place === "home" || place === "thread";
-  if (listed && open !== undefined && home !== undefined && reading !== undefined) {
+  if (feedStep !== undefined && home !== undefined && reading !== undefined) {
     feed = (
       <Feed
+        key={feedStep}
         gateway={gateway}
         catalog={catalog}
         social={social}
-        threadHref={threadHref}
-        onOpen={(id) => {
-          window.location.hash = threadHref(id);
-        }}
-        active={place === "home"}
+        go={go}
+        active={place.screen === "home"}
         home={home}
         view={reading}
         onView={(next) => {
@@ -219,32 +231,14 @@ export function Home(props: {
         now={now}
       />
     );
-    if (thread !== undefined) {
-      screen = (
-        <Thread
-          key={thread}
-          id={thread}
-          gateway={gateway}
-          publisher={publisher}
-          catalog={catalog}
-          social={social}
-          account={account}
-          status={status}
-          zone={firstOpen(zones, home, open, PRECISION)?.id ?? home}
-          draft={replies[thread] ?? ""}
-          onDraft={(text) => {
-            setReplies((old) => ({ ...old, [thread]: text }));
-          }}
-          onBack={() => {
-            go("home");
-          }}
-          now={now}
-        />
-      );
-    }
   }
 
-  const section: Partial<Record<Place, Section>> = { home: "home", profile: "profile" };
+  const section: Partial<Record<Screen | "thread" | "account", Section>> = {
+    home: "home",
+    profile: "profile",
+    edit: "profile",
+    settings: "profile",
+  };
   return (
     <div className="flex min-h-dvh flex-col">
       <div className="flex-1">
@@ -252,7 +246,7 @@ export function Home(props: {
         {screen}
       </div>
       <p role="status" className="sr-only">
-        {published && place === "home" ? t.text("compose.done") : null}
+        {published && place.screen === "home" ? t.text("compose.done") : null}
       </p>
       <div className="sticky bottom-0 z-10">
         {social.code === undefined ? null : (
@@ -264,11 +258,11 @@ export function Home(props: {
           </div>
         )}
         <NavBar
-          current={section[place]}
+          current={section[place.screen]}
           hrefs={{ home: HREFS.home, profile: HREFS.profile }}
           onPost={() => {
             setPublished(false);
-            go("post");
+            go(HREFS.post);
           }}
         />
       </div>

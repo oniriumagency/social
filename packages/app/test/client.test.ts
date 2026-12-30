@@ -165,17 +165,77 @@ describe("feed", () => {
       header = req.headers.authorization;
       answer(200, JSON.stringify(body))(req, res);
     });
+    const asked: unknown[] = [];
+    const sign = (event: { created_at: number; content: Record<string, unknown> }) => {
+      asked.push([event.content["purpose"], event.created_at]);
+      return Promise.resolve("firmado");
+    };
+    expect(await client.mine(sign, 1_790_000_000)).toEqual(body);
+    expect([asked, header]).toEqual([[["read_mine", 1_790_000_000]], "Social firmado"]);
+    for (const bad of [null, {}, { likes: [1], reposts: [] }, { likes: [], reposts: [{}] }]) {
+      body = bad;
+      expect((await failure(client.mine(sign, 1))).code).toBe("E_RESPONSE_INVALID");
+    }
+  });
+
+  it("a quién se sigue y lo que publican, también con su propio permiso", async () => {
+    let body: unknown = { accounts: ["a"] };
+    const urls: (string | undefined)[] = [];
+    const client = await gateway((req, res) => {
+      urls.push(req.url);
+      answer(200, JSON.stringify(body))(req, res);
+    });
     const purposes: unknown[] = [];
     const sign = (event: { content: Record<string, unknown> }) => {
       purposes.push(event.content["purpose"]);
       return Promise.resolve("firmado");
     };
-    expect(await client.mine(sign)).toEqual(body);
-    expect([purposes, header]).toEqual([["read_mine"], "Social firmado"]);
-    for (const bad of [null, {}, { likes: [1], reposts: [] }, { likes: [], reposts: [{}] }]) {
+    expect(await client.following(sign, 1)).toEqual(["a"]);
+    body = { ...full, reposted: [post.event], next: "ab" };
+    const page = await client.followingFeed(sign, 1, { limit: 5 });
+    expect([page.events, page.reposted, page.next]).toEqual([
+      [JSON.parse(post.event)],
+      [JSON.parse(post.event)],
+      "ab",
+    ]);
+    expect(purposes).toEqual(["read_following", "read_following_feed"]);
+    expect(urls).toEqual(["/v1/following", "/v1/feed/following?limit=5"]);
+    for (const bad of [full, { ...full, reposted: full.authors }, { ...full, reposted: [""] }]) {
       body = bad;
-      expect((await failure(client.mine(sign))).code).toBe("E_RESPONSE_INVALID");
+      expect((await failure(client.followingFeed(sign, 1))).code).toBe("E_RESPONSE_INVALID");
     }
+    body = { accounts: [1] };
+    expect((await failure(client.following(sign, 1))).code).toBe("E_RESPONSE_INVALID");
+  });
+
+  it("de una cuenta solo entrega lo que firmó ella", async () => {
+    let body: unknown = { profile: full.authors[0], level: 2, followers: 3 };
+    const client = await gateway((req, res) => {
+      answer(200, JSON.stringify(body))(req, res);
+    });
+    expect(await client.account(author)).toMatchObject({
+      profile: { account: author, name: "Ana", createdAt: 1_790_000_000 },
+      level: 2,
+      followers: 3,
+    });
+    expect((await failure(client.account("0".repeat(64)))).code).toBe("E_RESPONSE_INVALID");
+    body = { followers: 0 };
+    expect(await client.account(author)).toEqual({ followers: 0 });
+    for (const bad of [
+      null,
+      {},
+      { followers: -1 },
+      { followers: 0, level: 4 },
+      { followers: 0, profile: 1 },
+      { followers: 0, profile: post.event },
+    ]) {
+      body = bad;
+      expect((await failure(client.account(author))).code).toBe("E_RESPONSE_INVALID");
+    }
+    const { account } = JSON.parse(post.event) as { account: string };
+    body = { ...full, reposted: [] };
+    expect((await client.accountEvents(account)).events).toHaveLength(1);
+    expect((await failure(client.accountEvents(author))).code).toBe("E_RESPONSE_INVALID");
   });
 
   it("pide una zona y entrega sus publicaciones, comprobadas", async () => {
