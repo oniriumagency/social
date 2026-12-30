@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT coalesce(p.root, e.id) AS \"root!\"\n           FROM events e LEFT JOIN posts p ON p.id = e.id\n           WHERE e.id = $1 AND e.kind = 'post.create'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "root!",
+        "type_info": "Bytea",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "bc9a1be4d4fe93cf4f1037f58b0de515717a7cfe4dc4395066968bf9a1d9f6ee"
+}

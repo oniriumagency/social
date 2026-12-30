@@ -1,6 +1,7 @@
 //! Almacén de la ingesta en PostgreSQL (F1-T03): el estado que la validación consulta
 //! (delegaciones) y la inserción idempotente de eventos, con la proyección de las
-//! publicaciones a los feeds de sus zonas (F1-T08) y de los permisos de dispositivo (F1-T05).
+//! publicaciones a los feeds de sus zonas (F1-T08), de los permisos de dispositivo (F1-T05), de
+//! las republicaciones y del borrado (F1-T09).
 //!
 //! La validación del núcleo es síncrona y consulta un [`ValidationContext`]. Antes de
 //! validar, la pasarela carga de la base solo lo que ese evento puede consultar (la
@@ -100,7 +101,7 @@ pub async fn context(
 /// Bytes exactos de un evento, si está y no se ha borrado.
 pub async fn event(pool: &PgPool, id: &[u8; 32]) -> Result<Option<Vec<u8>>, DbError> {
     sqlx::query_scalar!(
-        "SELECT raw FROM events WHERE id = $1 AND deleted_at IS NULL",
+        r#"SELECT raw AS "raw!" FROM events WHERE id = $1 AND deleted_at IS NULL"#,
         &id[..]
     )
     .fetch_optional(pool)
@@ -119,10 +120,16 @@ pub enum Stored {
     ZoneUnknown,
     /// No se guardó: es una publicación con una imagen que no se ha subido.
     MediaMissing,
+    /// No se guardó: responde, republica o borra algo que no está o que ya se borró.
+    TargetUnknown,
+    /// No se guardó: la respuesta dice ser de otra conversación.
+    RootMismatch,
+    /// No se guardó: quiere borrar algo de otra cuenta.
+    NotAuthor,
 }
 
 /// Guarda un evento validado con sus bytes exactos y lo que se deduce de él: los feeds de una
-/// publicación, o el permiso que da o quita. O se guarda todo o nada. `level` es el nivel de
+/// publicación, el permiso que da o quita, la republicación o el borrado. O se guarda todo o nada. `level` es el nivel de
 /// la cuenta en ese instante.
 pub async fn insert_event(
     pool: &PgPool,
@@ -150,16 +157,16 @@ pub async fn insert_event(
     if inserted.is_none() {
         return Ok(Stored::Known);
     }
-    match event.kind() {
-        "post.create" => {
-            let done = insert_post(&mut tx, event, level).await?;
-            if done != Stored::New {
-                return Ok(done);
-            }
-        }
+    let done = match event.kind() {
+        "post.create" => insert_post(&mut tx, event, level).await?,
+        "post.repost" => insert_repost(&mut tx, event).await?,
+        "post.delete" => delete(&mut tx, event).await?,
         "device.grant" => insert_grant(&mut tx, event).await?,
         "device.revoke" => revoke(&mut tx, event).await?,
-        _ => {}
+        _ => Stored::New,
+    };
+    if done != Stored::New {
+        return Ok(done);
     }
     tx.commit().await.map_err(db)?;
     Ok(Stored::New)
@@ -184,6 +191,13 @@ async fn insert_post(
     .map_err(db)?;
     if !known {
         return Ok(Stored::ZoneUnknown);
+    }
+    if let Some(parent) = &post.reply_to {
+        match lock_post(tx, parent).await? {
+            None => return Ok(Stored::TargetUnknown),
+            root if root != post.root => return Ok(Stored::RootMismatch),
+            Some(_) => {}
+        }
     }
     sqlx::query!(
         "INSERT INTO posts (id, account, zone_id, zone_mode, reply_to, root, lang, created_at, level)
@@ -243,13 +257,106 @@ async fn insert_post(
     Ok(Stored::New)
 }
 
+/// La raíz de la conversación de una publicación (ella misma, si no responde a nada), o nada si
+/// no está o se borró. Hasta que acabe la transacción, nadie la puede borrar.
+async fn lock_post(tx: &mut PgConnection, id: &[u8]) -> Result<Option<Vec<u8>>, DbError> {
+    sqlx::query_scalar!(
+        r#"SELECT coalesce(root, id) AS "root!" FROM posts WHERE id = $1 FOR KEY SHARE"#,
+        id
+    )
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| DbError::from_sqlx("E_DB", &e))
+}
+
+/// Anota una republicación. Solo se republican publicaciones, no otras republicaciones.
+async fn insert_repost(tx: &mut PgConnection, event: &Event) -> Result<Stored, DbError> {
+    let target = key_of(event.content(), "target").ok_or_else(incomplete)?;
+    if lock_post(tx, &target).await?.is_none() {
+        return Ok(Stored::TargetUnknown);
+    }
+    sqlx::query!(
+        "INSERT INTO reposts (id, account, target, created_at) VALUES ($1, $2, $3, $4)",
+        &event.id()[..],
+        &event.account()[..],
+        &target[..],
+        event.created_at()
+    )
+    .execute(&mut *tx)
+    .await
+    .map_err(|e| DbError::from_sqlx("E_DB", &e))?;
+    Ok(Stored::New)
+}
+
+/// Borra una publicación o una republicación de la misma cuenta (`docs/06` §5, ADR-055).
+///
+/// Elimina el contenido y todo lo proyectado. Quedan la fila del evento, vacía, y este
+/// `post.delete` como lápida. Las respuestas de otras personas no se tocan. Las imágenes que
+/// nadie más use dejan de servirse, y su archivo se lo lleva la limpieza de huérfanas.
+async fn delete(tx: &mut PgConnection, event: &Event) -> Result<Stored, DbError> {
+    let db = |e: sqlx::Error| DbError::from_sqlx("E_DB", &e);
+    let target = key_of(event.content(), "target").ok_or_else(incomplete)?;
+    let Some(found) = sqlx::query!(
+        "SELECT account, created_at, raw IS NULL AS \"gone!\" FROM events
+         WHERE id = $1 AND kind IN ('post.create', 'post.repost') FOR UPDATE",
+        &target[..]
+    )
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(db)?
+    else {
+        return Ok(Stored::TargetUnknown);
+    };
+    if found.account != event.account() {
+        return Ok(Stored::NotAuthor);
+    }
+    if found.gone {
+        return Ok(Stored::TargetUnknown);
+    }
+    // Primero las imágenes, que citan la publicación.
+    sqlx::query!("DELETE FROM post_media WHERE post_id = $1", &target[..])
+        .execute(&mut *tx)
+        .await
+        .map_err(db)?;
+    sqlx::query!("DELETE FROM posts WHERE id = $1", &target[..])
+        .execute(&mut *tx)
+        .await
+        .map_err(db)?;
+    // Con la lista de zonas usa el índice. Las retiradas del catálogo siguen en la tabla.
+    sqlx::query!(
+        "DELETE FROM post_zones
+         WHERE zone_id = ANY(ARRAY(SELECT id FROM zones)) AND created_at = $1 AND post_id = $2",
+        found.created_at,
+        &target[..]
+    )
+    .execute(&mut *tx)
+    .await
+    .map_err(db)?;
+    sqlx::query!(
+        "DELETE FROM reposts WHERE id = $1 OR target = $1",
+        &target[..]
+    )
+    .execute(&mut *tx)
+    .await
+    .map_err(db)?;
+    sqlx::query!(
+        "UPDATE events SET raw = NULL, deleted_at = now(), deleted_by = $2 WHERE id = $1",
+        &target[..],
+        &event.id()[..]
+    )
+    .execute(&mut *tx)
+    .await
+    .map_err(db)?;
+    Ok(Stored::New)
+}
+
 /// Guarda el permiso de un `device.grant` (ADR-052).
 ///
 /// El resultado no depende del orden de llegada: una revocación que llegó antes también lo
 /// alcanza, y de dos permisos del mismo segundo queda solo lo que dan los dos.
-async fn insert_grant(tx: &mut PgConnection, event: &Event) -> Result<(), DbError> {
+async fn insert_grant(tx: &mut PgConnection, event: &Event) -> Result<Stored, DbError> {
     let db = |e: sqlx::Error| DbError::from_sqlx("E_DB", &e);
-    let device = device_of(event.content()).ok_or_else(incomplete)?;
+    let device = key_of(event.content(), "device").ok_or_else(incomplete)?;
     let caps: Vec<String> = event
         .content()
         .get("caps")
@@ -265,9 +372,9 @@ async fn insert_grant(tx: &mut PgConnection, event: &Event) -> Result<(), DbErro
     lock_devices(tx, event.account()).await?;
     // El reloj de la ingesta deja pocas: solo las fechadas después de un permiso reciente.
     let revocations = sqlx::query!(
-        "SELECT raw, created_at FROM events
+        r#"SELECT raw AS "raw!", created_at FROM events
          WHERE account = $1 AND kind = 'device.revoke' AND created_at >= $2
-         ORDER BY created_at",
+         ORDER BY created_at"#,
         &event.account()[..],
         event.created_at()
     )
@@ -277,7 +384,7 @@ async fn insert_grant(tx: &mut PgConnection, event: &Event) -> Result<(), DbErro
     let revoked_at = revocations.iter().find_map(|r| {
         let revoked = Json::parse(&r.raw).ok()?;
         let content = revoked.as_object()?.get("content")?.as_object()?;
-        (device_of(content)? == device).then_some(r.created_at)
+        (key_of(content, "device")? == device).then_some(r.created_at)
     });
     sqlx::query!(
         "INSERT INTO device_grants AS g (account, device, caps, granted_at, expires_at, revoked_at)
@@ -295,13 +402,13 @@ async fn insert_grant(tx: &mut PgConnection, event: &Event) -> Result<(), DbErro
     .execute(&mut *tx)
     .await
     .map_err(db)?;
-    Ok(())
+    Ok(Stored::New)
 }
 
 /// Aplica un `device.revoke` a todos los permisos de ese dispositivo hasta su instante
 /// (incluido). Un permiso posterior lo autoriza de nuevo.
-async fn revoke(tx: &mut PgConnection, event: &Event) -> Result<(), DbError> {
-    let device = device_of(event.content()).ok_or_else(incomplete)?;
+async fn revoke(tx: &mut PgConnection, event: &Event) -> Result<Stored, DbError> {
+    let device = key_of(event.content(), "device").ok_or_else(incomplete)?;
     lock_devices(tx, event.account()).await?;
     // LEAST no cuenta los nulos: queda la primera revocación.
     sqlx::query!(
@@ -314,7 +421,7 @@ async fn revoke(tx: &mut PgConnection, event: &Event) -> Result<(), DbError> {
     .execute(&mut *tx)
     .await
     .map_err(|e| DbError::from_sqlx("E_DB", &e))?;
-    Ok(())
+    Ok(Stored::New)
 }
 
 /// Un permiso y su revocación que llegan a la vez van uno detrás de otro: si no, ninguno
@@ -330,11 +437,11 @@ async fn lock_devices(tx: &mut PgConnection, account: &[u8; 32]) -> Result<(), D
     Ok(())
 }
 
-/// El dispositivo que nombra el contenido de un `device.grant` o un `device.revoke`.
-fn device_of(content: &BTreeMap<String, Json>) -> Option<[u8; 32]> {
-    let mut device = [0u8; 32];
-    hex::decode_to_slice(content.get("device")?.as_str()?, &mut device).ok()?;
-    Some(device)
+/// Una llave o un identificador del contenido de un evento.
+fn key_of(content: &BTreeMap<String, Json>, name: &str) -> Option<[u8; 32]> {
+    let mut key = [0u8; 32];
+    hex::decode_to_slice(content.get(name)?.as_str()?, &mut key).ok()?;
+    Some(key)
 }
 
 /// La validación ya exigió esos campos: que falten es un fallo nuestro.

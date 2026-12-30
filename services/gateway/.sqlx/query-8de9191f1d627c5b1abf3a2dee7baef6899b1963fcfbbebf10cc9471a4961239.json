@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM reposts WHERE id = $1 OR target = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8de9191f1d627c5b1abf3a2dee7baef6899b1963fcfbbebf10cc9471a4961239"
+}

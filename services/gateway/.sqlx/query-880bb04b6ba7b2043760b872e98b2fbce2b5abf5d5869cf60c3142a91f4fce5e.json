@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT d.raw AS \"raw!\" FROM events e JOIN events d ON d.id = e.deleted_by\n           WHERE e.id IN (SELECT unnest($1::bytea[])\n                          UNION SELECT reply_to FROM posts WHERE id = ANY($2))\n           ORDER BY d.created_at, d.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "raw!",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "events",
+            "name": "raw"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "ByteaArray",
+        "ByteaArray"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "880bb04b6ba7b2043760b872e98b2fbce2b5abf5d5869cf60c3142a91f4fce5e"
+}

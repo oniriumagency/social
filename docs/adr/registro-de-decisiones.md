@@ -80,6 +80,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 | 052 | Permisos de dispositivo que no dependen del orden de llegada |
 | 053 | Las imágenes pasan por la pasarela y se revisan antes de guardarlas |
 | 054 | Cómo se lee y se publica en la app |
+| 055 | Qué se borra al borrar, y qué se queda |
 
 ---
 
@@ -944,7 +945,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 
 ## ADR-054. Cómo se lee y se publica en la app
 
-- **Fecha y estado.** 2026-12-30. Propuesta; se acepta al fusionar. Aplica ADR-049, 050 y 051. Tarea relacionada: F1-T20.
+- **Fecha y estado.** 2026-12-30. Aceptada al fusionar (PR 61). Aplica ADR-049, 050 y 051. Tarea relacionada: F1-T20.
 - **Contexto.** `07` §3 dice qué zonas se pueden publicar y con qué precisión, pero no qué ve la persona. La API del feed aún no da nombres ni niveles (F1-T10).
 - **Decisión.**
   1. **El feed se abre en la primera zona abierta** desde la fija hacia arriba. En una zona cerrada no habría nada que leer. El selector solo enseña las escalas que tiene esa zona, y se puede leer cualquier otra buscándola por su nombre.
@@ -961,3 +962,22 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
   - La CSP de F1-T22 tiene que admitir `blob:` en `img-src`.
   - Faltan pantallas para cambiar la zona fija y para quitar el permiso a un navegador (F1-T21).
 - **Invariantes y amenazas.** I-2: una prueba en Chromium falla si sale una coordenada. I-7: la app solo sube lo que devuelve `prepareImage`. I-9: punto 6.
+
+## ADR-055. Qué se borra al borrar, y qué se queda
+
+- **Fecha y estado.** 2026-12-30. El responsable aprobó ese día el plan con su migración, y que las respuestas de otras personas se queden. El resto es propuesta y se acepta al fusionar. Tarea relacionada: F1-T09.
+- **Contexto.** `06` §5 decía que se elimina el contenido y queda una lápida, pero no qué pasa con las respuestas, las republicaciones y las imágenes, ni qué ve quien abre la conversación.
+- **Decisión.**
+  1. **Se elimina el contenido, no se esconde.** Quedan la fila del evento, vacía, y el `post.delete`. Sin esa fila, cualquiera con una copia podría volver a subirlo.
+  2. **Las respuestas de otras personas se quedan.** Cada quien decide sobre lo suyo.
+  3. **En el hueco se entrega el `post.delete` firmado.** La app puede comprobar que lo borró su autor. Si falta algo y no hay lápida, la pasarela no lo está enseñando, y la app no debe decir que se borró.
+  4. **La conversación se entrega entera y en orden de fecha,** no solo lo que cuelga de la publicación pedida. Si se borra una respuesta intermedia, las que la seguían no se pierden.
+  5. **No se responde, republica ni borra lo que no está.** `root` tiene que ser el principio de la conversación de `reply_to`; si no, una respuesta podría colarse en una conversación ajena.
+  6. **Borrar una publicación quita sus republicaciones.** Una republicación se deshace borrándola, y no se puede republicar otra republicación.
+- **Descartado.** Ocultar toda la conversación al borrar la primera publicación: quien publica podría hacer desaparecer lo que otros le contestaron. Guardar un `post.delete` que llega antes que su publicación: con una sola pasarela no ocurre; con varias (F5) habrá que hacerlo.
+- **Consecuencias.**
+  - La migración permite `events.raw` vacío solo en lo borrado, y crea `reposts`.
+  - Quedan la cuenta, el dispositivo y la hora de lo borrado, no lo que decía ni su zona.
+  - Borrar exige que la cuenta tenga nivel (`06` §3, paso 6). Quien lo tenga vencido tiene que renovarlo antes; cambiarlo afecta al núcleo y se anota junto a D-18.
+  - Faltan las pantallas y el aviso de que una copia ajena no se puede borrar (F1-T21), los límites por cuenta (F1-T14) y el plazo de las copias de seguridad (F1-T27).
+- **Invariantes y amenazas.** I-5: solo cuentas y llaves públicas. I-9: el borrado pasa la validación completa y solo vale si es de la misma cuenta.

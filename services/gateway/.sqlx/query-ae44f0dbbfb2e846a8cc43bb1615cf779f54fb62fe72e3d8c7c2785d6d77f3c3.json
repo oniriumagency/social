@@ -1,0 +1,54 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE up AS (\n                 SELECT id, reply_to, 0 AS steps FROM posts WHERE id = $1\n                 UNION ALL\n                 SELECT p.id, p.reply_to, up.steps + 1 FROM up JOIN posts p ON p.id = up.reply_to\n                 WHERE up.steps < $3\n               ), path AS (\n                 SELECT id, steps FROM up\n                 UNION ALL\n                 SELECT $2, $3 + 1 WHERE NOT EXISTS (SELECT 1 FROM up WHERE id = $2)\n               )\n               SELECT e.created_at, e.id AS post_id, e.raw AS \"raw!\"\n               FROM path JOIN events e ON e.id = path.id\n               WHERE e.deleted_at IS NULL ORDER BY path.steps DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "created_at",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "events",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "post_id",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "events",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "raw!",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "events",
+            "name": "raw"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Bytea",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "ae44f0dbbfb2e846a8cc43bb1615cf779f54fb62fe72e3d8c7c2785d6d77f3c3"
+}

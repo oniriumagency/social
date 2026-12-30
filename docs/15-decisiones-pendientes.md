@@ -141,7 +141,7 @@ Hoy una revocación de dispositivo solo afecta a los eventos con `created_at` ig
 
 **Recomendación:** la pantalla de revisión del responsable más la opción B. La pantalla es la forma de decidir qué conservar y la fecha «desde» hace que esa decisión valga en toda la red. Cambia el protocolo (`06` §4, ADR, esquemas y vectores), así que se implementa con su tarea antes de F3, no ahora.
 
-**Por resolver también (revisión de F1-T05).** `device.revoke` exige hoy que la cuenta tenga nivel, como cualquier otro evento (`06` §3, paso 6). Quien pierda el nivel no podría quitarle el permiso a un equipo perdido. Hay que decidir si la revocación queda exenta; cambiarlo pide ADR.
+**Por resolver también (revisión de F1-T05).** `device.revoke` exige hoy que la cuenta tenga nivel, como cualquier otro evento (`06` §3, paso 6). Quien pierda el nivel no podría quitarle el permiso a un equipo perdido. Lo mismo pasa con `post.delete` (F1-T09): quien tenga el nivel vencido no puede borrar lo suyo hasta renovarlo. Hay que decidir si quedan exentos; cambiarlo pide ADR.
 
 ## D-19. Llaves no extraíbles en web frente a I-8 — DECIDIDA
 

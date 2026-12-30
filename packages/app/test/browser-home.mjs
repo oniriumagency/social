@@ -182,12 +182,15 @@ try {
   };
 
   // Lectura. Su barrio y su localidad están cerrados: se empieza por la ciudad. La pasarela
-  // intenta colar lo de otra zona.
-  gateway.trick = [await post("Esto es de otro país", spain, "home", 1)];
+  // intenta colar lo de otra zona, y lo de una que no está en el catálogo.
+  gateway.trick = [
+    await post("Esto es de otro país", spain, "home", 1),
+    await post("Esto no se sabe de dónde es", { id: "z_000000000000" }, "home", 1),
+  ];
   await at({ zone: barrio.id });
   await count(20);
   await screen("Se habla en Bogotá");
-  assert.equal(await page.getByText("Esto es de otro país").count(), 0);
+  assert.equal(await page.getByText(/^Esto (es de otro país|no se sabe)/).count(), 0);
   assert.match(await list.getByRole("listitem").nth(0).innerText(), /Se fue la luz/);
   assert.match(await list.getByRole("listitem").nth(1).innerText(), /Suba[^]*Publica desde lejos/);
   assert.equal(await page.getByRole("radio").count(), 6);
