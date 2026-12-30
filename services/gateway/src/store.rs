@@ -1,11 +1,13 @@
 //! Almacén de la ingesta en PostgreSQL (F1-T03): el estado que la validación consulta
 //! (delegaciones) y la inserción idempotente de eventos, con la proyección de las
-//! publicaciones a los feeds de sus zonas (F1-T08).
+//! publicaciones a los feeds de sus zonas (F1-T08) y de los permisos de dispositivo (F1-T05).
 //!
 //! La validación del núcleo es síncrona y consulta un [`ValidationContext`]. Antes de
 //! validar, la pasarela carga de la base solo lo que ese evento puede consultar (la
 //! delegación de su firmante en su instante) en un [`MemoryContext`], y valida contra él.
 //! El nivel de la cuenta no está en la base: lo da la lista pública ([`crate::levels`]).
+
+use std::collections::BTreeMap;
 
 use social_core::vectors::MemoryContext;
 use social_core::{DeviceGrant, Event, Json};
@@ -117,8 +119,9 @@ pub enum Stored {
     ZoneUnknown,
 }
 
-/// Guarda un evento validado con sus bytes exactos y, si es una publicación, la pone en los
-/// feeds de su zona. O se guarda todo o nada. `level` es el nivel de la cuenta en ese instante.
+/// Guarda un evento validado con sus bytes exactos y lo que se deduce de él: los feeds de una
+/// publicación, o el permiso que da o quita. O se guarda todo o nada. `level` es el nivel de
+/// la cuenta en ese instante.
 pub async fn insert_event(
     pool: &PgPool,
     event: &Event,
@@ -145,8 +148,15 @@ pub async fn insert_event(
     if inserted.is_none() {
         return Ok(Stored::Known);
     }
-    if event.kind() == "post.create" && !insert_post(&mut tx, event, level).await? {
-        return Ok(Stored::ZoneUnknown);
+    match event.kind() {
+        "post.create" => {
+            if !insert_post(&mut tx, event, level).await? {
+                return Ok(Stored::ZoneUnknown);
+            }
+        }
+        "device.grant" => insert_grant(&mut tx, event).await?,
+        "device.revoke" => revoke(&mut tx, event).await?,
+        _ => {}
     }
     tx.commit().await.map_err(db)?;
     Ok(Stored::New)
@@ -160,10 +170,7 @@ async fn insert_post(
 ) -> Result<bool, DbError> {
     let db = |e: sqlx::Error| DbError::from_sqlx("E_DB", &e);
     // La validación ya exigió estos campos y el nivel.
-    let (post, level) = Post::of(event).zip(level).ok_or_else(|| DbError {
-        code: "E_INTERNAL",
-        detail: "a una publicación válida le faltan datos".to_owned(),
-    })?;
+    let (post, level) = Post::of(event).zip(level).ok_or_else(incomplete)?;
     let known = sqlx::query_scalar!(
         r#"SELECT EXISTS (SELECT 1 FROM zones WHERE id = $1) AS "known!""#,
         post.zone
@@ -208,6 +215,108 @@ async fn insert_post(
         .map_err(db)?;
     }
     Ok(true)
+}
+
+/// Guarda el permiso de un `device.grant` (ADR-052).
+///
+/// El resultado no depende del orden de llegada: una revocación que llegó antes también lo
+/// alcanza, y de dos permisos del mismo segundo queda solo lo que dan los dos.
+async fn insert_grant(tx: &mut PgConnection, event: &Event) -> Result<(), DbError> {
+    let db = |e: sqlx::Error| DbError::from_sqlx("E_DB", &e);
+    let device = device_of(event.content()).ok_or_else(incomplete)?;
+    let caps: Vec<String> = event
+        .content()
+        .get("caps")
+        .and_then(Json::as_array)
+        .map(|caps| caps.iter().filter_map(Json::as_str).map(str::to_owned))
+        .ok_or_else(incomplete)?
+        .collect();
+    let expires_at = event
+        .content()
+        .get("expires_at")
+        .and_then(Json::as_int)
+        .ok_or_else(incomplete)?;
+    lock_devices(tx, event.account()).await?;
+    // El reloj de la ingesta deja pocas: solo las fechadas después de un permiso reciente.
+    let revocations = sqlx::query!(
+        "SELECT raw, created_at FROM events
+         WHERE account = $1 AND kind = 'device.revoke' AND created_at >= $2
+         ORDER BY created_at",
+        &event.account()[..],
+        event.created_at()
+    )
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(db)?;
+    let revoked_at = revocations.iter().find_map(|r| {
+        let revoked = Json::parse(&r.raw).ok()?;
+        let content = revoked.as_object()?.get("content")?.as_object()?;
+        (device_of(content)? == device).then_some(r.created_at)
+    });
+    sqlx::query!(
+        "INSERT INTO device_grants AS g (account, device, caps, granted_at, expires_at, revoked_at)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT (account, device, granted_at) DO UPDATE SET
+           caps = ARRAY(SELECT unnest(g.caps) INTERSECT SELECT unnest(EXCLUDED.caps) ORDER BY 1),
+           expires_at = LEAST(g.expires_at, EXCLUDED.expires_at)",
+        &event.account()[..],
+        &device[..],
+        &caps,
+        event.created_at(),
+        expires_at,
+        revoked_at
+    )
+    .execute(&mut *tx)
+    .await
+    .map_err(db)?;
+    Ok(())
+}
+
+/// Aplica un `device.revoke` a todos los permisos de ese dispositivo hasta su instante
+/// (incluido). Un permiso posterior lo autoriza de nuevo.
+async fn revoke(tx: &mut PgConnection, event: &Event) -> Result<(), DbError> {
+    let device = device_of(event.content()).ok_or_else(incomplete)?;
+    lock_devices(tx, event.account()).await?;
+    // LEAST no cuenta los nulos: queda la primera revocación.
+    sqlx::query!(
+        "UPDATE device_grants SET revoked_at = LEAST(revoked_at, $3)
+         WHERE account = $1 AND device = $2 AND granted_at <= $3",
+        &event.account()[..],
+        &device[..],
+        event.created_at()
+    )
+    .execute(&mut *tx)
+    .await
+    .map_err(|e| DbError::from_sqlx("E_DB", &e))?;
+    Ok(())
+}
+
+/// Un permiso y su revocación que llegan a la vez van uno detrás de otro: si no, ninguno
+/// vería al otro y el permiso quedaría sin revocar. Dura lo que la transacción.
+async fn lock_devices(tx: &mut PgConnection, account: &[u8; 32]) -> Result<(), DbError> {
+    sqlx::query!(
+        "SELECT pg_advisory_xact_lock(hashtext('device_grants'), hashtext(encode($1, 'hex')))",
+        &account[..]
+    )
+    .execute(&mut *tx)
+    .await
+    .map_err(|e| DbError::from_sqlx("E_DB", &e))?;
+    Ok(())
+}
+
+/// El dispositivo que nombra el contenido de un `device.grant` o un `device.revoke`.
+fn device_of(content: &BTreeMap<String, Json>) -> Option<[u8; 32]> {
+    let mut device = [0u8; 32];
+    hex::decode_to_slice(content.get("device")?.as_str()?, &mut device).ok()?;
+    Some(device)
+}
+
+/// La validación ya exigió esos campos: que falten es un fallo nuestro.
+fn incomplete() -> DbError {
+    DbError {
+        code: "E_INTERNAL",
+        detail: "a un evento válido le faltan datos".to_owned(),
+    }
 }
 
 /// Lo que se proyecta de una publicación.

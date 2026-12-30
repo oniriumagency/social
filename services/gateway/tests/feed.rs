@@ -316,6 +316,14 @@ async fn zones_open_step_by_step(pool: PgPool) {
     all.sort_unstable();
     assert_eq!(open(&state).await, all);
 
+    // Un barrio que ya no está en el catálogo vigente no se abre.
+    sqlx::query("UPDATE zones SET catalog_version = 2 WHERE id <> 'z_00000000000c'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    all.retain(|id| *id != "z_00000000000c");
+    assert_eq!(open(&state).await, all);
+
     // A los 30 días sin publicar, se vuelven a cerrar.
     now += 30 * DAY;
     assert!(activity::refresh(&pool, now).await.unwrap());

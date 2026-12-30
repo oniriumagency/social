@@ -160,6 +160,15 @@ async fn every_valid_golden_vector_is_stored_once_with_its_exact_bytes(pool: PgP
         assert_eq!(again, StatusCode::OK, "{name}: duplicate");
         assert_eq!(body2["id"], body["id"]);
         stored += 1;
+
+        // Cada vector vale contra el contexto del archivo: se deshace el permiso que dio o quitó.
+        if kind.starts_with("device.") {
+            sqlx::query("TRUNCATE device_grants")
+                .execute(&pool)
+                .await
+                .unwrap();
+            load_into_db(&pool, &load_context(&s).unwrap()).await;
+        }
     }
     assert_eq!(stored, 24);
     let count: i64 = sqlx::query_scalar("SELECT count(*) FROM events")

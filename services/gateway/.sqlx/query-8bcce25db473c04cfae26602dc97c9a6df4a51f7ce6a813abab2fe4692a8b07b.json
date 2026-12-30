@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT z.id FROM zones z LEFT JOIN zone_stats parent ON parent.zone_id = z.parent_id\n         WHERE z.level <= $1 OR parent.active_accounts_30d >= $2\n         ORDER BY z.id",
+  "query": "SELECT z.id FROM zones z LEFT JOIN zone_stats parent ON parent.zone_id = z.parent_id\n         WHERE z.catalog_version = (SELECT max(catalog_version) FROM zones)\n           AND (z.level <= $1 OR parent.active_accounts_30d >= $2)\n         ORDER BY z.id",
   "describe": {
     "columns": [
       {
@@ -25,5 +25,5 @@
       false
     ]
   },
-  "hash": "3e8664a398357b6a848ba2982bee2e48b1d53d3b132645e52a4f9b25f6432b16"
+  "hash": "8bcce25db473c04cfae26602dc97c9a6df4a51f7ce6a813abab2fe4692a8b07b"
 }

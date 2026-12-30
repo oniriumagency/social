@@ -159,6 +159,7 @@ try {
     const left = await page.evaluate(() => document.body.innerText + JSON.stringify(localStorage));
     // Alguna palabra puede salir también en los textos de la app, como «escribir».
     const secret = words.filter((word) => word.length > 6 && !texts.includes(word));
+    assert.ok(secret.length > 0);
     assert.deepEqual(
       secret.filter((word) => left.includes(word)),
       [],
