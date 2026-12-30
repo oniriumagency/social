@@ -1,4 +1,4 @@
-import { useId, type InputHTMLAttributes } from "react";
+import { useId, type InputHTMLAttributes, type TextareaHTMLAttributes } from "react";
 
 type NativeInput = Omit<InputHTMLAttributes<HTMLInputElement>, "className" | "style" | "id">;
 
@@ -33,6 +33,40 @@ export function TextField({
           {error}
         </p>
       ) : null}
+    </div>
+  );
+}
+
+type NativeArea = Omit<
+  TextareaHTMLAttributes<HTMLTextAreaElement>,
+  "className" | "style" | "id" | "aria-describedby"
+>;
+
+/** Un texto de varias líneas. `hint` se lee junto al campo. */
+export function TextArea({
+  label,
+  hint,
+  ...rest
+}: NativeArea & { label: string; hint?: string | undefined }) {
+  const id = useId();
+  const hintId = `${id}-hint`;
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor={id} className="font-bold">
+        {label}
+      </label>
+      <textarea
+        {...rest}
+        id={id}
+        dir="auto"
+        aria-describedby={hint === undefined ? undefined : hintId}
+        className="w-full rounded-3xl border-[1.5px] border-muted bg-ground px-5 py-3 text-ink"
+      />
+      {hint === undefined ? null : (
+        <p id={hintId} className="text-right text-sm text-muted">
+          {hint}
+        </p>
+      )}
     </div>
   );
 }

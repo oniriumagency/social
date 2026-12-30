@@ -51,11 +51,12 @@ export interface ResolveRequest {
 }
 
 /**
- * Pide la ubicación una vez. Falla con `E_ZONES_LOCATION_DENIED` o
- * `E_ZONES_LOCATION_UNAVAILABLE`.
+ * Pide la ubicación una vez. Falla con `E_ZONES_LOCATION_DENIED`,
+ * `E_ZONES_LOCATION_UNAVAILABLE` o, si el margen de error pasa de `maxError` metros,
+ * `E_ZONES_LOCATION_UNCERTAIN`.
  */
-export function locateDevice(): Promise<Whereabouts> {
-  return callAsync(() => wasm.locateDevice());
+export function locateDevice(maxError?: number): Promise<Whereabouts> {
+  return callAsync(() => wasm.locateDevice(maxError));
 }
 
 /** El catálogo de este programa, con los paquetes que se hayan descargado. */

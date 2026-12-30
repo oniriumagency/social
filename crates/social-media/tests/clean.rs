@@ -149,6 +149,20 @@ fn a_color_profile_asks_to_draw_the_picture_again() {
 }
 
 #[test]
+fn unusual_colors_ask_to_draw_the_picture_again() {
+    let srgb = [
+        31_270_u32, 32_900, 64_000, 33_000, 30_000, 60_000, 15_000, 6_000,
+    ]
+    .map(u32::to_be_bytes)
+    .concat();
+    let png = |body: &[u8]| clean(&png_with(&png_chunk(b"cHRM", body))).unwrap();
+    assert!(png(&srgb).faithful);
+    assert!(!png(&[9; 32]).faithful);
+    let long = segment(0xee, &[b"Adobe", &[0; 9]]);
+    assert!(!clean(&jpeg_with(&long)).unwrap().faithful);
+}
+
+#[test]
 fn an_unreadable_exif_asks_to_draw_the_picture_again() {
     for bad in [
         &b"??"[..],

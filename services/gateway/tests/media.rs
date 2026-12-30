@@ -338,6 +338,21 @@ async fn without_a_folder_there_are_no_images(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn uploads_beyond_the_limit_are_told_to_retry(pool: PgPool) {
+    let gateway = Gateway::new(&pool, "busy", 2).await;
+    let bytes = picture(1, ImageFormat::Png);
+    let all = u32::try_from(media::MAX_UPLOADS).unwrap();
+    let taken = gateway.media.uploads.try_acquire_many(all).unwrap();
+    // Sin permiso no se llega a saber si hay sitio.
+    let cid = Digest::of(&bytes).cid();
+    let answer = gateway.put(&cid, None, bytes.clone()).await;
+    assert_eq!(answer, refused(401, "E_AUTH_INVALID"));
+    assert_eq!(gateway.upload(&bytes).await, refused(503, "E_MEDIA_BUSY"));
+    drop(taken);
+    assert_eq!(gateway.upload(&bytes).await, DONE);
+}
+
+#[sqlx::test]
 async fn unused_images_are_deleted_after_a_day(pool: PgPool) {
     let gateway = Gateway::new(&pool, "orphans", 2).await;
     let [used, orphan, again] = [1, 2, 3].map(|seed| picture(seed, ImageFormat::Png));

@@ -79,6 +79,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 | 051 | El feed por zona y las zonas que se abren por escalones |
 | 052 | Permisos de dispositivo que no dependen del orden de llegada |
 | 053 | Las imágenes pasan por la pasarela y se revisan antes de guardarlas |
+| 054 | Cómo se lee y se publica en la app |
 
 ---
 
@@ -917,7 +918,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 
 ## ADR-053. Las imágenes pasan por la pasarela y se revisan antes de guardarlas
 
-- **Fecha y estado.** 2026-12-30. El responsable aprobó ese día el plan, con su migración, la biblioteca `image` y guardar las imágenes en una carpeta. El resto es propuesta y se acepta al fusionar. Precisa ADR-008. Tarea relacionada: F1-T12.
+- **Fecha y estado.** 2026-12-30. El responsable aprobó ese día el plan, con su migración, la biblioteca `image` y guardar las imágenes en una carpeta. El resto se aceptó al fusionar (PR 60). Precisa ADR-008. Tarea relacionada: F1-T12.
 - **Contexto.** `06` §7 preveía una URL prefirmada: el cliente subía la imagen al almacenamiento y la pasarela la revisaba después. Una foto con ubicación, enviada por otro cliente, llegaba a quedar en el disco. Además, hablar con un almacenamiento S3 exige firmas HMAC y TLS nuevos en la pasarela. El responsable pidió que nadie vea un error porque su foto lleve metadatos.
 - **Decisión.**
   1. **La app limpia la foto en el dispositivo, sin avisar.** Quitar los metadatos no cambia la imagen. Solo se vuelve a comprimir si hay que girarla, reducirla, convertirla o ajustar el color.
@@ -931,10 +932,32 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 - **Descartado.** Fiarse de que el navegador recodifique: Safari escribe EXIF al exportar. Que la pasarela recodifique: gasta más y pierde calidad, y el `cid` que firmó la persona dejaría de valer. Lista de metadatos prohibidos: se escapa el que no se conozca.
 - **Consecuencias.**
   - `image` 0.25.10, solo con JPEG, PNG y WebP, trae 10 paquetes más. Se leyó su código antes de incluirla: no usan red, procesos ni variables de entorno, y no ejecutan nada al compilar. `unsafe` aparece sobre todo en instrucciones vectoriales; es otra razón para el punto 6.
-  - El proceso aparte corre con el mismo usuario que la pasarela: contiene fallos y consumo, no es una jaula. Aislarlo más es de F1-T27.
+  - El proceso aparte corre con el mismo usuario que la pasarela: contiene fallos y consumo, no es una jaula. El límite de memoria es el de la biblioteca, no uno del sistema. Aislarlo más es de F1-T27.
+  - La pasarela atiende 32 subidas a la vez; a las demás les pide reintentar (`E_MEDIA_BUSY`) sin leer el archivo.
+  - Se garantiza que no hay metadatos, así que nadie publica su ubicación sin querer. No se garantiza que otro cliente no esconda datos a propósito dentro de la imagen.
   - Las copias de seguridad de la carpeta son cosa nuestra (F1-T27). Con más de una pasarela hará falta almacenamiento compartido.
   - Un navegador que altera a propósito lo que se lee del lienzo no puede girar, reducir ni convertir fotos. En ese caso la app lo dice; las que solo hay que limpiar funcionan igual.
   - Las animaciones no se admiten: un GIF queda como imagen fija.
   - Faltan el límite de 40 al día (F1-T14), el bloqueo por hash (F1-T15), borrar la imagen con su publicación (F1-T09) y contar las de los perfiles (F1-T10).
   - La migración no se aplica si ya hay publicaciones, porque no sabría qué imágenes usan. Todavía no hay ninguna.
 - **Invariantes y amenazas.** I-2 e I-7: puntos 1 a 4; una prueba en Chromium falla si la ubicación sale. I-4: la subida no registra la cuenta ni la dirección. I-9: la app comprueba que lo que baja corresponde a su `cid`.
+
+## ADR-054. Cómo se lee y se publica en la app
+
+- **Fecha y estado.** 2026-12-30. Propuesta; se acepta al fusionar. Aplica ADR-049, 050 y 051. Tarea relacionada: F1-T20.
+- **Contexto.** `07` §3 dice qué zonas se pueden publicar y con qué precisión, pero no qué ve la persona. La API del feed aún no da nombres ni niveles (F1-T10).
+- **Decisión.**
+  1. **El feed se abre en la primera zona abierta** desde la fija hacia arriba. En una zona cerrada no habría nada que leer. El selector solo enseña las escalas que tiene esa zona, y se puede leer cualquier otra buscándola por su nombre.
+  2. **Se publica en la localidad, o en la primera zona abierta por encima.** El barrio se elige en cada publicación. Si se sube por falta de gente, la pantalla dice por qué.
+  3. **El modo sale de cómo se eligió la zona.** `home`: la fija, las que la contienen y, si la fija es una ciudad o algo menor, las de dentro. `live`: «Usar donde estoy ahora». `remote`: cualquier otra; se avisa antes de publicar.
+  4. **La ubicación en vivo pide un margen de error de 1 km como mucho.** Con uno mayor, la zona podría ser otra y se pide elegirla por su nombre. Lo comprueba el núcleo; el margen tampoco llega a JavaScript.
+  5. **Una respuesta perdida no duplica la publicación.** La app guarda el evento firmado y reenvía el mismo durante 8 minutos. Antes de la primera publicación de cada sesión envía el permiso del navegador.
+  6. **La app no se fía del feed.** Comprueba la firma, la forma del contenido y que la zona esté dentro de la pedida; lo que no cumple no se enseña.
+  7. **Mientras no haya perfiles, cada autor sale como «Cuenta» y los 8 primeros caracteres de su llave,** sin insignia de nivel. Los contadores y las acciones llegan con F1-T21.
+- **Descartado.** El feed «cerca de mí» con sectores H3 (`07` §4): las publicaciones llevan la zona con nombre, no el sector, así que habría que publicar un dato nuevo y más preciso. Las escalas ya dan lo cercano. Guardar los borradores en el navegador: quedarían a la vista de quien use el equipo; se conservan solo mientras la página está abierta.
+- **Consecuencias.**
+  - Dos cuentas pueden compartir los 8 primeros caracteres si alguien los busca a propósito. No sirven para saber quién es quién; para eso hace falta el perfil (F1-T10).
+  - Las fotos no llevan descripción: el protocolo no tiene dónde ponerla. Un lector de pantalla solo dice «Foto 1 de 2». Cambiarlo pide otro ADR.
+  - La CSP de F1-T22 tiene que admitir `blob:` en `img-src`.
+  - Faltan pantallas para cambiar la zona fija y para quitar el permiso a un navegador (F1-T21).
+- **Invariantes y amenazas.** I-2: una prueba en Chromium falla si sale una coordenada. I-7: la app solo sube lo que devuelve `prepareImage`. I-9: punto 6.

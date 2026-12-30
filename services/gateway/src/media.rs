@@ -55,6 +55,10 @@ const CLEAN_BATCH: i64 = 100;
 
 /// Imágenes que se descodifican a la vez.
 const DECODERS: usize = 2;
+/// Subidas que se atienden a la vez. Cada una puede ocupar 5 MB de memoria.
+pub const MAX_UPLOADS: usize = 32;
+/// Lo que puede tardar en llegar un archivo. Sin plazo, unas pocas lentas ocuparían todo.
+const UPLOAD_TIMEOUT: Duration = Duration::from_secs(120);
 const DECODE_TIMEOUT: Duration = Duration::from_secs(10);
 /// Memoria para los píxeles de una imagen.
 const DECODE_MEMORY: u64 = 256 * 1024 * 1024;
@@ -67,6 +71,8 @@ pub struct Media {
     dir: PathBuf,
     decoder: PathBuf,
     slots: Arc<Semaphore>,
+    /// Sitios libres para subidas.
+    pub uploads: Arc<Semaphore>,
 }
 
 impl Media {
@@ -77,6 +83,7 @@ impl Media {
             dir,
             decoder,
             slots: Arc::new(Semaphore::new(DECODERS)),
+            uploads: Arc::new(Semaphore::new(MAX_UPLOADS)),
         }
     }
 
@@ -237,7 +244,12 @@ pub async fn put_media(
     };
     // Primero el permiso: sin él no se lee el archivo.
     let allowed = authorize(&state, &headers).await?;
-    let bytes = to_bytes(body, MAX_BYTES).await.map_err(read_error)?;
+    let busy = |_| ApiError::new(ApiCode::MediaBusy, "hay demasiadas subidas: reintenta");
+    let _place = media.uploads.try_acquire().map_err(busy)?;
+    let bytes = tokio::time::timeout(UPLOAD_TIMEOUT, to_bytes(body, MAX_BYTES))
+        .await
+        .map_err(|_| ApiError::new(ApiCode::MediaBusy, "el archivo tardó demasiado"))?
+        .map_err(read_error)?;
     let digest = Digest::of(&bytes);
     if allowed != *digest.as_bytes() {
         return Err(auth_error("el permiso es para otro archivo"));

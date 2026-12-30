@@ -44,6 +44,8 @@ pub enum ApiCode {
     MediaMissing,
     /// Esta pasarela no guarda imágenes.
     MediaUnavailable,
+    /// Hay demasiadas subidas a la vez, o esta tardó demasiado. Vale reintentar.
+    MediaBusy,
     /// Falta el `auth.request`, o no es para esta petición.
     AuthInvalid,
 }
@@ -67,6 +69,7 @@ impl ApiCode {
         Self::MediaMismatch,
         Self::MediaMissing,
         Self::MediaUnavailable,
+        Self::MediaBusy,
         Self::AuthInvalid,
     ];
 
@@ -86,6 +89,7 @@ impl ApiCode {
             Self::MediaMismatch => "E_MEDIA_MISMATCH",
             Self::MediaMissing => "E_MEDIA_MISSING",
             Self::MediaUnavailable => "E_MEDIA_UNAVAILABLE",
+            Self::MediaBusy => "E_MEDIA_BUSY",
             Self::AuthInvalid => "E_AUTH_INVALID",
         }
     }
@@ -108,7 +112,9 @@ impl ApiCode {
             | Self::MediaMismatch
             | Self::MediaMissing => StatusCode::BAD_REQUEST,
             Self::AuthInvalid => StatusCode::UNAUTHORIZED,
-            Self::LevelUnavailable | Self::MediaUnavailable => StatusCode::SERVICE_UNAVAILABLE,
+            Self::LevelUnavailable | Self::MediaUnavailable | Self::MediaBusy => {
+                StatusCode::SERVICE_UNAVAILABLE
+            }
         }
     }
 }

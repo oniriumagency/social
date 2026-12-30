@@ -1,4 +1,5 @@
 import type { MessageKey } from "@social/i18n";
+import type { ReactNode } from "react";
 
 import { Icon, type IconName } from "./icon.tsx";
 import { useTranslator } from "./i18n.tsx";
@@ -8,13 +9,19 @@ import { LevelBadge, type Level } from "./level-badge.tsx";
 export type ZoneMode = "home" | "live" | "remote";
 
 export interface PostContent {
-  author: { name: string; level: Level };
+  author: {
+    name: string;
+    /** Falta mientras no se sepa. */
+    level?: Level | undefined;
+  };
   text: string;
   /** Idioma que declara el autor, para que un lector de pantalla lo pronuncie bien. */
   lang?: string | undefined;
   /** En milisegundos. */
   createdAt: number;
   mode: ZoneMode;
+  /** Nombre de la zona, si hace falta decirlo. */
+  place?: string | undefined;
 }
 
 function Byline({ post, now }: { post: PostContent; now: number }) {
@@ -24,7 +31,7 @@ function Byline({ post, now }: { post: PostContent; now: number }) {
       <div className="flex flex-wrap items-center gap-x-2">
         {/* `bdi`: un nombre con texto de derecha a izquierda no desordena lo demás. */}
         <bdi className="max-w-full truncate font-bold">{post.author.name}</bdi>
-        <LevelBadge level={post.author.level} />
+        {post.author.level === undefined ? null : <LevelBadge level={post.author.level} />}
         <time
           dateTime={new Date(post.createdAt).toISOString()}
           className="ml-auto flex-none text-sm text-muted"
@@ -32,6 +39,9 @@ function Byline({ post, now }: { post: PostContent; now: number }) {
           {t.ago(post.createdAt, now)}
         </time>
       </div>
+      {post.place === undefined ? null : (
+        <p className="mt-0.5 text-sm wrap-anywhere text-muted">{post.place}</p>
+      )}
       {post.mode === "remote" ? (
         <p className="mt-0.5 flex items-center gap-1.5 text-sm text-muted">
           <Icon name="far" size={15} />
@@ -43,6 +53,8 @@ function Byline({ post, now }: { post: PostContent; now: number }) {
 }
 
 function Body({ post, className }: { post: PostContent; className: string }) {
+  // Una publicación puede llevar solo fotos.
+  if (post.text === "") return null;
   return (
     <p lang={post.lang} dir="auto" className={`whitespace-pre-wrap wrap-anywhere ${className}`}>
       {post.text}
@@ -89,43 +101,53 @@ function Action(props: {
 export function Post(props: {
   post: PostContent;
   now: number;
-  counts: PostCounts;
+  /** Sus fotos. */
+  media?: ReactNode;
+  /** Sin contadores y acciones, la publicación solo se lee. */
+  counts?: PostCounts;
   liked?: boolean;
   reposted?: boolean;
-  actions: PostActions;
+  actions?: PostActions;
   /** La publicación que abre una conversación. */
   open?: boolean;
 }) {
   const { post, counts, actions } = props;
   return (
-    <article className={props.open ? "" : "border-b border-line pt-3.5 pb-1"}>
+    <article
+      className={
+        props.open ? "" : `border-b border-line pt-3.5 ${actions === undefined ? "pb-3.5" : "pb-1"}`
+      }
+    >
       <Byline post={post} now={props.now} />
       <Body
         post={post}
         className={props.open ? "mt-1.5 text-[1.375rem] leading-snug font-medium" : "mt-0.5"}
       />
-      <div className="-ml-2.5 flex gap-1">
-        <Action
-          icon="reply"
-          action="action.reply"
-          count={counts.replies}
-          onClick={actions.onReply}
-        />
-        <Action
-          icon="repost"
-          action="action.repost"
-          count={counts.reposts}
-          pressed={props.reposted ?? false}
-          onClick={actions.onRepost}
-        />
-        <Action
-          icon="like"
-          action="action.like"
-          count={counts.likes}
-          pressed={props.liked ?? false}
-          onClick={actions.onLike}
-        />
-      </div>
+      {props.media}
+      {counts === undefined || actions === undefined ? null : (
+        <div className="-ml-2.5 flex gap-1">
+          <Action
+            icon="reply"
+            action="action.reply"
+            count={counts.replies}
+            onClick={actions.onReply}
+          />
+          <Action
+            icon="repost"
+            action="action.repost"
+            count={counts.reposts}
+            pressed={props.reposted ?? false}
+            onClick={actions.onRepost}
+          />
+          <Action
+            icon="like"
+            action="action.like"
+            count={counts.likes}
+            pressed={props.liked ?? false}
+            onClick={actions.onLike}
+          />
+        </div>
+      )}
     </article>
   );
 }

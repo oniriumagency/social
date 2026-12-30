@@ -1,5 +1,5 @@
 import type { MessageKey } from "@social/i18n";
-import { useId } from "react";
+import { useId, type ReactNode, type Ref } from "react";
 
 import { hexagon } from "./hexagon.ts";
 import { useTranslator } from "./i18n.tsx";
@@ -63,7 +63,12 @@ function HexMap() {
   );
 }
 
-export function ScaleSelector(props: { scale: Scale; onChange: (scale: Scale) => void }) {
+export function ScaleSelector(props: {
+  scale: Scale;
+  /** Las que hay. No todas las zonas tienen barrio o localidad. */
+  scales?: readonly Scale[];
+  onChange: (scale: Scale) => void;
+}) {
   const t = useTranslator();
   const name = useId();
   return (
@@ -72,7 +77,7 @@ export function ScaleSelector(props: { scale: Scale; onChange: (scale: Scale) =>
       aria-label={t.text("scale.label")}
       className="flex gap-1.5 overflow-x-auto px-2 [scrollbar-width:none]"
     >
-      {SCALES.map((scale) => (
+      {(props.scales ?? SCALES).map((scale) => (
         <label
           key={scale}
           className="relative flex h-11 flex-none items-center border-b-4 border-transparent px-2 font-medium text-muted has-checked:border-mark has-checked:font-bold has-checked:text-ink has-focus-visible:rounded-md has-focus-visible:outline-3 has-focus-visible:-outline-offset-3 has-focus-visible:outline-ink"
@@ -96,17 +101,31 @@ export function ZoneHeader(props: {
   /** Nombre de la zona, del catálogo. */
   zone: string;
   scale: Scale;
+  scales?: readonly Scale[];
   onScaleChange: (scale: Scale) => void;
+  /** Para llevar el foco al llegar a la pantalla. */
+  heading?: Ref<HTMLHeadingElement>;
+  /** Lo que va debajo de las escalas. */
+  children?: ReactNode;
 }) {
   const t = useTranslator();
   return (
     <header className="relative px-4 pt-35">
       <HexMap />
       <div className="relative mx-auto max-w-150 overflow-hidden rounded-3xl rounded-bl-lg bg-ground pt-3.5 pb-1 shadow-lg">
-        <h1 className="px-4 text-[1.75rem] leading-tight font-bold break-words">
+        <h1
+          ref={props.heading}
+          tabIndex={-1}
+          className="px-4 outline-none text-[1.75rem] leading-tight font-bold break-words"
+        >
           {t.text("zone.talkingIn", { zone: props.zone })}
         </h1>
-        <ScaleSelector scale={props.scale} onChange={props.onScaleChange} />
+        <ScaleSelector
+          scale={props.scale}
+          scales={props.scales ?? SCALES}
+          onChange={props.onScaleChange}
+        />
+        {props.children}
       </div>
     </header>
   );

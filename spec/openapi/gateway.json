@@ -91,6 +91,7 @@
           "E_MEDIA_MISMATCH",
           "E_MEDIA_MISSING",
           "E_MEDIA_UNAVAILABLE",
+          "E_MEDIA_BUSY",
           "E_AUTH_INVALID"
         ],
         "type": "string"

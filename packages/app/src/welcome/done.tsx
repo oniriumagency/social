@@ -1,22 +1,26 @@
-import { ThemePicker, useTranslator, type Theme } from "@social/ui";
+import { Button, ThemePicker, useTranslator, type Theme } from "@social/ui";
 
 import type { HomeZone } from "../home-zone.ts";
 import type { ListStatus } from "../list.ts";
 import { zoneName } from "../zone-search.ts";
-import { Step } from "./parts.tsx";
+import { Actions, Step } from "./parts.tsx";
 
 export function Done(props: {
+  /** Por defecto, el de una cuenta recién creada. */
+  title?: string;
   status: ListStatus;
   zone: HomeZone;
   /** Hora actual, en segundos. */
   now: number;
   theme: Theme;
   onTheme: (theme: Theme) => void;
+  /** Entrar a leer y publicar. */
+  onEnter?: (() => void) | undefined;
 }) {
   const t = useTranslator();
   const { validFrom, renewAt } = props.status;
   return (
-    <Step title={t.text("welcome.done.title")}>
+    <Step title={props.title ?? t.text("welcome.done.title")}>
       <p className="font-bold">
         {validFrom > props.now
           ? t.text("welcome.done.from", { when: t.moment(validFrom * 1000) })
@@ -28,6 +32,11 @@ export function Done(props: {
       <p>{t.text("welcome.done.renew", { when: t.moment(renewAt * 1000) })}</p>
       <h2 className="pt-4 text-[1.375rem] font-bold">{t.text("welcome.done.look")}</h2>
       <ThemePicker theme={props.theme} onChange={props.onTheme} />
+      {props.onEnter === undefined ? null : (
+        <Actions>
+          <Button onClick={props.onEnter}>{t.text("welcome.done.enter")}</Button>
+        </Actions>
+      )}
     </Step>
   );
 }
