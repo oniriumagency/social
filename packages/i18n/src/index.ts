@@ -29,6 +29,8 @@ export interface Translator {
   count(value: number): string;
   /** Hace cuánto pasó algo. Las fechas en milisegundos. */
   ago(at: number, now: number): string;
+  /** Un día y una hora: «30 dic, 3:00 p. m.». En milisegundos. */
+  moment(at: number): string;
 }
 
 const MINUTE = 60_000;
@@ -42,6 +44,12 @@ export function createTranslator(locale: Locale): Translator {
   const messages = MESSAGES[locale];
   const compact = new Intl.NumberFormat(locale, { notation: "compact" });
   const relative = new Intl.RelativeTimeFormat(locale, { style: "narrow", numeric: "auto" });
+  const moment = new Intl.DateTimeFormat(locale, {
+    day: "numeric",
+    month: "short",
+    hour: "numeric",
+    minute: "2-digit",
+  });
   const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
 
   return {
@@ -53,6 +61,7 @@ export function createTranslator(locale: Locale): Translator {
       });
     },
     count: (value) => compact.format(value),
+    moment: (at) => moment.format(at),
     ago(at, now) {
       // Un reloj adelantado no debe decir «dentro de 2 min».
       const elapsed = Math.max(0, now - at);

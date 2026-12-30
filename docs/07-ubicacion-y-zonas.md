@@ -107,7 +107,7 @@ La actividad de cada zona se publica solo por intervalos (por ejemplo "menos de 
 - **El programa sabe por el índice si la región tiene paquete.** Si no lo tiene, no pide nada.
 - **Paso 6: la app no pregunta por su zona.** Preguntar por la actividad de un barrio diría a la pasarela justo lo que el umbral quiere ocultar. La app pide de una vez las zonas que llegan a `k` (F1-T08) y compara en el dispositivo. Una zona de la que no se sabe nada cuenta como de poca gente, y la global siempre vale.
 - **Adherencia (R7).** La zona anterior se conserva mientras la celda del usuario o alguna de sus seis vecinas sea de ella. Se compara la zona elegida, antes de subir por el umbral. Solo se recuerda esa zona, nunca una ubicación.
-- La elección manual usa `GET /v1/zones/search` y no necesita ubicación.
+- La elección manual no necesita ubicación. La app baja la lista de zonas entera y busca el nombre en el dispositivo: el servidor no sabe qué zona se buscó (ADR-050).
 - Si no hay paquete para la región, el barrio es la celda H3 de resolución 7 y la ciudad la de resolución 5, y de ahí se pasa a la global porque no se sabe el país. No tienen nombre. La pasarela no las conoce, así que hoy no llegan al umbral y no se publican: quien esté fuera del catálogo publica en la global o elige una zona a mano.
 
 **Ideas para después, sin decidir** (responsable, 2026-12-28):

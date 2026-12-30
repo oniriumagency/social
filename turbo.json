@@ -3,7 +3,7 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "outputs": ["dist/**", "src/generated/**"],
+      "outputs": ["dist/**", "src/generated/**", ".next/**", "!.next/cache/**"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "../../crates/**/*.rs",
@@ -12,7 +12,8 @@
         "../../Cargo.toml",
         "../../rust-toolchain.toml",
         "../../scripts/build-wasm.mjs",
-        "../../spec/openapi/*.json"
+        "../../spec/openapi/*.json",
+        "../../data/zones/**"
       ]
     },
     "lint": {

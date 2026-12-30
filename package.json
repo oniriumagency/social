@@ -11,7 +11,7 @@
   "scripts": {
     "bootstrap": "node scripts/bootstrap.mjs",
     "dev:infra": "node scripts/dev-infra.mjs",
-    "dev": "node scripts/gateway.mjs serve",
+    "dev": "node scripts/dev.mjs",
     "dev:desktop": "node scripts/pending.mjs dev:desktop F1-T23",
     "fmt": "node scripts/run.mjs fmt",
     "fmt:check": "node scripts/run.mjs fmt:check",

@@ -30,5 +30,7 @@ export { createListMembership } from "./list.ts";
 export type { FinishOptions, ListMembership, ListStatus, Preparation } from "./list.ts";
 export type { NodeOptions } from "./node.ts";
 export { createQueryClient, eventQuery, infoQuery } from "./queries.ts";
+export { browserHomeZone } from "./home-zone.ts";
+export type { HomeZone, HomeZoneStore } from "./home-zone.ts";
 export { createZoneFinder } from "./zones.ts";
 export type { FindOptions, ZoneFinder, ZoneFinderOptions } from "./zones.ts";

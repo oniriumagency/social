@@ -6,24 +6,41 @@
   "description": "Pantallas, estado y llamadas a la API que comparten la web y el escritorio.",
   "license": "AGPL-3.0-only",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./styles.css": "./src/styles.css",
+    "./welcome": "./src/welcome/index.tsx"
   },
   "scripts": {
     "build": "openapi-typescript ../../spec/openapi/gateway.json --output src/generated/gateway.ts",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "test:browser": "node test/browser-keyring.mjs && node test/browser-list.mjs && node test/browser-invite.mjs && node test/browser-zones.mjs"
+    "test:browser": "node test/browser-keyring.mjs && node test/browser-list.mjs && node test/browser-invite.mjs && node test/browser-zones.mjs && node test/browser-welcome.mjs"
   },
   "dependencies": {
     "@social/core": "workspace:*",
+    "@social/i18n": "workspace:*",
+    "@social/ui": "workspace:*",
     "@tanstack/query-core": "5.108.10"
+  },
+  "peerDependencies": {
+    "react": "19.3.1"
   },
   "devDependencies": {
     "@social/config": "workspace:*",
+    "@tailwindcss/vite": "4.3.5",
+    "@testing-library/react": "16.3.3",
     "@types/node": "22.20.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "axe-core": "4.14.1",
+    "jsdom": "31.3.0",
     "openapi-typescript": "7.13.0",
     "playwright": "1.63.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tailwindcss": "4.3.5",
     "typescript": "6.0.3",
+    "vite": "8.3.8",
     "vitest": "5.1.1"
   }
 }

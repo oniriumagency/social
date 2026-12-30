@@ -124,7 +124,7 @@ Sin sesiones ni cookies. Toda escritura es un evento firmado. Las lecturas de co
 | `POST /v1/accounts/status` | Estado privado de la propia cuenta: tramo de puntaje, retos pendientes, pausa y motivo por categoría. El cuerpo es un evento `auth.request` firmado. |
 | `GET /v1/accounts/{pk}/events?cursor=` | Publicaciones de una cuenta. |
 | `GET /v1/zones/{id}` | Zona, ancestros e intervalo de actividad. |
-| `GET /v1/zones/search?q=&parent=` | Búsqueda por nombre. |
+| `GET /v1/zones/search?q=&parent=` | Búsqueda por nombre. La app no la usa: busca en el dispositivo (ADR-050). |
 | `GET /v1/zones/packs/{catalog}/{celda_h3}.bin` | Paquete de catálogo (estático, por CDN). |
 | `POST /v1/media` | Inicia una subida; devuelve URL prefirmada. |
 | `POST /v1/media/{cid}/complete` | Cierra y valida la subida. |

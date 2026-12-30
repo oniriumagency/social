@@ -1,7 +1,7 @@
 //! La zona del usuario (`docs/07` §4). La ubicación la pide este módulo al navegador y se
 //! queda en su memoria: JavaScript recibe un asa que no puede leer (I-2).
 
-use social_zones::{Atlas, Manifest, ZoneError};
+use social_zones::{Atlas, CATALOG_FILE, Manifest, ZoneError};
 use wasm_bindgen::prelude::*;
 
 fn to_js(err: ZoneError) -> JsError {
@@ -34,6 +34,35 @@ impl ZoneAtlas {
     #[must_use]
     pub fn catalog(&self) -> u32 {
         self.0.catalog()
+    }
+
+    /// Nombre del archivo con la lista de todas las zonas, para elegir a mano.
+    #[wasm_bindgen(js_name = listFile)]
+    #[must_use]
+    pub fn list_file(&self) -> String {
+        CATALOG_FILE.to_owned()
+    }
+
+    /// La lista de todas las zonas en JSON, tal como se publicó.
+    ///
+    /// # Errors
+    /// `E_ZONES_FILE` si no es la que publica Social.
+    pub fn list(&self, bytes: &[u8]) -> Result<String, JsError> {
+        let zones = self.0.manifest().zones(bytes).map_err(to_js)?;
+        serde_json::to_string(&zones).map_err(|_| to_js(ZoneError::Format))
+    }
+
+    /// Licencia y fuentes que hay que citar: `{"license":…,"sources":[…]}` en JSON.
+    ///
+    /// # Errors
+    /// No puede fallar.
+    pub fn credits(&self) -> Result<String, JsError> {
+        let manifest = self.0.manifest();
+        serde_json::to_string(&serde_json::json!({
+            "license": manifest.license,
+            "sources": manifest.sources,
+        }))
+        .map_err(|_| to_js(ZoneError::Format))
     }
 
     /// Archivo que hay que descargar para resolver `here`, si falta alguno.

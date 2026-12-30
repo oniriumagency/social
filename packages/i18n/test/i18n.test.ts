@@ -50,6 +50,12 @@ describe("tiempo y números", () => {
     expect(t.ago(now - 30 * 86_400_000, now)).toBe("Nov 29, 2026");
   });
 
+  it("dice un día y una hora", () => {
+    const at = new Date(2026, 8, 22, 5, 50).getTime();
+    expect(createTranslator("es").moment(at)).toMatch(/^22 sept?,? 5:50/);
+    expect(t.moment(at)).toMatch(/^Sep 22,? 5:50/);
+  });
+
   it("acorta los números", () => {
     expect(t.count(12)).toBe("12");
     expect(t.count(1234)).toBe("1.2K");
