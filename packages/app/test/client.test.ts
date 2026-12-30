@@ -8,7 +8,14 @@ import type { AddressInfo } from "node:net";
 import { CoreError, eventId, initCore } from "@social/core";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
-import { GatewayError, createGatewayClient, createQueryClient, eventQuery } from "../src/index.ts";
+import {
+  createGatewayClient,
+  createKeyring,
+  createQueryClient,
+  eventQuery,
+  GatewayError,
+} from "../src/index.ts";
+import type { StoredKeys } from "../src/keystore.ts";
 
 const file = (path: string) => readFileSync(new URL(`../../../${path}`, import.meta.url));
 
@@ -109,21 +116,86 @@ describe("feed", () => {
   const other = vectors.valid.map((v) => v.expect).find((e) => !e.event.includes('"post.create"'));
   if (post === undefined || other === undefined) throw new Error("faltan vectores");
 
+  const counts = { id: post.id, level: 2, replies: 1, reposts: 0, likes: 3 };
+  const full = { events: [post.event], posts: [counts], authors: [""] };
+  let author = "";
+  beforeAll(async () => {
+    let kept: StoredKeys | undefined;
+    const keep = (keys: StoredKeys | undefined) => {
+      kept = keys;
+      return Promise.resolve();
+    };
+    const store = { load: () => Promise.resolve(kept), add: keep, save: keep };
+    const keyring = createKeyring({ store: { ...store, clear: () => keep(undefined) } });
+    const pending = await keyring.create();
+    pending.confirm(pending.phrase("es"));
+    author = (await pending.finish({ label: "prueba", passkey: false })).account;
+    const content = { name: "Ana" };
+    const event = { kind: "account.profile", created_at: 1_790_000_000, tags: [], content };
+    full.authors = [await keyring.sign(event)];
+  });
+
+  it("una conversación solo trae publicaciones, y las lápidas aparte", async () => {
+    let body: unknown;
+    const urls: (string | undefined)[] = [];
+    const client = await gateway((req, res) => {
+      urls.push(req.url);
+      answer(200, JSON.stringify(body))(req, res);
+    });
+    const { posts, authors } = full;
+    const thread = { path: [post.event], replies: [], deleted: [], posts, authors };
+    body = thread;
+    const page = await client.thread("ab/c", { limit: 5 });
+    expect(page.path).toEqual([JSON.parse(post.event)]);
+    expect(urls).toEqual(["/v1/events/ab%2Fc/thread?limit=5"]);
+    for (const bad of [
+      { ...thread, path: undefined },
+      { ...thread, replies: full.authors },
+      { ...thread, deleted: [post.event] },
+    ]) {
+      body = bad;
+      expect((await failure(client.thread("a"))).code).toBe("E_RESPONSE_INVALID");
+    }
+  });
+
+  it("lo propio se pide con un permiso que solo sirve para eso", async () => {
+    let body: unknown = { likes: ["a"], reposts: [{ id: "b", target: "c" }] };
+    let header: string | undefined;
+    const client = await gateway((req, res) => {
+      header = req.headers.authorization;
+      answer(200, JSON.stringify(body))(req, res);
+    });
+    const purposes: unknown[] = [];
+    const sign = (event: { content: Record<string, unknown> }) => {
+      purposes.push(event.content["purpose"]);
+      return Promise.resolve("firmado");
+    };
+    expect(await client.mine(sign)).toEqual(body);
+    expect([purposes, header]).toEqual([["read_mine"], "Social firmado"]);
+    for (const bad of [null, {}, { likes: [1], reposts: [] }, { likes: [], reposts: [{}] }]) {
+      body = bad;
+      expect((await failure(client.mine(sign))).code).toBe("E_RESPONSE_INVALID");
+    }
+  });
+
   it("pide una zona y entrega sus publicaciones, comprobadas", async () => {
     const urls: (string | undefined)[] = [];
     const client = await gateway((req, res) => {
       urls.push(req.url);
-      answer(200, JSON.stringify({ events: [post.event], next: "ab" }))(req, res);
+      answer(200, JSON.stringify({ ...full, next: "ab" }))(req, res);
     });
     const page = await client.feed("z_1");
-    expect(page).toEqual({ events: [JSON.parse(post.event)], next: "ab" });
+    const { events, info, authors, next } = page;
+    expect({ events, next }).toEqual({ events: [JSON.parse(post.event)], next: "ab" });
+    expect(info.get(post.id)).toEqual({ level: 2, replies: 1, reposts: 0, likes: 3 });
+    expect(authors.get(author)?.name).toBe("Ana");
     await client.feed("z&1", { cursor: "ab", limit: 5 });
     expect(urls).toEqual(["/v1/feed?zone=z_1", "/v1/feed?zone=z%261&cursor=ab&limit=5"]);
   });
 
   it("la última página no trae con qué seguir", async () => {
-    const client = await gateway(answer(200, '{"events":[]}'));
-    expect(await client.feed("z_1")).toEqual({ events: [] });
+    const client = await gateway(answer(200, '{"events":[],"posts":[],"authors":[]}'));
+    expect(await client.feed("z_1")).not.toHaveProperty("next");
   });
 
   it("rechaza la página si algo no es una publicación auténtica", async () => {
@@ -134,10 +206,15 @@ describe("feed", () => {
     const forged = post.event.replace(/"sig":"../, '"sig":"00');
     for (const bad of [
       {},
-      { events: [JSON.parse(post.event)] },
-      { events: [post.event], next: 1 },
-      { events: [post.event, forged] },
-      { events: [other.event] },
+      { events: [post.event] },
+      { ...full, events: [JSON.parse(post.event)] },
+      { ...full, next: 1 },
+      { ...full, events: [post.event, forged] },
+      { ...full, events: [other.event] },
+      { ...full, authors: [post.event] },
+      { ...full, posts: [null] },
+      { ...full, posts: [{ ...counts, level: 4 }] },
+      { ...full, posts: [{ ...counts, likes: -1 }] },
     ]) {
       body = bad;
       expect((await failure(client.feed("z_1"))).code).toBe("E_RESPONSE_INVALID");

@@ -1,4 +1,4 @@
-import { useId, type InputHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { useId, type InputHTMLAttributes, type Ref, type TextareaHTMLAttributes } from "react";
 
 type NativeInput = Omit<InputHTMLAttributes<HTMLInputElement>, "className" | "style" | "id">;
 
@@ -47,7 +47,11 @@ export function TextArea({
   label,
   hint,
   ...rest
-}: NativeArea & { label: string; hint?: string | undefined }) {
+}: NativeArea & {
+  label: string;
+  hint?: string | undefined;
+  ref?: Ref<HTMLTextAreaElement>;
+}) {
   const id = useId();
   const hintId = `${id}-hint`;
   return (

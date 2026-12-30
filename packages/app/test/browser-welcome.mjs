@@ -261,8 +261,10 @@ try {
   console.log("✔ espera, reloj cambiado, alta y renovación");
 
   for (const text of [...traffic, ...requests.map((r) => JSON.stringify(r))]) {
-    // Los siete decimales enteros: menos cifras salen por azar en una prueba anónima.
-    const leaked = ["1012345", "9012345", "7012345", "0912345"].some((d) => text.includes(d));
+    // Sin las llaves, firmas y pruebas en hexadecimal: en los 400.000 caracteres de una prueba
+    // anónima, siete cifras seguidas salen por azar una vez de cada 170.
+    const plain = text.replace(/[0-9a-f]{64,}/g, "");
+    const leaked = ["1012345", "9012345", "7012345", "0912345"].some((d) => plain.includes(d));
     assert.ok(!leaked, "salió una coordenada");
     assert.ok(!text.includes(vectors.phrase.split(" ").slice(0, 3).join(" ")), "salió la frase");
   }

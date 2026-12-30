@@ -8,12 +8,48 @@ import type { components, paths } from "./generated/gateway.ts";
 import { createHttp, isRecord, parseJson } from "./http.ts";
 import type { PreparedImage } from "./images.ts";
 import type { Keyring } from "./keyring.ts";
+import { readProfile, type Profile } from "./profiles.ts";
 
 /** Datos de la pasarela. */
 export type Info = components["schemas"]["Info"];
 
+/** Lo que la pasarela cuenta de una publicación. No va firmado. */
+export interface PostInfo {
+  /** Nivel de la cuenta cuando la publicó. */
+  level: 1 | 2 | 3;
+  replies: number;
+  reposts: number;
+  likes: number;
+}
+
+/** Lo que acompaña a unas publicaciones. */
+export interface Surroundings {
+  /** Por publicación. */
+  info: ReadonlyMap<string, PostInfo>;
+  /** Perfiles por cuenta, con la firma ya comprobada. Puede faltar alguno. */
+  authors: ReadonlyMap<string, Profile>;
+}
+
+/** Una página de una conversación. */
+export interface ThreadPage extends Surroundings {
+  /** El camino hasta la publicación pedida. Vacío en las páginas siguientes. */
+  path: SignedEvent[];
+  /** Las respuestas, de la más vieja a la más nueva. */
+  replies: SignedEvent[];
+  /** Los `post.delete` de lo que falta. */
+  deleted: SignedEvent[];
+  next?: string;
+}
+
+/** Lo que ha hecho esta cuenta con las publicaciones: las 1000 últimas de cada. */
+export interface Mine {
+  likes: readonly string[];
+  /** `id` es el `post.repost`, y `target`, lo que cita. */
+  reposts: readonly { id: string; target: string }[];
+}
+
 /** Una página del feed de una zona, de lo más nuevo a lo más viejo. */
-export interface FeedPage {
+export interface FeedPage extends Surroundings {
   /** Publicaciones con la firma ya comprobada. */
   events: SignedEvent[];
   /** Con qué pedir la página siguiente. Ausente si no hay más. */
@@ -48,6 +84,10 @@ export interface GatewayClient {
   event(id: string, signal?: AbortSignal): Promise<SignedEvent>;
   /** Publicaciones de una zona, de cualquier nivel. */
   feed(zone: string, options?: FeedOptions, signal?: AbortSignal): Promise<FeedPage>;
+  /** La conversación de una publicación. */
+  thread(id: string, options?: FeedOptions, signal?: AbortSignal): Promise<ThreadPage>;
+  /** Lo que le gusta a esta cuenta y lo que ha republicado. Solo lo puede leer ella. */
+  mine(sign: Keyring["sign"], signal?: AbortSignal): Promise<Mine>;
   /**
    * Todas las zonas en las que se puede publicar sin destacar (`docs/07` R5). Es lo que
    * `createZoneFinder` pide en `crowded`: van juntas para no decir cuál interesa.
@@ -104,18 +144,56 @@ export function createGatewayClient(options: GatewayOptions): GatewayClient {
       return event;
     },
 
-    async feed(zone, { cursor, limit } = {}, signal) {
+    async feed(zone, options = {}, signal) {
       const path: keyof paths = "/v1/feed";
-      const query = new URLSearchParams({ zone });
-      if (cursor !== undefined) query.set("cursor", cursor);
-      if (limit !== undefined) query.set("limit", String(limit));
+      const query = pageQuery(options, { zone });
       const answer = await call(`${path}?${query.toString()}`, {}, signal);
       const page = parseJson(answer.bytes);
-      if (!isFeedPage(page)) throw invalidResponse();
-      const encoder = new TextEncoder();
-      const events = await Promise.all(page.events.map((e) => receiveEvent(encoder.encode(e))));
-      if (events.some((e) => e.kind !== "post.create")) throw invalidResponse();
-      return page.next === undefined ? { events } : { events, next: page.next };
+      if (!isPage(page) || !isStrings(page["events"])) throw invalidResponse();
+      const events = await receiveAll(page["events"], "post.create");
+      return { events, ...(await surroundings(page)), ...nextOf(page) };
+    },
+
+    async thread(id, options = {}, signal) {
+      const path: keyof paths = "/v1/events/{id}/thread";
+      const url = path.replace("{id}", encodeURIComponent(id));
+      const answer = await call(`${url}?${pageQuery(options).toString()}`, {}, signal);
+      const page = parseJson(answer.bytes);
+      if (!isPage(page)) throw invalidResponse();
+      const { path: above, replies, deleted } = page;
+      if (!isStrings(above) || !isStrings(replies) || !isStrings(deleted)) throw invalidResponse();
+      return {
+        path: await receiveAll(above, "post.create"),
+        replies: await receiveAll(replies, "post.create"),
+        deleted: await receiveAll(deleted, "post.delete"),
+        ...(await surroundings(page)),
+        ...nextOf(page),
+      };
+    },
+
+    async mine(sign, signal) {
+      const path: keyof paths = "/v1/mine";
+      const permission = await sign({
+        kind: "auth.request",
+        created_at: Math.floor(Date.now() / 1000),
+        tags: [],
+        // Lo que ata el permiso es `purpose`: aquí el `nonce` no significa nada.
+        content: { purpose: "read_mine", nonce: "0".repeat(64) },
+      });
+      const headers = { authorization: `Social ${permission}` };
+      const mine = parseJson((await call(path, { headers }, signal)).bytes);
+      if (!isRecord(mine)) throw invalidResponse();
+      const { likes, reposts } = mine;
+      if (!isStrings(likes) || !Array.isArray(reposts)) throw invalidResponse();
+      return {
+        likes,
+        reposts: reposts.map((repost: unknown) => {
+          if (!isRecord(repost)) throw invalidResponse();
+          const { id, target } = repost;
+          if (typeof id !== "string" || typeof target !== "string") throw invalidResponse();
+          return { id, target };
+        }),
+      };
     },
 
     async openZones(signal) {
@@ -172,10 +250,58 @@ function isStrings(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((v) => typeof v === "string");
 }
 
-function isFeedPage(value: unknown): value is components["schemas"]["FeedPage"] {
-  if (!isRecord(value) || !isStrings(value["events"])) return false;
+function pageQuery({ cursor, limit }: FeedOptions, first: { zone?: string } = {}) {
+  const query = new URLSearchParams(first);
+  if (cursor !== undefined) query.set("cursor", cursor);
+  if (limit !== undefined) query.set("limit", String(limit));
+  return query;
+}
+
+/** Los campos que tienen todas las páginas de publicaciones. */
+type Page = Record<string, unknown> &
+  Pick<components["schemas"]["FeedPage"], "authors" | "next"> & {
+    posts: unknown[];
+  };
+
+function isPage(value: unknown): value is Page {
+  if (!isRecord(value) || !isStrings(value["authors"]) || !Array.isArray(value["posts"])) {
+    return false;
+  }
   const { next } = value;
   return next === undefined || typeof next === "string";
+}
+
+const nextOf = ({ next }: Page) => (next === undefined ? {} : { next });
+
+async function receiveAll(events: readonly string[], kind: string): Promise<SignedEvent[]> {
+  const encoder = new TextEncoder();
+  const received = await Promise.all(events.map((e) => receiveEvent(encoder.encode(e))));
+  if (received.some((e) => e.kind !== kind)) throw invalidResponse();
+  return received;
+}
+
+async function surroundings({ posts, authors }: Page): Promise<Surroundings> {
+  const profiles = (await receiveAll(authors, "account.profile"))
+    .map(readProfile)
+    .filter((profile) => profile !== undefined);
+  return {
+    info: new Map(posts.map(readInfo)),
+    authors: new Map(profiles.map((profile) => [profile.account, profile])),
+  };
+}
+
+function readInfo(value: unknown): [string, PostInfo] {
+  if (!isRecord(value)) throw invalidResponse();
+  const { id, level, replies, reposts, likes } = value;
+  if (typeof id !== "string" || (level !== 1 && level !== 2 && level !== 3)) {
+    throw invalidResponse();
+  }
+  if (!isCount(replies) || !isCount(reposts) || !isCount(likes)) throw invalidResponse();
+  return [id, { level, replies, reposts, likes }];
+}
+
+function isCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
 function isInfo(value: unknown): value is Info {

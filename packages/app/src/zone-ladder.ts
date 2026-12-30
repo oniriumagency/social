@@ -1,5 +1,8 @@
 import type { Zone } from "@social/core/zones";
 
+/** Con qué precisión se publica si no se elige otra: localidad, o ciudad donde no haya (R4). */
+export const PRECISION = 4;
+
 /** Una zona y todas las que la contienen, de la más pequeña a la global. */
 export function ladder(zones: readonly Zone[], id: string): Zone[] {
   const steps: Zone[] = [];

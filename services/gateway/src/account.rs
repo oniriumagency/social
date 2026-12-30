@@ -5,9 +5,9 @@ use axum::Json;
 use axum::extract::rejection::QueryRejection;
 use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use sqlx::PgPool;
-use utoipa::{IntoParams, ToSchema};
+use utoipa::ToSchema;
 
 use crate::about::{PostInfo, about};
 use crate::auth;
@@ -17,8 +17,8 @@ use crate::feed::{Cursor, MAX_PAGE_BYTES, PageQuery, Row, cut, text};
 use crate::levels;
 use crate::state::AppState;
 
-/// Publicaciones por las que se puede preguntar a la vez.
-pub const MAX_ASKED: usize = 50;
+/// De lo propio, cuánto se da de cada tipo.
+pub const MAX_MINE: i64 = 1000;
 
 /// Lo que se sabe de una cuenta.
 #[derive(Debug, Serialize, ToSchema)]
@@ -72,19 +72,22 @@ pub struct Following {
     pub accounts: Vec<String>,
 }
 
-/// Las publicaciones por las que se pregunta.
-#[derive(Debug, Deserialize, IntoParams)]
-#[into_params(parameter_in = Query)]
-pub struct LikesQuery {
-    /// Identificadores separados por comas, hasta 50.
-    ids: String,
+/// Una republicación propia.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Reposted {
+    /// El `post.repost`: es lo que hay que borrar para deshacerla.
+    pub id: String,
+    /// La publicación que cita.
+    pub target: String,
 }
 
-/// Qué le gusta a la cuenta que lo pide.
+/// Lo que ha hecho la cuenta que lo pide, de lo más nuevo a lo más viejo. Hasta 1000 de cada.
 #[derive(Debug, Serialize, ToSchema)]
-pub struct Likes {
-    /// De las publicaciones pedidas, las que le gustan.
-    pub ids: Vec<String>,
+pub struct Mine {
+    /// Publicaciones que le gustan.
+    pub likes: Vec<String>,
+    /// Sus republicaciones.
+    pub reposts: Vec<Reposted>,
 }
 
 /// Perfil, nivel y número de seguidores de una cuenta.
@@ -218,7 +221,7 @@ pub async fn get_account_devices(
     params(
         PageQuery,
         ("Authorization" = String, Header,
-         description = "Social <auth.request con purpose read_own>, firmado hace menos de 60 s")
+         description = "Social <auth.request con purpose read_following_feed>, firmado hace menos de 60 s")
     ),
     responses(
         (status = 200, description = "Una página", body = TimelinePage),
@@ -233,7 +236,7 @@ pub async fn get_following_feed(
     headers: HeaderMap,
     query: Result<Query<PageQuery>, QueryRejection>,
 ) -> Result<Json<TimelinePage>, ApiError> {
-    let owner = auth::owner(&state, &headers).await?;
+    let owner = auth::owner(&state, &headers, auth::READ_FOLLOWING_FEED).await?;
     let (after, limit) = PageQuery::read(query)?;
     let page = async {
         let followed = followed(&state.pool, &owner).await?;
@@ -248,7 +251,7 @@ pub async fn get_following_feed(
     path = "/v1/following",
     params(
         ("Authorization" = String, Header,
-         description = "Social <auth.request con purpose read_own>, firmado hace menos de 60 s")
+         description = "Social <auth.request con purpose read_following>, firmado hace menos de 60 s")
     ),
     responses(
         (status = 200, description = "Las cuentas", body = Following),
@@ -262,7 +265,7 @@ pub async fn get_following(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<Following>, ApiError> {
-    let owner = auth::owner(&state, &headers).await?;
+    let owner = auth::owner(&state, &headers, auth::READ_FOLLOWING).await?;
     let accounts = followed(&state.pool, &owner)
         .await
         .map_err(|e| failed(&e))?;
@@ -271,51 +274,61 @@ pub async fn get_following(
     }))
 }
 
-/// Cuáles de unas publicaciones le gustan a quien lo pide. Nadie más puede leerlo.
+/// Lo que quien lo pide ha hecho con las publicaciones de otros. Nadie más puede leer lo que le
+/// gusta.
+///
+/// Se da de una vez, sin decir qué publicaciones interesan: preguntar por unas en concreto
+/// contaría qué está leyendo la persona.
 #[utoipa::path(
     get,
-    path = "/v1/likes",
+    path = "/v1/mine",
     params(
-        LikesQuery,
         ("Authorization" = String, Header,
-         description = "Social <auth.request con purpose read_own>, firmado hace menos de 60 s")
+         description = "Social <auth.request con purpose read_mine>, firmado hace menos de 60 s")
     ),
     responses(
-        (status = 200, description = "Las que le gustan", body = Likes),
-        (status = 400, description = "La petición no se entiende", body = ErrorBody),
+        (status = 200, description = "Lo más reciente", body = Mine),
+        (status = 400, description = "El permiso no es válido", body = ErrorBody),
         (status = 401, description = "Falta el permiso, o no es para esto", body = ErrorBody),
         (status = 500, description = "Fallo interno", body = ErrorBody),
         (status = 503, description = "No se pudo consultar el nivel; vale reintentar", body = ErrorBody),
     )
 )]
-pub async fn get_likes(
+pub async fn get_mine(
     State(state): State<AppState>,
     headers: HeaderMap,
-    query: Result<Query<LikesQuery>, QueryRejection>,
-) -> Result<Json<Likes>, ApiError> {
-    let owner = auth::owner(&state, &headers).await?;
-    let invalid = || ApiError::new(ApiCode::QueryInvalid, "ids son de 1 a 50 identificadores");
-    let Query(query) = query.map_err(|_| invalid())?;
-    let ids: Vec<Vec<u8>> = query
-        .ids
-        .split(',')
-        .take(MAX_ASKED + 1)
-        .map(|id| key(id).map(|id| id.to_vec()).map_err(|_| invalid()))
-        .collect::<Result<_, _>>()?;
-    if ids.len() > MAX_ASKED {
-        return Err(invalid());
-    }
+) -> Result<Json<Mine>, ApiError> {
+    let owner = auth::owner(&state, &headers, auth::READ_MINE).await?;
+    let db = |e: sqlx::Error| failed(&DbError::from_sqlx("E_DB", &e));
+    // Por los eventos de la cuenta, que tienen índice, y no por las reacciones de todos.
     let liked = sqlx::query_scalar!(
-        "SELECT target FROM reactions WHERE target = ANY($1) AND account = $2 AND liked
-         ORDER BY target",
-        &ids,
-        &owner[..]
+        "SELECT r.target FROM events e JOIN reactions r ON r.event_id = e.id
+         WHERE e.account = $1 AND e.kind = 'reaction.set' AND r.liked
+         ORDER BY e.created_at DESC, e.id LIMIT $2",
+        &owner[..],
+        MAX_MINE
     )
     .fetch_all(&state.pool)
     .await
-    .map_err(|e| failed(&DbError::from_sqlx("E_DB", &e)))?;
-    Ok(Json(Likes {
-        ids: liked.iter().map(hex::encode).collect(),
+    .map_err(db)?;
+    let reposts = sqlx::query!(
+        "SELECT id, target FROM reposts WHERE account = $1
+         ORDER BY created_at DESC, id LIMIT $2",
+        &owner[..],
+        MAX_MINE
+    )
+    .fetch_all(&state.pool)
+    .await
+    .map_err(db)?;
+    Ok(Json(Mine {
+        likes: liked.iter().map(hex::encode).collect(),
+        reposts: reposts
+            .into_iter()
+            .map(|r| Reposted {
+                id: hex::encode(r.id),
+                target: hex::encode(r.target),
+            })
+            .collect(),
     }))
 }
 

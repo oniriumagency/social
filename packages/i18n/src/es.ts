@@ -1,8 +1,11 @@
 /** Textos en español. Es el idioma de referencia: sus claves son las que existen. */
 export const es = {
   "action.back": "Volver",
+  "action.cancel": "Cancelar",
+  "action.close": "Cerrar",
   "action.continue": "Continuar",
   "action.like": "Me gusta",
+  "action.remove": "Borrar",
   "action.reply": "Responder",
   "action.repost": "Republicar",
   "action.retry": "Reintentar",
@@ -41,6 +44,7 @@ export const es = {
   "error.exists": "Este navegador ya tiene una cuenta. Recarga la página para verla.",
   "error.fewPeople":
     "Todavía hay muy poca gente en la lista para crear tu cuenta sin que se note cuál es. Vuelve más tarde.",
+  "error.gone": "Esa publicación ya no está.",
   "error.level": "Tu cuenta todavía no puede hacer esto. Prueba más tarde.",
   "error.locationDenied":
     "No diste permiso para ver la ubicación. Puedes buscar tu zona por nombre.",
@@ -79,6 +83,7 @@ export const es = {
   "nav.search": "Buscar",
   "post.account": "Cuenta {code}",
   "post.fromAfar": "Publica desde lejos",
+  "post.open": "Abrir la conversación, {ago}",
   "post.photo": "Foto {number} de {total}",
   "post.photoFailed": "No se pudo cargar la foto.",
   "post.you": "Tú",
@@ -99,6 +104,22 @@ export const es = {
   "theme.palette.grafito": "Grafito",
   "theme.palette.maiz": "Maíz",
   "theme.palette.mora": "Mora",
+  "thread.answers": "Responde a {name}",
+  "thread.answersGone": "Responde a una publicación borrada",
+  "thread.answersMissing": "Responde a una publicación que no se pudo cargar",
+  "thread.answersYou": "Te responde",
+  "thread.empty": "Todavía no hay respuestas.",
+  "thread.gone": "Su autor borró esta publicación.",
+  "thread.missing": "Esta publicación no se pudo cargar.",
+  "thread.remove":
+    "¿Borrar esto de Social? No se puede deshacer. Si alguien ya lo copió o le hizo una captura, esa copia no se puede borrar.",
+  "thread.removed": "Se borró de Social.",
+  "thread.removing": "Borrando…",
+  "thread.replies": "Respuestas",
+  "thread.reply": "Escribe una respuesta",
+  "thread.replyTo": "Responde a {name}",
+  "thread.sent": "Tu respuesta ya está en Social.",
+  "thread.title": "Conversación",
   "welcome.closed.body":
     "Esta versión no está conectada a ninguna red, así que aún no se pueden crear cuentas.",
   "welcome.closed.title": "Social todavía no está abierta",

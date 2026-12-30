@@ -74,7 +74,71 @@ const events = [
   await post("Saludos desde lejos", suba, "remote", 200),
 ];
 for (let i = 0; i < 25; i++) events.push(await post(`Mensaje ${i}`, bogota, "live", 300 + i));
-const gateway = { trick: [], fail: undefined, received: [] };
+const gateway = { trick: [], fail: undefined, refuse: undefined, received: [], reads: 0 };
+/** Lápidas por publicación, «me gusta», republicaciones y perfiles. */
+const graves = new Map();
+const likes = new Map();
+const reposts = new Map();
+const profiles = new Map();
+
+const parse = (text) => JSON.parse(text);
+const find = (id) => events.find((e) => parse(e).id === id);
+const answersTo = (id) => events.filter((e) => parse(e).content.reply_to === id);
+/** Lo que acompaña a unas publicaciones. */
+const around = (page) => ({
+  posts: page.map((e) => {
+    const { id } = parse(e);
+    return {
+      id,
+      level: 2,
+      replies: answersTo(id).length,
+      reposts: [...reposts.values()].filter((r) => r.target === id).length,
+      likes: [...likes.values()].filter((l) => l === id).length,
+    };
+  }),
+  authors: [...new Set(page.map((e) => parse(e).account))].flatMap((a) => profiles.get(a) ?? []),
+});
+
+function threadOf(id, cursor) {
+  const path = [];
+  const deleted = [];
+  for (let at = id; at !== undefined;) {
+    const event = find(at);
+    if (event === undefined) {
+      if (graves.has(at)) deleted.push(graves.get(at));
+      break;
+    }
+    path.unshift(event);
+    at = parse(event).content.reply_to;
+  }
+  const below = (of) => answersTo(of).flatMap((e) => [e, ...below(parse(e).id)]);
+  const all = below(id).sort((a, b) => parse(a).created_at - parse(b).created_at);
+  const replies = all.slice(cursor, cursor + 50);
+  const page = [...(cursor === 0 ? path : []), ...replies, ...(cursor === 0 ? gateway.trick : [])];
+  return {
+    path: cursor === 0 ? path : [],
+    replies: page.filter((e) => !path.includes(e)),
+    deleted,
+    ...around(page),
+    ...(cursor + 50 < all.length ? { next: String(cursor + 50) } : {}),
+  };
+}
+
+/** Aplica lo que cambia otra cosa. Devuelve si se aceptó. */
+function apply({ kind, id, content: { target, value } }, text) {
+  if (!["reaction.set", "post.repost", "post.delete"].includes(kind)) return true;
+  if (kind === "post.delete" && reposts.delete(target)) return true;
+  if (find(target) === undefined) return false;
+  if (kind === "reaction.set") {
+    if (value === "like") likes.set(`yo ${target}`, target);
+    else likes.delete(`yo ${target}`);
+  } else if (kind === "post.repost") reposts.set(id, { id, target });
+  else {
+    events.splice(events.indexOf(find(target)), 1);
+    graves.set(target, text);
+  }
+  return true;
+}
 
 const json = (res, status, body) =>
   res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
@@ -87,11 +151,22 @@ async function serve(req, res) {
     const from = Number(url.searchParams.get("cursor") ?? 0);
     const limit = Number(url.searchParams.get("limit"));
     const inside = events
+      .filter((e) => parse(e).content.root === undefined)
       .filter((e) => ladder(JSON.parse(e).content.zone.id).includes(zone))
       .sort((a, b) => JSON.parse(b).created_at - JSON.parse(a).created_at);
     const page = [...(from === 0 ? gateway.trick : []), ...inside.slice(from, from + limit)];
     const next = from + limit < inside.length ? { next: String(from + limit) } : {};
-    return json(res, 200, { events: page, ...next });
+    return json(res, 200, { events: page, ...around(page), ...next });
+  }
+  const thread = /^\/v1\/events\/([0-9a-f]{64})\/thread$/.exec(url.pathname)?.[1];
+  if (thread !== undefined) {
+    return json(res, 200, threadOf(thread, Number(url.searchParams.get("cursor") ?? 0)));
+  }
+  if (url.pathname === "/v1/mine") {
+    const permission = verifyEnvelope(req.headers.authorization.replace("Social ", ""));
+    assert.equal(JSON.parse(permission).content.purpose, "read_mine");
+    gateway.reads += 1;
+    return json(res, 200, { likes: [...likes.values()], reposts: [...reposts.values()] });
   }
   if (url.pathname === "/v1/events") {
     const chunks = [];
@@ -99,6 +174,8 @@ async function serve(req, res) {
     const text = Buffer.concat(chunks).toString();
     const event = JSON.parse(verifyEnvelope(text));
     gateway.received.push(event);
+    if (event.kind === gateway.refuse) return json(res, 503, { error: { code: "E_UNAVAILABLE" } });
+    if (!apply(event, text)) return json(res, 422, { error: { code: "E_TARGET_UNKNOWN" } });
     const known = events.includes(text);
     if (event.kind === "post.create" && !known) events.push(text);
     if (event.kind === "post.create" && gateway.fail) return gateway.fail(res);
@@ -271,6 +348,166 @@ try {
   await page.getByText("Tu publicación ya está en Social").waitFor({ state: "attached" });
   await screen("Se habla en Bogotá");
   console.log("✔ publicar con foto, sin duplicar tras un corte");
+
+  // La conversación. Ana tiene nombre y foto, y alguien intenta colar otra conversación.
+  const say = async (who, text, ago, content = {}, zone = bogota) => {
+    const signed = await who.sign({
+      kind: "post.create",
+      created_at: start - ago,
+      tags: [],
+      content: { text, lang: "es", zone: { id: zone.id, mode: "home" }, ...content },
+    });
+    events.push(signed);
+    return JSON.parse(signed).id;
+  };
+  const reply = (to, root) => ({ reply_to: to, root });
+  const ana = await person();
+  const avatar = first.content.media[0];
+  const named = await ana.sign({
+    kind: "account.profile",
+    created_at: start,
+    tags: [],
+    content: { name: "Ana", bio: "", avatar },
+  });
+  profiles.set(JSON.parse(named).account, named);
+  const question = await say(ana, "¿A qué hora vuelve la luz?", 90);
+  const early = await say(someone, "Dicen que a las seis", 80, reply(question, question));
+  await say(ana, "Gracias por avisar", 70, reply(early, question));
+  await say(someone, "Suerte desde lejos", 60, reply(question, question), spain);
+  const elsewhere = await say(someone, "Otra cosa", 9_000);
+  const smuggled = await say(someone, "Colada de otra", 50, reply(elsewhere, elsewhere));
+  gateway.trick = [find(smuggled)];
+  await page.getByRole("link", { name: "Tu cuenta" }).click();
+  await page.getByRole("link", { name: "Inicio" }).click();
+  await list.getByText("vuelve la luz").waitFor();
+  assert.equal(await list.getByText("Dicen que a las seis").count(), 0, "una respuesta en el feed");
+  const row = list.getByRole("listitem").filter({ hasText: "vuelve la luz" });
+  assert.match(await row.innerText(), /Ana/);
+  await row.locator('img[alt=""]').waitFor();
+
+  // Me gusta y republicar, desde la lista. Si la pasarela no puede, se deshace.
+  const toggle = (scope, name) => scope.getByRole("button", { name });
+  const sentOf = (kind) => gateway.received.filter((e) => e.kind === kind);
+  gateway.refuse = "reaction.set";
+  await toggle(row, "Me gusta, 0").click();
+  await page.getByRole("alert").filter({ hasText: "Algo salió mal" }).waitFor();
+  assert.equal(await toggle(row, "Me gusta, 0").getAttribute("aria-pressed"), "false");
+  await press("Cerrar");
+  gateway.refuse = undefined;
+  for (const name of ["Me gusta, 0", "Me gusta, 1", "Me gusta, 0"]) {
+    const before = sentOf("reaction.set").length;
+    const answered = page.waitForResponse((r) => r.url().endsWith("/v1/events"));
+    await toggle(row, name).click();
+    await answered;
+    await page.waitForTimeout(50);
+    assert.equal(sentOf("reaction.set").length, before + 1);
+  }
+  const times = sentOf("reaction.set").map((e) => e.created_at);
+  assert.ok(
+    times.every((t, i) => i === 0 || t > times[i - 1]),
+    "dos cambios de la misma hora",
+  );
+  await toggle(row, "Republicar, 0").click();
+  await toggle(row, "Republicar, 1").waitFor();
+  console.log("✔ me gusta y republicar, y se deshace si falla");
+
+  await page.evaluate(() => window.scrollTo(0, 400));
+  await page.waitForTimeout(100);
+  const height = await page.evaluate(() => window.scrollY);
+  const opener = row.getByRole("link", { name: /^Abrir la conversación/ });
+  await opener.evaluate((link) => link.click());
+  await screen("Conversación");
+  const answers = page.getByRole("list", { name: "Respuestas" });
+  const main = page.getByRole("main");
+  await answers.getByText("Suerte desde lejos").waitFor();
+  assert.deepEqual(
+    (await answers.locator("p[lang]").allInnerTexts()).map((t) => t.trim()),
+    ["Dicen que a las seis", "Gracias por avisar", "Suerte desde lejos"],
+  );
+  assert.equal(await page.getByText("Colada de otra").count(), 0);
+  assert.match(await answers.getByRole("listitem").nth(1).innerText(), /Responde a Cuenta/);
+  assert.match(await answers.getByRole("listitem").nth(2).innerText(), /Publica desde lejos/);
+  gateway.trick = [];
+  await page.goBack();
+  await heading("Se habla en Bogotá").waitFor();
+  await page.waitForTimeout(100);
+  assert.equal(await page.evaluate(() => window.scrollY), height, "se perdió la altura");
+  assert.ok(await opener.evaluate((link) => link === document.activeElement), "se perdió el foco");
+  await opener.evaluate((link) => link.click());
+
+  // Responder a la primera y a otra respuesta.
+  await answers.getByText("Suerte desde lejos").waitFor();
+  const box = main.getByRole("textbox");
+  await main.getByLabel("Responde a Ana").fill("Yo tampoco tengo");
+  await page.goBack();
+  await heading("Se habla en Bogotá").waitFor();
+  await page.goForward();
+  await answers.getByText("Suerte desde lejos").waitFor();
+  assert.equal(await box.inputValue(), "Yo tampoco tengo", "se perdió lo escrito");
+  await press("Enviar");
+  await answers.getByText("Yo tampoco tengo").waitFor();
+  const sent = gateway.received.at(-1);
+  assert.deepEqual(
+    [sent.content.reply_to, sent.content.root, sent.content.zone.id],
+    [question, question, bogota.id],
+  );
+  await answers
+    .getByRole("listitem")
+    .nth(0)
+    .getByRole("button", { name: /^Responder/ })
+    .click();
+  assert.ok(await box.evaluate((b) => b === document.activeElement));
+  await main.getByLabel(/^Responde a Cuenta/).fill("¿Seguro?");
+  await screen("Conversación", { arriving: false });
+  await press("Enviar");
+  await answers.getByText("¿Seguro?").waitFor();
+  assert.equal(gateway.received.at(-1).content.reply_to, early);
+  await main.getByRole("button", { name: "Responder, 3" }).waitFor();
+  console.log("✔ leer una conversación y responder");
+
+  // Borrar lo propio: pregunta antes, y lo de los demás no se puede.
+  const own = answers.getByRole("listitem").filter({ hasText: "Yo tampoco tengo" });
+  assert.equal(await main.getByRole("button", { name: "Borrar", exact: true }).count(), 2);
+  await own.getByRole("button", { name: "Borrar" }).click();
+  await own.getByText("esa copia no se puede borrar").waitFor();
+  await screen("Conversación", { arriving: false });
+  await press("Cancelar");
+  assert.equal(sentOf("post.delete").length, 0);
+  await own.getByRole("button", { name: "Borrar" }).click();
+  await own.getByRole("button", { name: "Borrar" }).last().click();
+  await own.waitFor({ state: "detached" });
+  assert.equal(sentOf("post.delete").at(-1).content.target, sent.id);
+  await main.getByRole("button", { name: "Responder, 2" }).first().waitFor();
+
+  // Alguien borra la suya: queda el aviso, y las respuestas de los demás.
+  const grave = await ana.sign({
+    kind: "post.delete",
+    created_at: start,
+    tags: [],
+    content: { target: question },
+  });
+  apply(JSON.parse(grave), grave);
+  await page.evaluate((id) => (location.hash = `#p/${id}`), early);
+  await page.getByText("Su autor borró esta publicación").waitFor();
+  await answers.getByText("Dicen que a las seis").waitFor();
+  assert.equal(await page.getByText("vuelve la luz").locator("visible=true").count(), 0);
+  await screen("Conversación");
+  await page.evaluate((id) => (location.hash = `#p/${id}`), "0".repeat(64));
+  await page.getByText("Esta publicación no se pudo cargar").waitFor();
+  console.log("✔ borrar, y lo que queda de una conversación borrada");
+
+  // Al abrir la app otra vez se sabe lo que ya se hizo.
+  const kept = await say(ana, "Buenos días a todos", 40);
+  likes.set("yo", kept);
+  reposts.set("f".repeat(64), { id: "f".repeat(64), target: kept });
+  await at({ zone: barrio.id });
+  const again2 = list.getByRole("listitem").filter({ hasText: "Buenos días a todos" });
+  await again2.locator("button[aria-pressed=true]").nth(1).waitFor();
+  await toggle(again2, "Republicar, 1").click();
+  await toggle(again2, "Republicar, 0").waitFor();
+  await page.waitForTimeout(200);
+  assert.equal(sentOf("post.delete").at(-1).content.target, "f".repeat(64));
+  console.log("✔ recuerda lo hecho desde otro navegador");
 
   // Desde otra zona, y desde donde está.
   const publishFrom = async (words, choose) => {

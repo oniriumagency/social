@@ -82,6 +82,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 | 054 | Cómo se lee y se publica en la app |
 | 055 | Qué se borra al borrar, y qué se queda |
 | 056 | Del perfil, los «me gusta» y los seguidos solo se guarda lo último, y a quién sigue cada quien solo lo ve su dueño |
+| 057 | La conversación se lee por fecha, y la app pide lo propio de una vez para no decir qué está leyendo |
 
 ---
 
@@ -985,7 +986,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 
 ## ADR-056. Qué se guarda y qué se enseña de perfiles, «me gusta» y seguidos
 
-- **Fecha y estado.** 2026-12-30. El responsable aprobó ese día el plan con su migración, y que a quién sigue cada quien solo lo vea esa persona. El resto es propuesta y se acepta al fusionar. Tarea relacionada: F1-T10.
+- **Fecha y estado.** 2026-12-30. El responsable aprobó ese día el plan con su migración, y que a quién sigue cada quien solo lo vea esa persona. El resto se aceptó al fusionar el PR #64. ADR-057 cambia cómo se pide lo que le gusta a cada cuenta. Tarea relacionada: F1-T10.
 - **Contexto.** `06` §4 dice que estos eventos son reemplazables, pero no qué pasa con el anterior ni con los empates. Y `06` §6 dejaba pedir el feed de seguidos de cualquier cuenta: con eso cualquiera averiguaba a quién sigue, que dice mucho de una persona.
 - **Decisión.**
   1. **Solo se guarda el último evento.** El anterior se borra: no queda un historial de nombres ni de gustos. Si dos son del mismo segundo, vale el de `id` mayor, y así el resultado no depende del orden de llegada.
@@ -1004,3 +1005,23 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
   - La tabla `accounts` de F1-T02 sigue sin uso y se borra en F1-T27.
   - Faltan las pantallas (F1-T21) y los límites por cuenta (F1-T14).
 - **Invariantes y amenazas.** I-5: solo cuentas y llaves públicas. I-9: el permiso de lectura pasa la validación completa.
+
+## ADR-057. Cómo se lee y se responde una conversación en la app
+
+- **Fecha y estado.** 2026-12-30. Propuesta: se acepta al fusionar. El responsable eligió la tarea y hacerla por partes; que las respuestas de otros se queden ya estaba decidido (ADR-055). Tarea relacionada: F1-T21, parte 1.
+- **Contexto.** Para marcar lo que ya le gusta a alguien, la app tenía que preguntar por las publicaciones que estaba viendo, y así la pasarela sabía qué lee. Y hacían falta reglas para enseñar una conversación con huecos, y para que la app no se fíe de lo que recibe.
+- **Decisión.**
+  1. **Lo propio se pide una vez, al abrir, y entero.** `GET /v1/mine` sustituye a `GET /v1/likes?ids=`. Cada lectura privada tiene su propio permiso.
+  2. **La conversación se ordena por fecha,** con la primera publicación arriba. Cada respuesta dice a quién contesta si no es a la primera.
+  3. **La app comprueba cada publicación, perfil y lápida,** y descarta lo que sea de otra conversación. «Su autor borró esta publicación» solo sale si hay lápida; si no, dice que no se pudo cargar.
+  4. **Se responde desde la zona de siempre:** localidad, o ciudad donde no haya. Las fotos de las respuestas se ven, pero todavía no se pueden adjuntar.
+  5. **«Me gusta» y republicar se ven al instante,** y se deshacen con un aviso si la pasarela no los acepta. Dos cambios seguidos llevan horas distintas, para que gane el último.
+  6. **Borrar pregunta antes,** y avisa de que las copias de otros no se pueden borrar.
+  7. **La lista sigue donde estaba** al volver de una conversación.
+- **Descartado.** Preguntar por cada publicación: cuenta qué se lee. Sangrar las respuestas por niveles: no cabe en un teléfono.
+- **Consecuencias.**
+  - De quien tenga más de 1000 «me gusta» o republicaciones, los más viejos no salen marcados.
+  - La app no puede comprobar que quien firma una lápida sea el autor de lo borrado, porque lo borrado ya no está: eso lo comprueba la pasarela.
+  - La app comprueba la firma de cada evento, pero todavía no que el dispositivo tuviera permiso de la cuenta ni que su nivel sea el que dice la pasarela. Queda para F1-T22.
+  - Quedan para las partes siguientes de F1-T21 el perfil, seguir, silenciar, bloquear, reportar, cambiar la zona y quitar el permiso a un navegador.
+- **Invariantes y amenazas.** I-6: las fotos salen de la pasarela propia. I-8: la app solo pide firmas al núcleo. I-9: nada recibido se enseña sin comprobar su firma y su forma.
