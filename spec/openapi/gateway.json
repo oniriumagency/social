@@ -92,7 +92,10 @@
           "E_MEDIA_MISSING",
           "E_MEDIA_UNAVAILABLE",
           "E_MEDIA_BUSY",
-          "E_AUTH_INVALID"
+          "E_AUTH_INVALID",
+          "E_TARGET_UNKNOWN",
+          "E_ROOT_MISMATCH",
+          "E_NOT_AUTHOR"
         ],
         "type": "string"
       },
@@ -206,6 +209,42 @@
         },
         "required": [
           "zones"
+        ],
+        "type": "object"
+      },
+      "ThreadPage": {
+        "description": "Una página de una conversación. Cada evento va como texto con sus bytes exactos.",
+        "properties": {
+          "deleted": {
+            "description": "Los `post.delete` de lo que falta en esta página: la pedida, la primera o aquello a lo\nque alguien responde. Demuestran que lo borró su autor.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "Con qué pedir la página siguiente. Ausente si no hay más.",
+            "type": "string"
+          },
+          "path": {
+            "description": "El camino hasta la publicación pedida, ella incluida: la primera de la conversación y las\n6 más cercanas. Vacío en las páginas siguientes. Lo borrado no está.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "replies": {
+            "description": "Todas las respuestas de la conversación, de la más vieja a la más nueva.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "path",
+          "replies",
+          "deleted"
         ],
         "type": "object"
       },
@@ -326,6 +365,16 @@
             },
             "description": "No es válido"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Borra algo de otra cuenta"
+          },
           "413": {
             "content": {
               "application/json": {
@@ -407,6 +456,86 @@
           }
         },
         "summary": "Un evento con su firma."
+      }
+    },
+    "/v1/events/{id}/thread": {
+      "get": {
+        "operationId": "get_thread",
+        "parameters": [
+          {
+            "description": "Una publicación cualquiera de la conversación",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`next` de la página anterior. Sin él, empieza por la respuesta más vieja.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Respuestas por página, de 1 a 50. Por omisión, 30.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "maximum": 50,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadPage"
+                }
+              }
+            },
+            "description": "Una página"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "La petición no se entiende"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No es de ninguna publicación"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fallo interno"
+          }
+        },
+        "summary": "La conversación de una publicación."
       }
     },
     "/v1/feed": {

@@ -31,6 +31,7 @@ const TABLES: &[&str] = &[
     "post_media",
     "post_zones",
     "posts",
+    "reposts",
     "zone_stats",
     "zones",
 ];

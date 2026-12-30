@@ -48,6 +48,12 @@ pub enum ApiCode {
     MediaBusy,
     /// Falta el `auth.request`, o no es para esta petición.
     AuthInvalid,
+    /// Responde, republica o borra algo que no está o que ya se borró.
+    TargetUnknown,
+    /// La respuesta cita como raíz otra conversación.
+    RootMismatch,
+    /// Solo el autor borra lo suyo.
+    NotAuthor,
 }
 
 impl ApiCode {
@@ -71,6 +77,9 @@ impl ApiCode {
         Self::MediaUnavailable,
         Self::MediaBusy,
         Self::AuthInvalid,
+        Self::TargetUnknown,
+        Self::RootMismatch,
+        Self::NotAuthor,
     ];
 
     /// Código estable en el cable.
@@ -91,6 +100,9 @@ impl ApiCode {
             Self::MediaUnavailable => "E_MEDIA_UNAVAILABLE",
             Self::MediaBusy => "E_MEDIA_BUSY",
             Self::AuthInvalid => "E_AUTH_INVALID",
+            Self::TargetUnknown => "E_TARGET_UNKNOWN",
+            Self::RootMismatch => "E_ROOT_MISMATCH",
+            Self::NotAuthor => "E_NOT_AUTHOR",
         }
     }
 
@@ -110,7 +122,10 @@ impl ApiCode {
             | Self::QueryInvalid
             | Self::Media(_)
             | Self::MediaMismatch
-            | Self::MediaMissing => StatusCode::BAD_REQUEST,
+            | Self::MediaMissing
+            | Self::TargetUnknown
+            | Self::RootMismatch => StatusCode::BAD_REQUEST,
+            Self::NotAuthor => StatusCode::FORBIDDEN,
             Self::AuthInvalid => StatusCode::UNAUTHORIZED,
             Self::LevelUnavailable | Self::MediaUnavailable | Self::MediaBusy => {
                 StatusCode::SERVICE_UNAVAILABLE

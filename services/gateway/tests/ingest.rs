@@ -125,6 +125,44 @@ async fn every_invalid_golden_vector_is_rejected_with_its_exact_code(pool: PgPoo
     assert_eq!(count, 0, "no invalid event is stored");
 }
 
+/// Contenido de las publicaciones que los vectores citan sin traerlas.
+const CITED: &[u8] = b"cited";
+
+/// Pone en la base las publicaciones que el evento cita, de la misma cuenta y sin borrar,
+/// aunque otro vector las borrara antes.
+async fn add_cited(pool: &PgPool, event: &std::collections::BTreeMap<String, Json>) {
+    let content = event["content"].as_object().unwrap();
+    let id = |name: &str| {
+        let id = content.get(name)?.as_str()?;
+        Some(hex::decode(id).unwrap())
+    };
+    let root = id("root");
+    let account = hex::decode(event["account"].as_str().unwrap()).unwrap();
+    for cited in [id("root"), id("reply_to"), id("target")]
+        .into_iter()
+        .flatten()
+    {
+        sqlx::query(
+            "WITH cited AS (
+               INSERT INTO events (id, account, signer, kind, created_at, raw)
+               VALUES ($1, $2, $2, 'post.create', 0, $3)
+               ON CONFLICT (id) DO UPDATE SET raw = $3, deleted_at = NULL, deleted_by = NULL
+               RETURNING id
+             )
+             INSERT INTO posts (id, account, zone_id, zone_mode, root, created_at, level)
+             SELECT id, $2, 'z', 'home', nullif($4, $1), 0, 1 FROM cited
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(&cited)
+        .bind(&account)
+        .bind(CITED)
+        .bind(&root)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+}
+
 #[sqlx::test]
 async fn every_valid_golden_vector_is_stored_once_with_its_exact_bytes(pool: PgPool) {
     let state = vector_state(&pool, 0).await;
@@ -146,10 +184,10 @@ async fn every_valid_golden_vector_is_stored_once_with_its_exact_bytes(pool: PgP
             let now = created_at(raw);
             move || now
         });
-        let kind = Json::parse(raw.as_bytes()).unwrap().as_object().unwrap()["kind"]
-            .as_str()
-            .unwrap()
-            .to_owned();
+        let event = Json::parse(raw.as_bytes()).unwrap();
+        let event = event.as_object().unwrap();
+        let kind = event["kind"].as_str().unwrap().to_owned();
+        add_cited(&pool, event).await;
 
         let (status, body) = post(&state, raw.to_owned()).await;
         if kind == "auth.request" {
@@ -180,7 +218,8 @@ async fn every_valid_golden_vector_is_stored_once_with_its_exact_bytes(pool: PgP
         }
     }
     assert_eq!(stored, 24);
-    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM events")
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM events WHERE raw <> $1")
+        .bind(CITED)
         .fetch_one(&pool)
         .await
         .unwrap();
@@ -655,7 +694,7 @@ async fn an_event_is_served_as_it_was_received(pool: PgPool) {
     };
     not_found(get(&state, &"0".repeat(64)).await);
     not_found(get(&state, "no-es-hexadecimal").await);
-    sqlx::query("UPDATE events SET deleted_at = now()")
+    sqlx::query("UPDATE events SET raw = NULL, deleted_at = now()")
         .execute(&pool)
         .await
         .unwrap();

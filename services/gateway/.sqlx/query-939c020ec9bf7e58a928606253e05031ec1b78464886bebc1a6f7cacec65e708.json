@@ -1,11 +1,11 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT raw FROM events WHERE id = $1 AND deleted_at IS NULL",
+  "query": "SELECT raw AS \"raw!\" FROM events WHERE id = $1 AND deleted_at IS NULL",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "raw",
+        "name": "raw!",
         "type_info": "Bytea",
         "origin": {
           "Table": {
@@ -21,8 +21,8 @@
       ]
     },
     "nullable": [
-      false
+      true
     ]
   },
-  "hash": "fed4bd30b5f27b8cea8e2f3f8c858860d26c225db5c5055763cd9757011aea50"
+  "hash": "939c020ec9bf7e58a928606253e05031ec1b78464886bebc1a6f7cacec65e708"
 }

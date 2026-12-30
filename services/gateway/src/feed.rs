@@ -20,11 +20,11 @@ pub const MAX_LIMIT: u8 = 50;
 /// duplica. Así unas publicaciones enormes no hacen que el cliente rechace la respuesta.
 pub const MAX_PAGE_BYTES: usize = 256 * 1024;
 
-/// Una posición en el feed: la de la última publicación entregada.
+/// Una posición en una lista de publicaciones: la de la última entregada.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Cursor {
-    created_at: i64,
-    id: [u8; 32],
+pub(crate) struct Cursor {
+    pub(crate) created_at: i64,
+    pub(crate) id: [u8; 32],
 }
 
 impl Cursor {
@@ -38,7 +38,7 @@ impl Cursor {
         hex::encode([&self.created_at.to_be_bytes()[..], &self.id].concat())
     }
 
-    fn decode(text: &str) -> Option<Self> {
+    pub(crate) fn decode(text: &str) -> Option<Self> {
         let mut bytes = [0; 40];
         hex::decode_to_slice(text, &mut bytes).ok()?;
         let (created_at, id) = bytes.split_at(8);
@@ -46,6 +46,52 @@ impl Cursor {
             created_at: i64::from_be_bytes(created_at.try_into().ok()?),
             id: id.try_into().ok()?,
         })
+    }
+}
+
+/// Una publicación leída de la base.
+pub(crate) struct Row {
+    pub(crate) created_at: i64,
+    pub(crate) post_id: Vec<u8>,
+    pub(crate) raw: Vec<u8>,
+}
+
+/// Las que caben en una página, como texto, y el cursor de la siguiente si quedan más.
+/// En `rows` viene una de más que `limit` si la hay.
+pub(crate) fn cut(mut rows: Vec<Row>, limit: u8) -> Result<(Vec<Row>, Option<String>), DbError> {
+    let mut bytes = 0;
+    let fits = rows
+        .iter()
+        .take(usize::from(limit))
+        .take_while(|row| {
+            bytes += row.raw.len();
+            bytes <= MAX_PAGE_BYTES
+        })
+        .count();
+    let more = rows.len() > fits;
+    rows.truncate(fits);
+    let next = match rows.last() {
+        Some(last) if more => Some(
+            Cursor {
+                created_at: last.created_at,
+                id: last.post_id[..].try_into().map_err(|_| unreadable())?,
+            }
+            .encode(),
+        ),
+        _ => None,
+    };
+    Ok((rows, next))
+}
+
+/// Los bytes exactos de un evento, como texto.
+pub(crate) fn text(raw: Vec<u8>) -> Result<String, DbError> {
+    String::from_utf8(raw).map_err(|_| unreadable())
+}
+
+fn unreadable() -> DbError {
+    DbError {
+        code: "E_DB",
+        detail: "un evento guardado no se puede leer".to_owned(),
     }
 }
 
@@ -120,13 +166,14 @@ async fn page(
     let db = |e: sqlx::Error| DbError::from_sqlx("E_DB", &e);
     // `created_at <=` repite parte de la comparación de pares, pero es lo que deja saltarse los
     // meses posteriores al cursor. Se pide una de más para saber si hay otra página.
-    let mut rows = sqlx::query!(
-        "SELECT z.created_at, z.post_id, e.raw
+    let rows = sqlx::query_as!(
+        Row,
+        r#"SELECT z.created_at, z.post_id, e.raw AS "raw!"
          FROM post_zones z JOIN events e ON e.id = z.post_id
          WHERE z.zone_id = $1 AND z.created_at <= $2 AND (z.created_at, z.post_id) < ($2, $3)
            AND e.deleted_at IS NULL
          ORDER BY z.created_at DESC, z.post_id DESC
-         LIMIT $4",
+         LIMIT $4"#,
         zone,
         after.created_at,
         &after.id[..],
@@ -148,34 +195,10 @@ async fn page(
         }
     }
 
-    let mut bytes = 0;
-    let fits = rows
-        .iter()
-        .take(usize::from(limit))
-        .take_while(|row| {
-            bytes += row.raw.len();
-            bytes <= MAX_PAGE_BYTES
-        })
-        .count();
-    let more = rows.len() > fits;
-    rows.truncate(fits);
-    let unreadable = || DbError {
-        code: "E_DB",
-        detail: "un evento guardado no se puede leer".to_owned(),
-    };
-    let next = match rows.last() {
-        Some(last) if more => Some(
-            Cursor {
-                created_at: last.created_at,
-                id: last.post_id[..].try_into().map_err(|_| unreadable())?,
-            }
-            .encode(),
-        ),
-        _ => None,
-    };
+    let (rows, next) = cut(rows, limit)?;
     let events = rows
         .into_iter()
-        .map(|row| String::from_utf8(row.raw).map_err(|_| unreadable()))
+        .map(|row| text(row.raw))
         .collect::<Result<_, _>>()?;
     Ok(Some(FeedPage { events, next }))
 }

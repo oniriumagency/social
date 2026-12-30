@@ -46,7 +46,7 @@ impl Gateway {
         let (&(account, device), _) = ctx.grants.iter().next().unwrap();
         sqlx::query(
             "INSERT INTO device_grants (account, device, caps, granted_at, expires_at)
-             VALUES ($1, $2, '{post.create,auth.request}', $3, $4)",
+             VALUES ($1, $2, '{post.create,post.delete,auth.request}', $3, $4)",
         )
         .bind(&account[..])
         .bind(&device[..])
@@ -216,16 +216,36 @@ async fn an_image_is_served_only_once_a_post_uses_it(pool: PgPool) {
         );
         assert!(served == bytes);
     }
-    // Lo que se borra deja de servirse.
-    let cid = Digest::of(&picture(1, ImageFormat::Jpeg)).cid();
-    sqlx::query("UPDATE events SET deleted_at = now()")
-        .execute(&pool)
-        .await
-        .unwrap();
-    assert_eq!(gateway.get(&cid).await.0, StatusCode::NOT_FOUND);
     for odd in ["b3_", "..%2f..%2fetc%2fpasswd", "%00"] {
         assert_eq!(gateway.get(odd).await.0, StatusCode::NOT_FOUND);
     }
+}
+
+/// Borrar una publicación se lleva sus imágenes, salvo las que use otra.
+#[sqlx::test]
+async fn deleting_a_post_takes_the_images_nobody_else_uses(pool: PgPool) {
+    let gateway = Gateway::new(&pool, "deleted", 2).await;
+    let [own, shared] = [1, 2].map(|seed| picture(seed, ImageFormat::Png));
+    for bytes in [&own, &shared] {
+        assert_eq!(gateway.upload(bytes).await, DONE);
+    }
+    let [own, shared] = [&own, &shared].map(|bytes| Digest::of(bytes).cid());
+    let (_, first) = post(&gateway.state, gateway.post_with(&[&own, &shared])).await;
+    let (status, _) = post(&gateway.state, gateway.post_with(&[&shared])).await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let target = Json::from(first["id"].as_str().unwrap());
+    let content = BTreeMap::from([("target".to_owned(), target)]);
+    let delete = gateway.sign("post.delete", T0, content);
+    assert_eq!(post(&gateway.state, delete).await.0, StatusCode::CREATED);
+
+    // Deja de servirse en el acto, y el archivo desaparece cuando cumple un día.
+    assert_eq!(gateway.get(&own).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(gateway.get(&shared).await.0, StatusCode::OK);
+    let later = T0 + ORPHAN_SECS + 1;
+    let gone = media::clean_orphans(&pool, &gateway.media, later).await;
+    assert_eq!(gone.unwrap(), 1);
+    assert_eq!(gateway.files(), [shared]);
 }
 
 #[sqlx::test]

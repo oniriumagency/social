@@ -59,12 +59,12 @@ export function Feed(props: {
       { limit: PAGE, ...(cursor === undefined ? {} : { cursor }) },
       signal,
     );
-    // Una publicación de otro sitio no se cuela en esta zona (I-9). Las zonas que este
-    // catálogo no conoce no se pueden comprobar.
+    // Una publicación de otro sitio, o de una zona que este catálogo no conoce, no se cuela
+    // en esta zona (I-9).
     const posts = page.events
       .map(readPost)
       .filter((post) => post !== undefined)
-      .filter(({ zone }) => ladder(zones, zone).length === 0 || isInside(zones, zone, view.at));
+      .filter(({ zone }) => isInside(zones, zone, view.at));
     return { posts, next: page.next };
   };
 

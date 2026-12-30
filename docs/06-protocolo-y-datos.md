@@ -105,9 +105,11 @@ Reglas:
 
 ## 5. Borrado
 
-1. `post.delete` marca el evento como borrado. Las pasarelas dejan de servirlo y eliminan el contenido, conservando solo `id` y la lápida.
-2. La media asociada se retira borrando su clave de contenido (`08` §5).
-3. Los nodos y terceros que cumplan el protocolo DEBEN respetar las lápidas. No se puede garantizar el borrado en copias de terceros que no cumplan; la interfaz lo dice con claridad.
+1. `post.delete` borra una publicación o una republicación de la misma cuenta. Las pasarelas dejan de servirla y eliminan el contenido. Conservan el `id`, la cuenta, el dispositivo, el tipo y la hora, y el `post.delete`, que es la lápida: así el mismo evento no se puede volver a subir.
+2. Las respuestas de otras personas se quedan. En el hueco se entrega la lápida, firmada por el autor, para distinguir lo que él borró de lo que una pasarela no enseña (ADR-055).
+3. Las imágenes que ninguna otra publicación use dejan de servirse en el acto, y el archivo se borra un día después de subirse, o en la limpieza siguiente si ya pasó. En los nodos se borra su clave de contenido (`08` §5).
+4. Borrar una publicación quita sus republicaciones. Borrar una republicación la deshace.
+5. Los nodos y terceros que cumplan el protocolo DEBEN respetar las lápidas. No se puede garantizar el borrado en copias de terceros que no cumplan; la interfaz lo dice con claridad.
 
 ## 6. API de la pasarela (v1)
 
@@ -117,7 +119,7 @@ Sin sesiones ni cookies. Toda escritura es un evento firmado. Las lecturas de co
 | :-- | :-- |
 | `POST /v1/events` | Ingesta de un evento. Idempotente por `id`. |
 | `GET /v1/events/{id}` | Un evento. |
-| `GET /v1/events/{id}/thread?cursor=` | Hilo: ancestros y respuestas. |
+| `GET /v1/events/{id}/thread?cursor=` | La conversación de una publicación. |
 | `GET /v1/feed?zone={id}&cursor=&limit=` | Feed de una zona, de cualquier nivel. |
 | `GET /v1/feed/following?account={pk}&cursor=` | Feed de cuentas seguidas. |
 | `GET /v1/accounts/{pk}` | Perfil, atestación y nivel. Nunca el puntaje. |
@@ -137,6 +139,8 @@ Sin sesiones ni cookies. Toda escritura es un evento firmado. Las lecturas de co
 - **`POST /v1/events`** (F1-T03). El cuerpo son los bytes canónicos del evento. Se lee como mucho un byte más que el límite; un cuerpo que se corta a medias da `E_JSON_INVALID` (400), no `E_EVENT_TOO_LARGE`. Orden: validación universal (pasos 1 a 6 y límites del tipo), primero solo con las llaves y, si falla en los pasos 5 o 6, otra vez con las delegaciones y atestaciones vigentes en `created_at` (ADR-026); paso 7; tipos efímeros. Responde `201` con `{"id": "..."}` si el evento es nuevo y `200` con el mismo cuerpo si ya estaba. Los límites de frecuencia (paso 8) llegan con F1-T14. Las llaves del registro y de los operadores salen de la configuración (`SOCIAL_REGISTRY_KEYS`, `SOCIAL_OPERATOR_KEYS`).
 - **Códigos de las imágenes** (F1-T12, §7): `E_AUTH_INVALID` (401, el permiso de subida falta, caducó o no es para esa imagen), `E_MEDIA_FORMAT`, `E_MEDIA_CORRUPT`, `E_MEDIA_TOO_LARGE`, `E_MEDIA_DIMENSIONS` y `E_MEDIA_METADATA` (la imagen no cumple §7), `E_MEDIA_MISMATCH` (400, los bytes no son los de ese `cid`), `E_MEDIA_MISSING` (400, la publicación usa una imagen que no se ha subido) `E_MEDIA_UNAVAILABLE` (503) y `E_MEDIA_BUSY` (503, hay demasiadas subidas a la vez; vale reintentar).
 - **`GET /v1/events/{id}`** (F1-T17) devuelve los bytes exactos que se recibieron. Un evento con lápida (§5) ya no se sirve.
+- **`GET /v1/events/{id}/thread`** (F1-T09) devuelve la conversación entera, se pregunte por la publicación que se pregunte. `path`: el camino desde la primera hasta la pedida, ella incluida; si es largo, la primera y las 6 más cercanas; vacío en las páginas siguientes. `replies`: todas las respuestas, de la más vieja a la más nueva, con el mismo cursor, `limit` y tamaño máximo que el feed. `deleted`: los `post.delete` de lo que falta en esa página, es decir, de la pedida, de la primera o de aquello a lo que alguien responde. De una respuesta borrada ya no se sabe en qué conversación estaba: solo se da su lápida.
+- **Códigos de respuestas, republicaciones y borrado** (F1-T09): `E_TARGET_UNKNOWN` (400): aquello a lo que se responde, se republica o se borra no está, ya se borró o no es de un tipo que lo admita. `E_ROOT_MISMATCH` (400): `root` no es la primera publicación de la conversación de `reply_to`. `E_NOT_AUTHOR` (403): el `post.delete` es de otra cuenta. `quote` no se comprueba: lo citado puede no estar.
 - **`GET /v1/info`** devuelve `gateway_version`, `protocol_versions` (las versiones que acepta), `registry_keys` (las de `SOCIAL_REGISTRY_KEYS`; vacía si no hay), `limits` (`max_event_bytes`, `max_tags`) y `catalog_version` (ausente hasta el catálogo v0, F1-T06).
 - **`GET /v1/feed`** (F1-T08) devuelve `events`, una lista de textos, y `next`, el cursor de la página siguiente, ausente en la última. Cada texto son los bytes exactos de un evento, para que el cliente compruebe la firma sin volver a serializarlo. Solo trae publicaciones raíz sin borrar, de la más nueva a la más vieja. `limit` va de 1 a 50 (30 por omisión), y una página se corta antes si pasa de 256 KiB. Una zona que no está en el catálogo da `E_NOT_FOUND`.
 - **`GET /v1/zones/open`** devuelve `zones`, los identificadores de todas las zonas abiertas. No se puede preguntar por una sola.
@@ -265,6 +269,13 @@ CREATE TABLE post_media (                -- hasta 4 por publicación, en su orde
   PRIMARY KEY (post_id, position)
 );
 
+CREATE TABLE reposts (                   -- una cuenta puede repetir: se cuentan cuentas
+  id bytea PRIMARY KEY REFERENCES events(id), account bytea NOT NULL,
+  target bytea NOT NULL, created_at bigint NOT NULL
+);
+CREATE INDEX reposts_target_idx ON reposts (target);
+CREATE INDEX reposts_account_idx ON reposts (account, created_at DESC, id);
+
 CREATE TABLE follows (
   follower bytea NOT NULL, followee bytea NOT NULL, since bigint NOT NULL,
   PRIMARY KEY (follower, followee)
@@ -282,6 +293,7 @@ CREATE TABLE zone_stats (
 
 **Decisiones de rendimiento**
 
+- Al borrar, en la misma transacción se vacía `events.raw` y se quitan las filas de `posts`, `post_zones`, `post_media` y `reposts`. PostgreSQL conserva la versión anterior en el disco hasta su limpieza automática, y las copias de seguridad, hasta que caducan (F1-T27).
 - El evento, su fila en `posts` y las de `post_zones` se guardan en la misma transacción: o está todo o no está nada.
 - `zone_stats` lo recalcula la pasarela una vez al día, para todas las zonas a la vez. Con varias pasarelas, cuenta una sola.
 - El feed de zona es un recorrido de índice sobre `post_zones`, sin ordenar en memoria. Costo: seis filas por publicación a cambio de lecturas constantes.

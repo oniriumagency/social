@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM post_zones\n         WHERE zone_id = ANY(ARRAY(SELECT id FROM zones)) AND created_at = $1 AND post_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "28164d1be96a77bce1cb0ddd3150a5490361530f9bf917ff70b247feca086979"
+}
