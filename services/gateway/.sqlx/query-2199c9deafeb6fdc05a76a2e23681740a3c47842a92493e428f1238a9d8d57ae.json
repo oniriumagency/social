@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT z.created_at, z.post_id, e.raw\n         FROM post_zones z JOIN events e ON e.id = z.post_id\n         WHERE z.zone_id = $1 AND z.created_at <= $2 AND (z.created_at, z.post_id) < ($2, $3)\n           AND e.deleted_at IS NULL\n         ORDER BY z.created_at DESC, z.post_id DESC\n         LIMIT $4",
+  "query": "SELECT p.created_at, p.id AS post_id, e.raw AS \"raw!\"\n           FROM posts p JOIN events e ON e.id = p.id\n           WHERE p.root = $1 AND (p.created_at, p.id) > ($2, $3) AND e.deleted_at IS NULL\n           ORDER BY p.created_at, p.id\n           LIMIT $4",
   "describe": {
     "columns": [
       {
@@ -9,7 +9,7 @@
         "type_info": "Int8",
         "origin": {
           "Table": {
-            "table": "post_zones",
+            "table": "posts",
             "name": "created_at"
           }
         }
@@ -20,14 +20,14 @@
         "type_info": "Bytea",
         "origin": {
           "Table": {
-            "table": "post_zones",
-            "name": "post_id"
+            "table": "posts",
+            "name": "id"
           }
         }
       },
       {
         "ordinal": 2,
-        "name": "raw",
+        "name": "raw!",
         "type_info": "Bytea",
         "origin": {
           "Table": {
@@ -39,7 +39,7 @@
     ],
     "parameters": {
       "Left": [
-        "Text",
+        "Bytea",
         "Int8",
         "Bytea",
         "Int8"
@@ -48,8 +48,8 @@
     "nullable": [
       false,
       false,
-      false
+      true
     ]
   },
-  "hash": "c5812ff1464adf177bb4f898332089c8d5e3bad1bf60884780e0f383dcc248a3"
+  "hash": "2199c9deafeb6fdc05a76a2e23681740a3c47842a92493e428f1238a9d8d57ae"
 }

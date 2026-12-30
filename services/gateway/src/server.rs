@@ -23,6 +23,7 @@ pub(crate) fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(crate::info::get_info))
         .routes(routes!(crate::ingest::post_event))
         .routes(routes!(crate::event::get_event))
+        .routes(routes!(crate::thread::get_thread))
         .routes(routes!(crate::feed::get_feed))
         .routes(routes!(crate::activity::get_open_zones))
         .routes(routes!(crate::activity::get_zone))

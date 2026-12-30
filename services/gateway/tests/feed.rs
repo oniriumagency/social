@@ -128,7 +128,7 @@ async fn a_post_reaches_the_feed_of_its_zone_and_of_all_that_contain_it(pool: Pg
     assert_eq!(replies, 1);
 
     // Lo borrado deja de salir.
-    sqlx::query("UPDATE events SET deleted_at = now()")
+    sqlx::query("UPDATE events SET raw = NULL, deleted_at = now()")
         .execute(&pool)
         .await
         .unwrap();
