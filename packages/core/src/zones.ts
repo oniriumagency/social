@@ -21,6 +21,13 @@ export interface Zone {
   source: "admin" | "h3" | "fixed";
 }
 
+/** De dónde salen los datos del mapa. Hay que citarlo donde se elige la zona (ADR-048). */
+export interface ZoneCredits {
+  /** Licencia del catálogo, con su identificador SPDX. */
+  license: string;
+  sources: readonly { name: string; license: string; url: string; version: string }[];
+}
+
 export interface ResolvedZone {
   /**
    * La zona a la precisión pedida. Puede tener muy poca gente: no se publica ni se manda a
@@ -57,6 +64,20 @@ export class ZoneAtlas {
 
   get catalog(): number {
     return this.#inner.catalog();
+  }
+
+  /** Archivo con la lista de todas las zonas, para elegir a mano. */
+  get listFile(): string {
+    return this.#inner.listFile();
+  }
+
+  /** Lee la lista. Falla con `E_ZONES_FILE` si el archivo no es el que publica Social. */
+  list(bytes: Uint8Array): Zone[] {
+    return JSON.parse(call(() => this.#inner.list(bytes))) as Zone[];
+  }
+
+  credits(): ZoneCredits {
+    return JSON.parse(call(() => this.#inner.credits())) as ZoneCredits;
   }
 
   /** Archivo que hay que descargar para resolver `here`, si falta alguno. */

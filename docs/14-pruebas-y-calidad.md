@@ -135,7 +135,7 @@ Valores iniciales. Se miden antes de cada compuerta.
 | Nombres | Código e identificadores en inglés; documentación y textos de interfaz en español e inglés |
 | Comentarios | Explican el porqué, no el qué. Toda función pública del núcleo está documentada. |
 | Errores | Tipados, con código estable. Los mensajes al usuario pasan por i18n. |
-| Accesibilidad | Nivel AA; navegación por teclado; pruebas automáticas con axe en Playwright. Los componentes de `packages/ui` se prueban así en `pnpm test:vectors`, en todos los colores |
+| Accesibilidad | Nivel AA; navegación por teclado; pruebas automáticas con axe en Playwright. Los componentes de `packages/ui` se prueban así en `pnpm test:vectors`, en todos los colores, y también cada pantalla de la bienvenida |
 | Dependencias | Las mínimas. Cada una nueva se justifica en el PR. |
 
 ## 7. Datos de prueba

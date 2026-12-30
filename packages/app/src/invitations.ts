@@ -45,6 +45,8 @@ export type OpenedInvite =
     };
 
 export interface Invitations {
+  /** Si este navegador ya se inscribió. `sending` es que no se sabe si llegó. */
+  enrollment(): Promise<"none" | "sending" | "enrolled">;
   /** Las que todavía se pueden usar. */
   sent(): Promise<Invitation[]>;
   prepare(signal?: AbortSignal): Promise<InviteDraft>;
@@ -134,6 +136,12 @@ export function createInvitations(options: InvitationOptions): Invitations {
   }
 
   return {
+    async enrollment() {
+      const enrolled = (await node.store.load())?.enrolled;
+      if (enrolled === undefined) return "none";
+      return enrolled.entry === undefined ? "enrolled" : "sending";
+    },
+
     async sent() {
       const { invites = [] } = await node.loaded();
       return invites.flatMap(({ code, expiresAt, pending }) =>

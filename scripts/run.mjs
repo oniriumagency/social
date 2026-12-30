@@ -85,6 +85,8 @@ const STEPS = {
     ["pnpm", "exec", "turbo", "run", "test:browser", "--filter", "@social/app"],
     // Los componentes en Chromium: accesibilidad con axe, teclado y ancho de teléfono.
     ["pnpm", "exec", "turbo", "run", "test:browser", "--filter", "@social/ui"],
+    // La web compilada en Chromium.
+    ["pnpm", "exec", "turbo", "run", "test:browser", "--filter", "@social/web"],
   ],
   // Cadena de suministro (docs/11 §5): licencias, orígenes, crates prohibidos y avisos de seguridad.
   // El portero tiene su propio Cargo.lock y su propia política (ADR-031).

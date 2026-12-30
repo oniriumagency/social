@@ -1,11 +1,39 @@
 /** Textos en español. Es el idioma de referencia: sus claves son las que existen. */
 export const es = {
   "action.back": "Volver",
+  "action.continue": "Continuar",
   "action.like": "Me gusta",
   "action.reply": "Responder",
   "action.repost": "Republicar",
+  "action.retry": "Reintentar",
   "action.send": "Enviar",
   "action.withCount": "{action}, {count}",
+  "error.browser":
+    "Este navegador no puede guardar tu llave de forma segura. Actualízalo o prueba con otro.",
+  "error.clock":
+    "La lista que llegó parece vieja. Revisa que la fecha y la hora de tu equipo estén bien. Si lo están, prueba más tarde.",
+  "error.code": "Ese código no está bien escrito. Revísalo.",
+  "error.codeMissing":
+    "No encontramos esa invitación. Puede que haya vencido o que aún no se haya enviado. Pregunta a quien te invitó.",
+  "error.codeUsed": "Ese código ya se usó. Pide otro a quien te invitó.",
+  "error.exists": "Este navegador ya tiene una cuenta. Recarga la página para verla.",
+  "error.fewPeople":
+    "Todavía hay muy poca gente en la lista para crear tu cuenta sin que se note cuál es. Vuelve más tarde.",
+  "error.locationDenied":
+    "No diste permiso para ver la ubicación. Puedes buscar tu zona por nombre.",
+  "error.locationUnavailable": "El equipo no pudo saber dónde está. Busca tu zona por nombre.",
+  "error.map": "El mapa que llegó no es el de esta versión. Recarga la página.",
+  "error.network": "No hay conexión con Social. Revisa tu internet y reintenta. No se perdió nada.",
+  "error.notMember": "Esta cuenta aún no está en la lista. Usa una invitación.",
+  "error.otherAccount": "Esas palabras son de otra cuenta.",
+  "error.passkeyDenied": "No se completó la huella, el rostro o el PIN. Puedes reintentar.",
+  "error.passkeyUnsupported":
+    "La clave que se guardó no sirve para esto. Pasa con algunos gestores de contraseñas. Reintenta y elige este equipo, o sigue sin eso.",
+  "error.phrase": "Las palabras no están bien. Tienen que ser 24, en el mismo orden.",
+  "error.storage": "El navegador no deja guardar nada. Suele pasar en modo privado o de incógnito.",
+  "error.unknown": "Algo salió mal. Vuelve a intentarlo. Código: {code}",
+  "error.untrusted":
+    "El servidor contestó algo que no se puede comprobar, así que no lo usamos. Prueba más tarde.",
   "level.badge": "Nivel {level} de 3",
   "nav.home": "Inicio",
   "nav.label": "Principal",
@@ -31,5 +59,82 @@ export const es = {
   "theme.palette.grafito": "Grafito",
   "theme.palette.maiz": "Maíz",
   "theme.palette.mora": "Mora",
+  "welcome.closed.body":
+    "Esta versión no está conectada a ninguna red, así que aún no se pueden crear cuentas.",
+  "welcome.closed.title": "Social todavía no está abierta",
+  "welcome.confirm.again": "Ver las palabras otra vez",
+  "welcome.confirm.body": "Mira tu papel y escribe estas cuatro palabras.",
+  "welcome.confirm.title": "Comprueba tu copia",
+  "welcome.confirm.word": "Palabra {number}",
+  "welcome.confirm.wrong": "Alguna no coincide. Revisa tu papel o vuelve a ver las palabras.",
+  "welcome.done.from": "Sirve desde el {when}.",
+  "welcome.done.look": "Elige cómo se ve",
+  "welcome.done.renew":
+    "Abre Social después del {when} para renovarla. Si pasas unos tres meses sin abrirla, queda en pausa hasta que vuelvas.",
+  "welcome.done.since": "Ya está activa.",
+  "welcome.done.title": "Tu cuenta está creada",
+  "welcome.done.zone": "Hablas desde {zone}",
+  "welcome.finish.go": "Terminar",
+  "welcome.finish.loading": "Preparando todo. Son unos 2 MB…",
+  "welcome.finish.ready":
+    "Todo está listo. Al pulsar el botón, la página puede dejar de responder unos segundos. Es normal: no la cierres.",
+  "welcome.finish.renew": "Renovar",
+  "welcome.finish.renewTitle": "Renueva tu cuenta",
+  "welcome.finish.title": "Termina tu cuenta",
+  "welcome.finish.working": "Creando la prueba de que eres parte de la lista…",
+  "welcome.invite.already": "Mi cuenta ya entró desde otro navegador",
+  "welcome.invite.body": "La lista pública no dice qué cuenta salió de esta invitación.",
+  "welcome.invite.check": "Comprobar el código",
+  "welcome.invite.other": "Usar otro código",
+  "welcome.invite.title": "Usa tu invitación",
+  "welcome.invite.use": "Entrar con esta invitación",
+  "welcome.invite.valid": "Tu invitación sirve hasta el {when}.",
+  "welcome.protect.body":
+    "Con tu huella, tu rostro o el PIN del equipo no tendrás que escribir las 24 palabras cada vez que tu cuenta se renueve.",
+  "welcome.protect.manager":
+    "Si se abre un gestor de contraseñas, como Bitwarden, elige guardar la clave en este equipo. Algunos gestores no sirven para esto.",
+  "welcome.protect.passkey": "Usar huella, rostro o PIN",
+  "welcome.protect.title": "Protege tu cuenta en este equipo",
+  "welcome.protect.without": "Seguir sin eso",
+  "welcome.protect.withoutHint":
+    "Tendrás que escribir las 24 palabras para entrar con tu invitación y cada vez que renueves.",
+  "welcome.restore.body": "Escríbelas en orden, separadas por espacios. No salen de este equipo.",
+  "welcome.restore.title": "Entra con tus 24 palabras",
+  "welcome.restore.words": "Tus 24 palabras",
+  "welcome.start.body": "Social es para personas reales. Por ahora se entra con una invitación.",
+  "welcome.start.code": "Código de invitación",
+  "welcome.start.codeHint": "Son 8 grupos de 4 letras y números. Pídeselo a quien te invitó.",
+  "welcome.start.create": "Crear mi cuenta",
+  "welcome.start.haveWords": "Ya tengo mis 24 palabras",
+  "welcome.start.title": "Habla con la gente de tu zona",
+  "welcome.wait.body":
+    "Si tu cuenta apareciera justo después de que entraste, alguien podría adivinar que es tuya. Por eso esperamos a que entren otras personas.",
+  "welcome.wait.check": "Mirar si ya puedo",
+  "welcome.wait.title": "Falta esperar un poco",
+  "welcome.wait.until":
+    "Vuelve a abrir Social el {when}, o antes si quieres probar. A esa hora ya no hay que esperar a nadie.",
+  "welcome.words.care":
+    "Escríbelas en papel, en orden. Quien las tenga puede usar tu cuenta: no les hagas foto ni las envíes por chat.",
+  "welcome.words.done": "Ya las copié",
+  "welcome.words.list": "Tus 24 palabras",
+  "welcome.words.title": "Copia tus 24 palabras",
+  "welcome.words.why":
+    "Son la única forma de recuperar tu cuenta si pierdes este equipo. Nadie puede dártelas otra vez, tampoco nosotros.",
+  "welcome.zone.body":
+    "Tus publicaciones dirán esta zona. Puedes elegir un barrio, una localidad, tu ciudad o tu país, y cambiarla una vez cada 7 días.",
+  "welcome.zone.chosen": "Elegiste {zone}",
+  "welcome.zone.license": "Mapa de zonas de Social, con licencia {license}. Fuentes:",
+  "welcome.zone.none": "No hay ninguna zona con ese nombre.",
+  "welcome.zone.privacy":
+    "Tu ubicación exacta no sale de este equipo ni se guarda. Solo se usa aquí, una vez, para sugerirte una zona.",
+  "welcome.zone.results": "Zonas encontradas",
+  "welcome.zone.search": "Buscar por nombre",
+  "welcome.zone.sources": "Datos del mapa",
+  "welcome.zone.suggest": "Sugerir con mi ubicación",
+  "welcome.zone.title": "¿Desde dónde hablas?",
+  "welcome.zone.unmapped":
+    "Todavía no tenemos el mapa de donde estás. Busca tu país, o elige Global.",
+  "welcome.zone.use": "Usar {zone}",
+  "welcome.zone.within": "{scale}, {place}",
   "zone.talkingIn": "Se habla en {zone}",
 } as const;

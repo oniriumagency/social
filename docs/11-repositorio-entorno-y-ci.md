@@ -103,13 +103,13 @@ Definidas en el `package.json` raíz. Son las únicas que usan humanos, agentes 
 | :-- | :-- |
 | `pnpm bootstrap` | Instala dependencias, `cargo-deny`, `wasm-bindgen-cli` (versión fijada) y Chromium para pruebas; compila en `packages/core/src/generated/` los dos módulos WASM, el núcleo y el de alta (ADR-043); prepara ganchos de git. |
 | `pnpm dev:infra` | Levanta PostgreSQL y el almacenamiento S3 local (SeaweedFS) con Docker Compose. Acciones: `down`, `reset`, `status`. |
-| `pnpm dev` | Arranca la pasarela en modo desarrollo, con las variables de `.env`. Exige `DATABASE_URL` y el esquema al día. La web se añade con F1-T19. |
+| `pnpm dev` | Arranca la pasarela y la web (`http://localhost:3000`) en modo desarrollo, con las variables de `.env`. Exige `DATABASE_URL` y el esquema al día. Para recorrer la bienvenida hace falta además un nodo con entrada (`docs/runbooks/nodo.md`) y las llaves de su red en las variables `NEXT_PUBLIC_SOCIAL_…`; sin ellas, la web dice que está cerrada. La web sola: `pnpm --filter @social/web dev`. |
 | `pnpm dev:desktop` | Arranca la app de escritorio. |
 | `pnpm fmt` | Formatea Rust y TypeScript. |
 | `pnpm lint` | `cargo clippy` con avisos como errores, y ESLint. |
 | `pnpm typecheck` | `cargo check` y `tsc`. |
 | `pnpm test` | Pruebas unitarias y de integración de Rust y TypeScript. |
-| `pnpm test:vectors` | Vectores dorados en nativo, en WASM sobre Node y en WASM dentro de Chromium (Playwright). También las llaves, el alta, la renovación y la zona de `packages/app` en Chromium, con una passkey y una ubicación simuladas; la de la zona falla si sale una coordenada. |
+| `pnpm test:vectors` | Vectores dorados en nativo, en WASM sobre Node y en WASM dentro de Chromium (Playwright). También las llaves, el alta, la renovación y la zona de `packages/app` en Chromium, con una passkey y una ubicación simuladas; la de la zona falla si sale una coordenada. Después, la bienvenida entera con un nodo de mentira, los componentes y la web compilada. |
 | `pnpm test:e2e` | Playwright. |
 | `pnpm db:migrate` | Aplica las migraciones pendientes de `services/gateway/migrations` a la base de `DATABASE_URL` (`social-gateway migrate`). |
 | `pnpm db:zones` | Carga en la base de `DATABASE_URL` el catálogo de `data/zones` (`social-gateway zones`), tras comprobar su huella. |

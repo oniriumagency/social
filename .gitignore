@@ -53,3 +53,8 @@ logs/
 # Fuzzing
 fuzz/artifacts/
 fuzz/corpus/
+
+# Lo que copia la web al compilar
+apps/web/public/v1/
+apps/web/public/licenses.txt
+next-env.d.ts

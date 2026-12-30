@@ -17,3 +17,7 @@ packages/*/src/generated/
 services/gateway/.sqlx/
 # Catálogo de zonas: su huella cubre los bytes exactos (ADR-048).
 data/zones/
+# Lo que copia la web al compilar.
+apps/web/public/v1/
+.next/
+next-env.d.ts

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Órdenes de la pasarela y su base de datos (docs/11 §3, F1-T02).
-//   pnpm dev                 arranca la pasarela (exige el esquema al día)
+//   node scripts/gateway.mjs serve   arranca la pasarela (exige el esquema al día)
 //   pnpm db:migrate          aplica las migraciones pendientes
 //   pnpm db:zones            carga el catálogo de zonas de data/zones
 //   pnpm db:prepare          regenera services/gateway/.sqlx, los datos con los que las

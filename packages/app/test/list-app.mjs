@@ -49,10 +49,10 @@ export async function membershipVectors() {
 }
 
 /**
- * Abre la app. `node` es lo que contesta el nodo en cada momento: sus cortes, qué hace con
- * una entrada, los paquetes que guarda y los de zonas.
+ * Un nodo de mentira. `node` es lo que contesta en cada momento: sus cortes, qué hace con una
+ * entrada, los paquetes que guarda y los de zonas. `handle` atiende lo que empieza por `/v1/`.
  */
-export async function openApp() {
+export function fakeNode() {
   const node = {
     cuts: {},
     deliver: undefined,
@@ -61,6 +61,65 @@ export async function openApp() {
     packs: new Map(),
   };
   const requests = [];
+  const handle = async (req, res) => {
+    const path = req.url ?? "/";
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const bytes = Buffer.concat(chunks);
+    const name = path.split("/").at(-1);
+    if (path.startsWith("/v1/zones/packs/")) {
+      requests.push({ path });
+      const pack = node.packs.get(path);
+      if (pack === undefined) return void refuse(404, "E_NOT_FOUND")(res);
+      res.writeHead(200, { "content-type": "application/octet-stream" }).end(pack);
+      return;
+    }
+    if (path.startsWith("/v1/invites/")) {
+      requests.push({ path, method: req.method });
+      if (req.method === "PUT") {
+        if (node.store !== undefined) return void node.store(res);
+        node.boxes.set(name, bytes);
+        res.writeHead(204).end();
+      } else if (node.boxes.has(name)) {
+        const type = { "content-type": "application/octet-stream" };
+        res.writeHead(200, type).end(node.boxes.get(name));
+      } else refuse(404, "E_NOT_FOUND")(res);
+      return;
+    }
+    const body = bytes.toString();
+    requests.push({ path, body });
+    if (path === "/v1/list/entries") {
+      node.deliver(res, body);
+      return;
+    }
+    const cut = node.cuts[name];
+    if (cut === undefined) refuse(404, "E_NOT_FOUND")(res);
+    else json(res, 200, JSON.stringify(cut));
+  };
+  return { node, requests, handle };
+}
+
+/** Una huella simulada, que siempre dice que sí. */
+export async function virtualPasskey(context, tab) {
+  const cdp = await context.newCDPSession(tab);
+  await cdp.send("WebAuthn.enable");
+  await cdp.send("WebAuthn.addVirtualAuthenticator", {
+    options: {
+      protocol: "ctap2",
+      ctap2Version: "ctap2_1",
+      transport: "internal",
+      hasResidentKey: true,
+      hasUserVerification: true,
+      hasPrf: true,
+      isUserVerified: true,
+      automaticPresenceSimulation: true,
+    },
+  });
+}
+
+/** Abre la app con un nodo de mentira. */
+export async function openApp() {
+  const { node, requests, handle } = fakeNode();
   const server = createServer(async (req, res) => {
     const path = req.url ?? "/";
     if (path === "/") {
@@ -68,38 +127,7 @@ export async function openApp() {
       return;
     }
     if (path.startsWith("/v1/")) {
-      const chunks = [];
-      for await (const chunk of req) chunks.push(chunk);
-      const bytes = Buffer.concat(chunks);
-      const name = path.split("/").at(-1);
-      if (path.startsWith("/v1/zones/packs/")) {
-        requests.push({ path });
-        const pack = node.packs.get(path);
-        if (pack === undefined) return void refuse(404, "E_NOT_FOUND")(res);
-        res.writeHead(200, { "content-type": "application/octet-stream" }).end(pack);
-        return;
-      }
-      if (path.startsWith("/v1/invites/")) {
-        requests.push({ path, method: req.method });
-        if (req.method === "PUT") {
-          if (node.store !== undefined) return void node.store(res);
-          node.boxes.set(name, bytes);
-          res.writeHead(204).end();
-        } else if (node.boxes.has(name)) {
-          const type = { "content-type": "application/octet-stream" };
-          res.writeHead(200, type).end(node.boxes.get(name));
-        } else refuse(404, "E_NOT_FOUND")(res);
-        return;
-      }
-      const body = bytes.toString();
-      requests.push({ path, body });
-      if (path === "/v1/list/entries") {
-        node.deliver(res, body);
-        return;
-      }
-      const cut = node.cuts[name];
-      if (cut === undefined) refuse(404, "E_NOT_FOUND")(res);
-      else json(res, 200, JSON.stringify(cut));
+      await handle(req, res);
       return;
     }
     if (!FILE.test(path)) {
@@ -125,20 +153,7 @@ export async function openApp() {
     const context = await browser.newContext();
     const tab = await context.newPage();
     tab.setDefaultTimeout(60_000);
-    const cdp = await context.newCDPSession(tab);
-    await cdp.send("WebAuthn.enable");
-    await cdp.send("WebAuthn.addVirtualAuthenticator", {
-      options: {
-        protocol: "ctap2",
-        ctap2Version: "ctap2_1",
-        transport: "internal",
-        hasResidentKey: true,
-        hasUserVerification: true,
-        hasPrf: true,
-        isUserVerified: true,
-        automaticPresenceSimulation: true,
-      },
-    });
+    await virtualPasskey(context, tab);
     // Las passkeys necesitan un nombre, no una IP.
     await tab.goto(`http://localhost:${server.address().port}/`);
     await tab.waitForFunction(() => window.loadMembership !== undefined);

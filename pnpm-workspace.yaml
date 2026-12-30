@@ -6,3 +6,6 @@ packages:
 peerDependencyRules:
   allowedVersions:
     "openapi-typescript>typescript": "6"
+# Next trae `sharp`, una biblioteca nativa para achicar imágenes. No se usa (F1-T19).
+ignoredOptionalDependencies:
+  - sharp

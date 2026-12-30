@@ -26,17 +26,27 @@ const TEXT_ATTRIBUTES =
   "JSXAttribute[name.name=/^(aria-(label|description|placeholder|roledescription|valuetext)|title|alt|placeholder|label|error)$/]";
 const TEXT_MESSAGE = "Texto fijo en un componente: ponlo en @social/i18n, en español e inglés.";
 const LITERALS = ":matches(Literal[value=/\\p{L}/u], TemplateLiteral)";
-/** Lo que puede haber entre el JSX y el texto: `{a ? "Sí" : "No"}`, `{a && "Sí"}`. */
-const BRANCH = ":matches(ConditionalExpression, LogicalExpression)";
+/** Lo que puede haber entre el JSX y el texto: `{a ? "Sí" : "No"}`, `{a && "Sí"}`, `{"Hola " + a}`. */
+const BRANCH = ":matches(ConditionalExpression, LogicalExpression, BinaryExpression[operator='+'])";
+/** Hasta tres, uno dentro de otro. */
+const PATHS = [
+  "",
+  `${BRANCH} > `,
+  `${BRANCH} > ${BRANCH} > `,
+  `${BRANCH} > ${BRANCH} > ${BRANCH} > `,
+];
 
-/** Ningún texto fijo en componentes (docs/12, F1-T16). */
+/**
+ * Ningún texto fijo en componentes (docs/12, F1-T16). No ve el texto que llega en una constante,
+ * en una llamada o en una propiedad propia con otro nombre: eso queda a la revisión.
+ */
 const NO_FIXED_TEXT = [
   "JSXText[value=/\\p{L}/u]",
-  `:matches(JSXElement, JSXFragment) > JSXExpressionContainer > ${LITERALS}`,
-  `:matches(JSXElement, JSXFragment) > JSXExpressionContainer > ${BRANCH} > ${LITERALS}`,
   `${TEXT_ATTRIBUTES} > ${LITERALS}`,
-  `${TEXT_ATTRIBUTES} > JSXExpressionContainer > ${LITERALS}`,
-  `${TEXT_ATTRIBUTES} > JSXExpressionContainer > ${BRANCH} > ${LITERALS}`,
+  ...PATHS.flatMap((path) => [
+    `:matches(JSXElement, JSXFragment) > JSXExpressionContainer > ${path}${LITERALS}`,
+    `${TEXT_ATTRIBUTES} > JSXExpressionContainer > ${path}${LITERALS}`,
+  ]),
 ].map((selector) => ({ selector, message: TEXT_MESSAGE }));
 
 export default [
@@ -68,7 +78,8 @@ export default [
     },
   },
   {
-    files: ["**/src/**/*.tsx"],
+    files: ["**/*.tsx"],
+    ignores: ["**/test/**"],
     rules: { "no-restricted-syntax": ["error", ...NO_FIXED_TEXT] },
   },
   {

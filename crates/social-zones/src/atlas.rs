@@ -46,6 +46,12 @@ impl Atlas {
         self.manifest.catalog
     }
 
+    /// El índice, con las fuentes que hay que citar.
+    #[must_use]
+    pub fn manifest(&self) -> &Manifest {
+        &self.manifest
+    }
+
     /// Paquete que hay que descargar para resolver `here`. Pedirlo dice en qué región del
     /// tamaño de un área metropolitana está. Si la región no tiene paquete no se pide nada.
     #[must_use]

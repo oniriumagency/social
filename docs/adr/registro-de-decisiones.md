@@ -847,3 +847,26 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
   - `LevelBadge` muestra el nivel, pero si se enseña al público sigue abierto (`15` D-14).
   - Al publicar la app hay que incluir el aviso de la licencia de la letra.
 - **Invariantes y amenazas.** I-2: ni la cabecera ni los componentes reciben coordenadas. I-5: la insignia solo recibe el nivel. I-6: una prueba en Chromium falla si la página pide algo a otro servidor.
+
+## ADR-050. La bienvenida: la zona se busca en el dispositivo y la web sigue cerrada hasta tener Tor
+
+- **Fecha y estado.** 2026-12-29. Propuesta; se acepta al fusionar. Tarea relacionada: F1-T19.
+- **Contexto.** La bienvenida une lo que ya había: invitación (ADR-045 a 047), llaves (ADR-040), alta (ADR-043) y zonas (ADR-048). La comparten la web y el escritorio. El `07` §4 decía que elegir la zona a mano usa `GET /v1/zones/search`.
+- **Decisión.**
+  1. **Las pantallas están en `packages/app/src/welcome/`.** `apps/web` solo arranca, dice con qué red habla y sirve archivos.
+  2. **La zona se busca por nombre en el dispositivo.** La app baja la lista entera, la comprueba con la huella del catálogo y busca ahí. Preguntar por un nombre diría al servidor qué zona le interesa a cada persona.
+  3. **La web sirve ella misma los archivos del catálogo,** copiados de `data/zones` al compilar.
+  4. **La pantalla sale de lo guardado.** Desde que la cuenta está protegida, se puede cerrar la página y seguir después. Antes no hay nada guardado, y se empieza de nuevo.
+  5. **Las 24 palabras se comprueban** pidiendo cuatro al azar. No pasan por el estado de React ni se guardan: se escriben en la página y se borran al salir de la pantalla (I-3).
+  6. **La zona elegida se guarda en el dispositivo.** No se publica hasta que la persona publica algo.
+  7. **La web está cerrada fuera de `localhost`.** Inscribirse sin Tor diría desde dónde (ADR-032), y Tor en la web es F1-T34. Mientras tanto, solo en desarrollo, la web da paso a la entrada del nodo del mismo equipo y no escucha en la red.
+  8. **Las llaves públicas de la red se fijan al compilar,** con variables `NEXT_PUBLIC_…`. Pedirlas a un servidor no protegería de él.
+  9. **El color guardado lo pone `theme.js` antes de pintar.** Es un archivo y no un script en línea, por la CSP de `10`.
+  10. **Next.js 16 sin telemetría, sin optimizador de imágenes** (no se instala `sharp`) y sin escribir instrucciones para agentes.
+- **Descartado.** `GET /v1/zones/search` desde la app. Una ruta de la web que haga de intermediaria con el nodo en producción: vería la dirección de quien se inscribe (I-4).
+- **Consecuencias.**
+  - La lista de zonas pesa unos cientos de KB, que se bajan una vez al elegir.
+  - La web incluye en `licenses.txt` la licencia de la letra (ADR-049) y la del mapa.
+  - Preguntar si se quiere seguir a quien invitó queda para F1-T21, cuando se pueda seguir. Publicar la autorización del navegador en la pasarela queda para F1-T20, con la primera publicación.
+  - Las cabeceras de la web segura son F1-T22.
+- **Invariantes y amenazas.** I-2, I-3 e I-6: la prueba en Chromium falla si sale una coordenada, una palabra o una petición a otro servidor. I-4: puntos 2 y 7.
