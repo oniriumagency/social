@@ -165,7 +165,7 @@ Conclusión: la red comunitaria sola no garantiza los datos en sus primeras etap
 
 **Política**
 
-1. **Copia ancla.** Toda la media tiene siempre una copia en almacenamiento de objetos operado por el proyecto. Es la fuente de verdad de durabilidad.
+1. **Copia ancla.** Toda la media tiene siempre una copia operada por el proyecto: en la alfa, una carpeta de la pasarela (ADR-053); después, almacenamiento de objetos. Es la fuente de verdad de durabilidad.
 2. **Réplicas comunitarias.** Objetivo de 3 réplicas por fragmento, repartidas en nodos de redes distintas.
 3. **Reparación.** Cuando un nodo falla auditorías o desaparece, el coordinador reasigna sus fragmentos desde la copia ancla.
 4. **Retirada del ancla.** Solo en F5, y solo si la disponibilidad medida de las réplicas comunitarias supera el objetivo durante 90 días. Entonces se introduce codificación de borrado.

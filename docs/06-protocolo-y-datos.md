@@ -126,8 +126,8 @@ Sin sesiones ni cookies. Toda escritura es un evento firmado. Las lecturas de co
 | `GET /v1/zones/open` | Todas las zonas en las que se puede publicar (`07` R5). |
 | `GET /v1/zones/{id}` | Zona, ancestros e intervalo de actividad. |
 | `GET /v1/zones/packs/{catalog}/{celda_h3}.bin` | Paquete de catálogo (estático, por CDN). |
-| `POST /v1/media` | Inicia una subida; devuelve URL prefirmada. |
-| `POST /v1/media/{cid}/complete` | Cierra y valida la subida. |
+| `PUT /v1/media/{cid}` | Sube una imagen; se revisa antes de guardarla (§7). |
+| `GET /v1/media/{cid}` | Una imagen que usa alguna publicación. |
 | `GET /v1/stream` (WebSocket) | Suscripción a zonas e hilos. |
 | `GET /v1/info` | Versión de protocolo, llaves del registro, límites, versión de catálogo. |
 
@@ -135,6 +135,7 @@ Sin sesiones ni cookies. Toda escritura es un evento firmado. Las lecturas de co
 - **Errores:** `{ "error": { "code": "E_SIG_INVALID", "message": "..." } }` con códigos estables enumerados en `social-core` (`ErrorCode`). Envoltura (pasos 1 a 4): `E_EVENT_TOO_LARGE`, `E_JSON_INVALID`, `E_JSON_DUPLICATE_KEY`, `E_JSON_FLOAT`, `E_JSON_NULL`, `E_JSON_INT_RANGE`, `E_JSON_NOT_CANONICAL`, `E_SCHEMA`, `E_UNKNOWN_FIELD`, `E_VERSION_UNSUPPORTED`, `E_PUBKEY_INVALID`, `E_ID_MISMATCH`, `E_SIG_INVALID`. Lista (§11): `E_ENTRY_TOO_LARGE`, `E_ENTRY_WINDOW`, `E_WITNESS_SET_UNKNOWN`, `E_WITNESS_QUORUM`, `E_WITNESS_SET_SUCCESSOR`, `E_CUT_CONTINUITY`, `E_CUT_GROUP`, `E_CUT_TOO_SMALL`, `E_CUT_STALE`. Invitaciones (§11.11): `E_INVITE_CODE`. Lista, reglas que necesitan la lista entera (`social-registry`, `RuleCode`): `E_PROOF_UNAVAILABLE`, `E_PROOF_MISSING`, `E_PROOF_INVALID`, `E_LIST_INCOMPLETE`, `E_CODE_USED`, `E_KEY_INACTIVE`, `E_ROTATION_REJECTED`, `E_RENEWAL_ORDER`, `E_EPOCH_ORDER`, `E_NOT_WITNESS`, `E_CLASS_NOT_ACCEPTED`, `E_WITNESS_SET_RETIRED`, `E_DIGEST_MISMATCH`.
 - **Códigos propios de la pasarela** (no son de la validación universal): `E_NOT_FOUND` (404, la ruta no existe, o el evento no está o se borró), `E_METHOD_NOT_ALLOWED` (405), `E_INTERNAL` (500, sin detalle en la respuesta), `E_CLOCK_SKEW` (400, paso 7: `created_at` a más de 10 minutos del reloj) y `E_KIND_NOT_ACCEPTED` (400, `auth.request`, que no se guarda ni se reenvía). Los códigos del núcleo salen con 400, salvo `E_EVENT_TOO_LARGE`, que sale con 413 (confirmado en F1-T03 con todos los vectores dorados por HTTP). Ningún código propio coincide con uno del núcleo, y una prueba lo comprueba. `E_LEVEL_UNAVAILABLE` (503): no se pudo consultar la lista pública (§11.9) y sin ella el evento no tiene nivel suficiente; vale reintentar con el mismo evento. `E_ZONE_UNKNOWN` (400): la zona de la publicación no está en el catálogo de esta pasarela. `E_QUERY_INVALID` (400): faltan parámetros de una consulta o no se entienden; el mensaje no los repite.
 - **`POST /v1/events`** (F1-T03). El cuerpo son los bytes canónicos del evento. Se lee como mucho un byte más que el límite; un cuerpo que se corta a medias da `E_JSON_INVALID` (400), no `E_EVENT_TOO_LARGE`. Orden: validación universal (pasos 1 a 6 y límites del tipo), primero solo con las llaves y, si falla en los pasos 5 o 6, otra vez con las delegaciones y atestaciones vigentes en `created_at` (ADR-026); paso 7; tipos efímeros. Responde `201` con `{"id": "..."}` si el evento es nuevo y `200` con el mismo cuerpo si ya estaba. Los límites de frecuencia (paso 8) llegan con F1-T14. Las llaves del registro y de los operadores salen de la configuración (`SOCIAL_REGISTRY_KEYS`, `SOCIAL_OPERATOR_KEYS`).
+- **Códigos de las imágenes** (F1-T12, §7): `E_AUTH_INVALID` (401, el permiso de subida falta, caducó o no es para esa imagen), `E_MEDIA_FORMAT`, `E_MEDIA_CORRUPT`, `E_MEDIA_TOO_LARGE`, `E_MEDIA_DIMENSIONS` y `E_MEDIA_METADATA` (la imagen no cumple §7), `E_MEDIA_MISMATCH` (400, los bytes no son los de ese `cid`), `E_MEDIA_MISSING` (400, la publicación usa una imagen que no se ha subido) y `E_MEDIA_UNAVAILABLE` (503).
 - **`GET /v1/events/{id}`** (F1-T17) devuelve los bytes exactos que se recibieron. Un evento con lápida (§5) ya no se sirve.
 - **`GET /v1/info`** devuelve `gateway_version`, `protocol_versions` (las versiones que acepta), `registry_keys` (las de `SOCIAL_REGISTRY_KEYS`; vacía si no hay), `limits` (`max_event_bytes`, `max_tags`) y `catalog_version` (ausente hasta el catálogo v0, F1-T06).
 - **`GET /v1/feed`** (F1-T08) devuelve `events`, una lista de textos, y `next`, el cursor de la página siguiente, ausente en la última. Cada texto son los bytes exactos de un evento, para que el cliente compruebe la firma sin volver a serializarlo. Solo trae publicaciones raíz sin borrar, de la más nueva a la más vieja. `limit` va de 1 a 50 (30 por omisión), y una página se corta antes si pasa de 256 KiB. Una zona que no está en el catálogo da `E_NOT_FOUND`.
@@ -147,10 +148,15 @@ Sin sesiones ni cookies. Toda escritura es un evento firmado. Las lecturas de co
 
 ## 7. Media
 
-1. El cliente recodifica la imagen, **elimina todos los metadatos (EXIF, XMP, IPTC)**, calcula `cid = "b3_" + base32(BLAKE3(bytes))` y sube.
-2. La pasarela verifica tipo real, tamaño, dimensiones y ausencia de metadatos; rechaza si falla. Vuelve a comprobar el `cid`.
+1. El cliente **elimina todos los metadatos (EXIF, XMP, IPTC, perfil de color, miniaturas)** sin avisar ni pedir nada, calcula `cid = "b3_" + base32(BLAKE3(bytes))` y sube. Quien elige una foto no ve ningún error porque tenga metadatos. Solo vuelve a comprimirla si hace falta girarla, reducirla, convertirla o ajustar el color.
+2. La pasarela comprueba el `cid`, el tipo real, el tamaño, las dimensiones y la ausencia de metadatos, y abre la imagen entera en un proceso aparte, todo **antes de guardarla**. Si algo falla, la rechaza. Es una segunda barrera para otros clientes: no limpia por nadie, porque la ubicación ya habría salido del dispositivo.
 3. Límites iniciales: imágenes JPEG, PNG o WebP de hasta 5 MB y 4096 px por lado. Vídeo fuera de la versión 1.
-4. En F3 la media se cifra y se replica (`08`).
+4. **Qué es una imagen limpia:** la que no cambia ni un byte al pasarla por la limpieza de `social-media`, que solo deja las partes del formato necesarias para verla. Cliente y pasarela usan el mismo código.
+5. **Permiso de subida.** `PUT /v1/media/{cid}` lleva `Authorization: Social <evento>`, con un `auth.request` firmado por el dispositivo: `purpose` es `media_upload`, `nonce` es el BLAKE3 del archivo en hexadecimal y `created_at` está a 60 segundos del reloj como mucho. Vale solo para esa imagen y exige nivel 2. Se comprueba antes de leer el cuerpo.
+6. La respuesta es siempre `204`, esté o no guardada ya la imagen: no dice si otra persona la subió antes. La pasarela no guarda quién sube cada imagen.
+7. Una publicación solo puede usar imágenes ya subidas (`E_MEDIA_MISSING`). Una imagen solo se sirve si la usa una publicación sin borrar, y la que nadie usa se borra un día después de la última subida.
+8. En la alfa se guardan en una carpeta de la pasarela, `SOCIAL_MEDIA_DIR` (ADR-053). Sin ella, la pasarela no admite imágenes (`E_MEDIA_UNAVAILABLE`).
+9. En F3 la media se cifra y se replica (`08`).
 
 ## 8. Límites de frecuencia
 
@@ -173,7 +179,7 @@ Por IP se limita solo en memoria, con un hash con sal que rota cada hora. Nunca 
 
 Esquema orientativo. Las migraciones reales viven en `services/gateway/migrations` (F1-T02) y añaden comprobaciones de longitud de identificadores (32 bytes) y de rango. La tabla `challenges` y la columna `accounts.trust_score` llegan con F2-T24, en una migración nueva (I-14).
 
-El esquema de abajo ya incluye los cambios de F1-T03 (ADR-026): `events.raw` es `bytea` con los bytes exactos recibidos, porque `jsonb` reordena claves y espacios y rechaza `\u0000`, que el protocolo admite; `device_grants` guarda el historial, con `granted_at` en la clave, porque cuenta la delegación vigente en `created_at` (§4); y `attestations` guarda el historial de atestaciones, solo con el nivel (I-5). También incluye `posts.level` y su índice por fecha (F1-T08, ADR-051). Si dos atestaciones se solapan, cuenta la de `valid_from` mayor (§3, paso 6; ADR-027).
+El esquema de abajo ya incluye los cambios de F1-T03 (ADR-026): `events.raw` es `bytea` con los bytes exactos recibidos, porque `jsonb` reordena claves y espacios y rechaza `\u0000`, que el protocolo admite; `device_grants` guarda el historial, con `granted_at` en la clave, porque cuenta la delegación vigente en `created_at` (§4); y `attestations` guarda el historial de atestaciones, solo con el nivel (I-5). También incluye `posts.level` y su índice por fecha (F1-T08, ADR-051), y las tablas `media` y `post_media` (F1-T12, ADR-053). Si dos atestaciones se solapan, cuenta la de `valid_from` mayor (§3, paso 6; ADR-027).
 
 ```sql
 CREATE TABLE events (
@@ -247,6 +253,17 @@ CREATE TABLE post_zones (
   post_id    bytea  NOT NULL,
   PRIMARY KEY (zone_id, created_at, post_id)
 ) PARTITION BY RANGE (created_at);         -- particiones mensuales
+
+CREATE TABLE media (                     -- el archivo va en SOCIAL_MEDIA_DIR; no dice quién lo subió
+  cid text PRIMARY KEY, type text NOT NULL, width int NOT NULL, height int NOT NULL,
+  bytes int NOT NULL, uploaded_at bigint NOT NULL   -- la última subida
+);
+
+CREATE TABLE post_media (                -- hasta 4 por publicación, en su orden
+  post_id bytea NOT NULL REFERENCES posts(id), position smallint NOT NULL,
+  cid text NOT NULL REFERENCES media(cid),
+  PRIMARY KEY (post_id, position)
+);
 
 CREATE TABLE follows (
   follower bytea NOT NULL, followee bytea NOT NULL, since bigint NOT NULL,

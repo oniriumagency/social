@@ -10,6 +10,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde_json::json;
 use social_core::{CoreError, ErrorCode};
+use social_media::MediaError;
 use utoipa::openapi::schema::{ObjectBuilder, Type};
 use utoipa::openapi::{RefOr, Schema};
 use utoipa::{PartialSchema, ToSchema};
@@ -35,6 +36,16 @@ pub enum ApiCode {
     ZoneUnknown,
     /// Los parámetros de una consulta no se entienden.
     QueryInvalid,
+    /// Una imagen que no vale.
+    Media(MediaError),
+    /// El `cid` no es el del archivo que llegó.
+    MediaMismatch,
+    /// La publicación usa una imagen que no se ha subido, o que ya se borró.
+    MediaMissing,
+    /// Esta pasarela no guarda imágenes.
+    MediaUnavailable,
+    /// Falta el `auth.request`, o no es para esta petición.
+    AuthInvalid,
 }
 
 impl ApiCode {
@@ -48,6 +59,15 @@ impl ApiCode {
         Self::LevelUnavailable,
         Self::ZoneUnknown,
         Self::QueryInvalid,
+        Self::Media(MediaError::Format),
+        Self::Media(MediaError::Corrupt),
+        Self::Media(MediaError::TooLarge),
+        Self::Media(MediaError::Dimensions),
+        Self::Media(MediaError::Metadata),
+        Self::MediaMismatch,
+        Self::MediaMissing,
+        Self::MediaUnavailable,
+        Self::AuthInvalid,
     ];
 
     /// Código estable en el cable.
@@ -62,21 +82,33 @@ impl ApiCode {
             Self::LevelUnavailable => "E_LEVEL_UNAVAILABLE",
             Self::ZoneUnknown => "E_ZONE_UNKNOWN",
             Self::QueryInvalid => "E_QUERY_INVALID",
+            Self::Media(err) => err.code(),
+            Self::MediaMismatch => "E_MEDIA_MISMATCH",
+            Self::MediaMissing => "E_MEDIA_MISSING",
+            Self::MediaUnavailable => "E_MEDIA_UNAVAILABLE",
+            Self::AuthInvalid => "E_AUTH_INVALID",
         }
     }
 
     /// Estado HTTP que acompaña al código.
     pub const fn status(self) -> StatusCode {
         match self {
-            Self::Core(ErrorCode::EventTooLarge) => StatusCode::PAYLOAD_TOO_LARGE,
+            Self::Core(ErrorCode::EventTooLarge) | Self::Media(MediaError::TooLarge) => {
+                StatusCode::PAYLOAD_TOO_LARGE
+            }
             Self::Core(_) => StatusCode::BAD_REQUEST,
             Self::NotFound => StatusCode::NOT_FOUND,
             Self::MethodNotAllowed => StatusCode::METHOD_NOT_ALLOWED,
             Self::Internal => StatusCode::INTERNAL_SERVER_ERROR,
-            Self::ClockSkew | Self::KindNotAccepted | Self::ZoneUnknown | Self::QueryInvalid => {
-                StatusCode::BAD_REQUEST
-            }
-            Self::LevelUnavailable => StatusCode::SERVICE_UNAVAILABLE,
+            Self::ClockSkew
+            | Self::KindNotAccepted
+            | Self::ZoneUnknown
+            | Self::QueryInvalid
+            | Self::Media(_)
+            | Self::MediaMismatch
+            | Self::MediaMissing => StatusCode::BAD_REQUEST,
+            Self::AuthInvalid => StatusCode::UNAUTHORIZED,
+            Self::LevelUnavailable | Self::MediaUnavailable => StatusCode::SERVICE_UNAVAILABLE,
         }
     }
 }
@@ -160,6 +192,12 @@ impl From<CoreError> for ApiError {
     fn from(err: CoreError) -> Self {
         // El detalle del núcleo solo nombra campos (ver `CoreError`).
         Self::new(ApiCode::Core(err.code), err.detail)
+    }
+}
+
+impl From<MediaError> for ApiError {
+    fn from(err: MediaError) -> Self {
+        Self::new(ApiCode::Media(err), "la imagen no se puede publicar")
     }
 }
 

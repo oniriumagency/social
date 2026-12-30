@@ -5,7 +5,7 @@
 - **Fase actual:** F1 — Core social (alfa cerrada por invitación). G0 aprobada el 2026-12-11 (`G0-informe.md`).
 - **Siguiente compuerta:** G1
 - **País del piloto:** Colombia. Ciudad: Bogotá (D-01, confirmada el 2026-11-24)
-- **Última actualización:** 2026-12-30 (F1-T05 en revisión)
+- **Última actualización:** 2026-12-30 (F1-T12 en revisión)
 
 ## Estados
 
@@ -56,14 +56,14 @@
 | F1-T02 | Base de datos | hecha | Claude Code | PR #29 | 2026-12-12 |
 | F1-T03 | Ingesta | hecha | Claude Code | PR #30 | 2026-12-14 |
 | F1-T04 | Protocolo de verificación descentralizada | hecha (el formato de la lista de emisores espera a D-23) | Claude Code | [#32](https://github.com/oniriumagency/social/pull/32), [#33](https://github.com/oniriumagency/social/pull/33), [#34](https://github.com/oniriumagency/social/pull/34) | 2026-12-26 |
-| F1-T05 | Delegación de dispositivos | en revisión | Claude Code | `tarea/F1-T05-delegacion-de-dispositivos` (ADR-052) | 2026-12-30 |
+| F1-T05 | Delegación de dispositivos | hecha | Claude Code | [#59](https://github.com/oniriumagency/social/pull/59) | 2026-12-30 |
 | F1-T06 | Catálogo de zonas v0 | hecha | Claude Code | [#53](https://github.com/oniriumagency/social/pull/53), [#54](https://github.com/oniriumagency/social/pull/54) | 2026-12-29 |
 | F1-T07 | `social-zones` | hecha | Claude Code | [#55](https://github.com/oniriumagency/social/pull/55) | 2026-12-29 |
 | F1-T08 | Feed por zona | hecha | Claude Code | [#58](https://github.com/oniriumagency/social/pull/58) | 2026-12-30 |
 | F1-T09 | Hilos, republicaciones y borrado | pendiente | | | |
 | F1-T10 | Seguimiento, reacciones y perfil | pendiente | | | |
 | F1-T11 | Niveles altos por puntuación | pendiente | | | |
-| F1-T12 | Media v0 | pendiente | | | |
+| F1-T12 | Media v0 | en revisión | Claude Code | `tarea/F1-T12-media` (ADR-053) | 2026-12-30 |
 | F1-T13 | Tiempo real | pendiente | | | |
 | F1-T14 | Límites de frecuencia | pendiente | | | |
 | F1-T15 | Moderación v0 | pendiente | | | |

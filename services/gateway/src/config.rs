@@ -23,6 +23,9 @@ pub const ENV_OPERATOR_KEYS: &str = "SOCIAL_OPERATOR_KEYS";
 /// (`SOCIAL_REGISTRY_LEVELS`). Vacía, la pasarela no
 /// puede saber ningún nivel y pide reintentar (`E_LEVEL_UNAVAILABLE`).
 pub const ENV_REGISTRY_LEVELS: &str = "SOCIAL_REGISTRY_LEVELS";
+/// Carpeta donde se guardan las imágenes (`SOCIAL_MEDIA_DIR`). Vacía, la pasarela no las
+/// acepta (`E_MEDIA_UNAVAILABLE`).
+pub const ENV_MEDIA_DIR: &str = "SOCIAL_MEDIA_DIR";
 /// Máximo de llaves por lista.
 const MAX_KEYS: usize = 16;
 
@@ -57,6 +60,8 @@ pub struct Config {
     pub operator_keys: Vec<[u8; 32]>,
     /// Archivo del servicio de este equipo que da el nivel de una cuenta.
     pub registry_levels: Option<PathBuf>,
+    /// Carpeta de las imágenes.
+    pub media_dir: Option<PathBuf>,
 }
 
 /// Error de configuración, con un código estable.
@@ -135,16 +140,17 @@ impl Config {
 
         let registry_keys = parse_keys(get(ENV_REGISTRY_KEYS), ENV_REGISTRY_KEYS)?;
         let operator_keys = parse_keys(get(ENV_OPERATOR_KEYS), ENV_OPERATOR_KEYS)?;
-        let registry_levels = get(ENV_REGISTRY_LEVELS)
-            .map(|v| {
-                Some(PathBuf::from(v.trim()))
-                    .filter(|path| path.is_absolute())
-                    .ok_or(ConfigError {
-                        var: ENV_REGISTRY_LEVELS,
-                        expected: "la ruta completa de un archivo",
-                    })
-            })
-            .transpose()?;
+        let path = |var, expected| {
+            get(var)
+                .map(|v| {
+                    Some(PathBuf::from(v.trim()))
+                        .filter(|path| path.is_absolute())
+                        .ok_or(ConfigError { var, expected })
+                })
+                .transpose()
+        };
+        let registry_levels = path(ENV_REGISTRY_LEVELS, "la ruta completa de un archivo")?;
+        let media_dir = path(ENV_MEDIA_DIR, "la ruta completa de una carpeta")?;
 
         Ok(Self {
             bind,
@@ -154,6 +160,7 @@ impl Config {
             registry_keys,
             operator_keys,
             registry_levels,
+            media_dir,
         })
     }
 }

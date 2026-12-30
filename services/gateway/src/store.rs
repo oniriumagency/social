@@ -117,6 +117,8 @@ pub enum Stored {
     Known,
     /// No se guardó: es una publicación en una zona que no está en el catálogo.
     ZoneUnknown,
+    /// No se guardó: es una publicación con una imagen que no se ha subido.
+    MediaMissing,
 }
 
 /// Guarda un evento validado con sus bytes exactos y lo que se deduce de él: los feeds de una
@@ -150,8 +152,9 @@ pub async fn insert_event(
     }
     match event.kind() {
         "post.create" => {
-            if !insert_post(&mut tx, event, level).await? {
-                return Ok(Stored::ZoneUnknown);
+            let done = insert_post(&mut tx, event, level).await?;
+            if done != Stored::New {
+                return Ok(done);
             }
         }
         "device.grant" => insert_grant(&mut tx, event).await?,
@@ -162,12 +165,13 @@ pub async fn insert_event(
     Ok(Stored::New)
 }
 
-/// Proyecta una publicación (`docs/06` §9). Falso si su zona no está en el catálogo.
+/// Proyecta una publicación (`docs/06` §9), si su zona está en el catálogo y sus imágenes se
+/// han subido.
 async fn insert_post(
     tx: &mut PgConnection,
     event: &Event,
     level: Option<u8>,
-) -> Result<bool, DbError> {
+) -> Result<Stored, DbError> {
     let db = |e: sqlx::Error| DbError::from_sqlx("E_DB", &e);
     // La validación ya exigió estos campos y el nivel.
     let (post, level) = Post::of(event).zip(level).ok_or_else(incomplete)?;
@@ -179,7 +183,7 @@ async fn insert_post(
     .await
     .map_err(db)?;
     if !known {
-        return Ok(false);
+        return Ok(Stored::ZoneUnknown);
     }
     sqlx::query!(
         "INSERT INTO posts (id, account, zone_id, zone_mode, reply_to, root, lang, created_at, level)
@@ -197,6 +201,28 @@ async fn insert_post(
     .execute(&mut *tx)
     .await
     .map_err(db)?;
+    if !post.media.is_empty() {
+        // Quedan bloqueadas hasta el final: el borrado de huérfanas no se las puede llevar.
+        let found = sqlx::query_scalar!(
+            "SELECT cid FROM media WHERE cid = ANY($1) ORDER BY cid FOR KEY SHARE",
+            &post.media
+        )
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(db)?;
+        if !post.media.iter().all(|cid| found.contains(cid)) {
+            return Ok(Stored::MediaMissing);
+        }
+        sqlx::query!(
+            "INSERT INTO post_media (post_id, position, cid)
+             SELECT $1, (n - 1)::smallint, cid FROM unnest($2::text[]) WITH ORDINALITY AS m (cid, n)",
+            &event.id()[..],
+            &post.media
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(db)?;
+    }
     // Las respuestas no van a los feeds: se leen con su hilo.
     if post.root.is_none() {
         sqlx::query!(
@@ -214,7 +240,7 @@ async fn insert_post(
         .await
         .map_err(db)?;
     }
-    Ok(true)
+    Ok(Stored::New)
 }
 
 /// Guarda el permiso de un `device.grant` (ADR-052).
@@ -326,6 +352,7 @@ struct Post<'a> {
     lang: &'a str,
     reply_to: Option<Vec<u8>>,
     root: Option<Vec<u8>>,
+    media: Vec<String>,
 }
 
 impl<'a> Post<'a> {
@@ -342,6 +369,14 @@ impl<'a> Post<'a> {
             lang: content.get("lang")?.as_str()?,
             reply_to: id("reply_to")?,
             root: id("root")?,
+            media: match content.get("media") {
+                None => Vec::new(),
+                Some(list) => list
+                    .as_array()?
+                    .iter()
+                    .map(|cid| cid.as_str().map(str::to_owned))
+                    .collect::<Option<_>>()?,
+            },
         })
     }
 }

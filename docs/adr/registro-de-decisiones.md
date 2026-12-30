@@ -22,7 +22,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 - **Invariantes y amenazas.** Qué invariante o punto de `04` toca, si toca alguno.
 ```
 
-**Estado.** ADR-001 a ADR-015 salen de la auditoría del 2026-11-23 y el responsable los confirmó en la compuerta G0 el 2026-12-11, con dos notas: ADR-003 queda ligado a D-23 (el proveedor de documento candidato no tiene auditoría pública) y ADR-005 a D-20 (la llave del nodo de libp2p). ADR-016 a ADR-019 son decisiones del responsable del proyecto. ADR-020 y ADR-021 salen de F0-T06 y F0-T07 y los aceptó el responsable el 2026-11-24. ADR-022 y ADR-023 son decisiones del responsable del 2026-12-11 (D-19 y D-21). ADR-024 es una decisión del responsable del 2026-12-11 (D-22). ADR-025 sale de F1-T02 y lo aprobó el responsable el 2026-12-12. ADR-026 sale de F1-T03: el responsable aprobó el plan el 2026-12-12 y acepta al fusionar lo que el PR añadió. ADR-027 es una decisión del responsable del 2026-12-13 (D-25). ADR-028 y ADR-029 son decisiones del responsable del 2026-12-16; ADR-028 sustituye en parte a ADR-012 y amplía ADR-001. ADR-030, ADR-031 y ADR-032 salen de F1-T04: recogen decisiones del responsable del 2026-12-22 y añaden propuestas que cada uno señala; se aceptaron al fusionar su PR el 2026-12-23. ADR-033 sale de F1-T04 y se aceptó al fusionar su PR el 2026-12-26. ADR-034 sale de F1-T28: recoge una decisión del responsable del 2026-12-25 y se aceptó al fusionar su PR el 2026-12-26. ADR-035 sale de F1-T28 y se aceptó al fusionar su PR el 2026-12-26. ADR-036 a ADR-039 salen de F1-T28 y se aceptaron al fusionar sus PR el 2026-12-26. ADR-040 sale de F1-T18: recoge una decisión del responsable del 2026-12-26 y se aceptó al fusionar su PR ese día. ADR-041 sale de F1-T29 y se aceptó al fusionar su PR el 2026-12-26. ADR-042 sale de F1-T29 y se aceptó al fusionar su PR el 2026-12-26. ADR-043 sale de F1-T29 y se aceptó al fusionar su PR el 2026-12-26, con el cambio al punto 10 de ADR-030. ADR-044 sale de F1-T29 y se aceptó al fusionar su PR el 2026-12-26. ADR-045 a ADR-047 salen de F1-T30 y se aceptaron al fusionar sus PR el 2026-12-27. ADR-048 sale de F1-T06: recoge decisiones del responsable del 2026-12-28 y el resto se acepta al fusionar su PR.
+**Estado.** ADR-001 a ADR-015 salen de la auditoría del 2026-11-23 y el responsable los confirmó en la compuerta G0 el 2026-12-11, con dos notas: ADR-003 queda ligado a D-23 (el proveedor de documento candidato no tiene auditoría pública) y ADR-005 a D-20 (la llave del nodo de libp2p). ADR-016 a ADR-019 son decisiones del responsable del proyecto. ADR-020 y ADR-021 salen de F0-T06 y F0-T07 y los aceptó el responsable el 2026-11-24. ADR-022 y ADR-023 son decisiones del responsable del 2026-12-11 (D-19 y D-21). ADR-024 es una decisión del responsable del 2026-12-11 (D-22). ADR-025 sale de F1-T02 y lo aprobó el responsable el 2026-12-12. ADR-026 sale de F1-T03: el responsable aprobó el plan el 2026-12-12 y acepta al fusionar lo que el PR añadió. ADR-027 es una decisión del responsable del 2026-12-13 (D-25). ADR-028 y ADR-029 son decisiones del responsable del 2026-12-16; ADR-028 sustituye en parte a ADR-012 y amplía ADR-001. ADR-030, ADR-031 y ADR-032 salen de F1-T04: recogen decisiones del responsable del 2026-12-22 y añaden propuestas que cada uno señala; se aceptaron al fusionar su PR el 2026-12-23. ADR-033 sale de F1-T04 y se aceptó al fusionar su PR el 2026-12-26. ADR-034 sale de F1-T28: recoge una decisión del responsable del 2026-12-25 y se aceptó al fusionar su PR el 2026-12-26. ADR-035 sale de F1-T28 y se aceptó al fusionar su PR el 2026-12-26. ADR-036 a ADR-039 salen de F1-T28 y se aceptaron al fusionar sus PR el 2026-12-26. ADR-040 sale de F1-T18: recoge una decisión del responsable del 2026-12-26 y se aceptó al fusionar su PR ese día. ADR-041 sale de F1-T29 y se aceptó al fusionar su PR el 2026-12-26. ADR-042 sale de F1-T29 y se aceptó al fusionar su PR el 2026-12-26. ADR-043 sale de F1-T29 y se aceptó al fusionar su PR el 2026-12-26, con el cambio al punto 10 de ADR-030. ADR-044 sale de F1-T29 y se aceptó al fusionar su PR el 2026-12-26. ADR-045 a ADR-047 salen de F1-T30 y se aceptaron al fusionar sus PR el 2026-12-27. ADR-048 sale de F1-T06: recoge decisiones del responsable del 2026-12-28 y el resto se aceptó al fusionar su PR ese día. Desde ADR-049, el estado va en cada ADR.
 
 | ADR | Decisión |
 | :-- | :-- |
@@ -74,6 +74,11 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 | 046 | El buzón de las invitaciones, y no dar niveles con la lista atrasada |
 | 047 | La app invita, inscribe y espera compañía antes del alta |
 | 048 | El catálogo de zonas: base mundial de Overture, licencia ODbL y huella en vez de firma |
+| 049 | El diseño de la app: mapa y globos, con cinco colores para escoger |
+| 050 | La bienvenida: la zona se busca en el dispositivo y la web sigue cerrada hasta tener Tor |
+| 051 | El feed por zona y las zonas que se abren por escalones |
+| 052 | Permisos de dispositivo que no dependen del orden de llegada |
+| 053 | Las imágenes pasan por la pasarela y se revisan antes de guardarlas |
 
 ---
 
@@ -896,7 +901,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 
 ## ADR-052. Permisos de dispositivo que no dependen del orden de llegada
 
-- **Fecha y estado.** 2026-12-30. Propuesta; se acepta al fusionar. Tarea relacionada: F1-T05.
+- **Fecha y estado.** 2026-12-30. Aceptada al fusionar (PR 59). Tarea relacionada: F1-T05.
 - **Contexto.** ADR-021 dice qué delegación cuenta en cada instante, pero no a qué delegaciones alcanza una revocación, ni qué pasa si dos `device.grant` del mismo dispositivo llevan el mismo segundo. Tampoco qué hace un almacén cuando la revocación llega antes que el permiso. Si cada participante lo resolviera a su manera, el mismo evento valdría en unos y en otros no.
 - **Decisión.**
   1. **Una revocación alcanza a todos los permisos de ese dispositivo fechados hasta ese segundo, incluido.** Si coinciden permiso y revocación, gana la revocación. Un permiso posterior autoriza de nuevo el dispositivo.
@@ -909,3 +914,27 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
   - La revocación no alcanza lo firmado con fecha anterior. En la pasarela, el reloj de la ingesta deja un margen de 10 minutos: durante ese tiempo, quien tenga el dispositivo aún puede publicar con fecha anterior. La solución completa es D-18, antes de F3.
   - Dar o quitar un permiso exige que la cuenta tenga nivel (`06` §3, paso 6), igual que publicar. El límite de cuántos permisos acepta cada cuenta llega con F1-T14.
 - **Invariantes y amenazas.** I-5: solo cuentas y llaves públicas. I-9: el permiso pasa la validación completa antes de guardarse, y solo lo firma la raíz.
+
+## ADR-053. Las imágenes pasan por la pasarela y se revisan antes de guardarlas
+
+- **Fecha y estado.** 2026-12-30. El responsable aprobó ese día el plan, con su migración, la biblioteca `image` y guardar las imágenes en una carpeta. El resto es propuesta y se acepta al fusionar. Precisa ADR-008. Tarea relacionada: F1-T12.
+- **Contexto.** `06` §7 preveía una URL prefirmada: el cliente subía la imagen al almacenamiento y la pasarela la revisaba después. Una foto con ubicación, enviada por otro cliente, llegaba a quedar en el disco. Además, hablar con un almacenamiento S3 exige firmas HMAC y TLS nuevos en la pasarela. El responsable pidió que nadie vea un error porque su foto lleve metadatos.
+- **Decisión.**
+  1. **La app limpia la foto en el dispositivo, sin avisar.** Quitar los metadatos no cambia la imagen. Solo se vuelve a comprimir si hay que girarla, reducirla, convertirla o ajustar el color.
+  2. **La pasarela no limpia: comprueba y rechaza.** Si limpiara ella, la ubicación ya habría salido del dispositivo (I-2, I-7).
+  3. **Una imagen está limpia si limpiarla no cambia ni un byte.** `social-media` recorre el archivo y solo deja pasar las partes de una lista. Lo desconocido no pasa. El mismo código corre en la app y en la pasarela.
+  4. **La imagen se sube por la pasarela,** que la revisa entera antes de escribirla en el disco.
+  5. **El permiso de subida es un `auth.request`** con el BLAKE3 del archivo en `nonce`. No cambia el protocolo, y un permiso visto por otro no sirve para otra imagen.
+  6. **La imagen se abre en un proceso aparte,** sin variables de entorno, con límite de tiempo y de memoria. Una imagen dañada a propósito no tumba la pasarela.
+  7. **Las imágenes se guardan en una carpeta,** con el `cid` como nombre. Pasar a un almacenamiento de objetos no cambia la API ni las publicaciones.
+  8. **No se guarda quién subió cada imagen,** y la respuesta no dice si ya estaba. Solo se sirve la que usa una publicación, y las sueltas se borran al día.
+- **Descartado.** Fiarse de que el navegador recodifique: Safari escribe EXIF al exportar. Que la pasarela recodifique: gasta más y pierde calidad, y el `cid` que firmó la persona dejaría de valer. Lista de metadatos prohibidos: se escapa el que no se conozca.
+- **Consecuencias.**
+  - `image` 0.25.10, solo con JPEG, PNG y WebP, trae 10 paquetes más. Se leyó su código antes de incluirla: no usan red, procesos ni variables de entorno, y no ejecutan nada al compilar. `unsafe` aparece sobre todo en instrucciones vectoriales; es otra razón para el punto 6.
+  - El proceso aparte corre con el mismo usuario que la pasarela: contiene fallos y consumo, no es una jaula. Aislarlo más es de F1-T27.
+  - Las copias de seguridad de la carpeta son cosa nuestra (F1-T27). Con más de una pasarela hará falta almacenamiento compartido.
+  - Un navegador que altera a propósito lo que se lee del lienzo no puede girar, reducir ni convertir fotos. En ese caso la app lo dice; las que solo hay que limpiar funcionan igual.
+  - Las animaciones no se admiten: un GIF queda como imagen fija.
+  - Faltan el límite de 40 al día (F1-T14), el bloqueo por hash (F1-T15), borrar la imagen con su publicación (F1-T09) y contar las de los perfiles (F1-T10).
+  - La migración no se aplica si ya hay publicaciones, porque no sabría qué imágenes usan. Todavía no hay ninguna.
+- **Invariantes y amenazas.** I-2 e I-7: puntos 1 a 4; una prueba en Chromium falla si la ubicación sale. I-4: la subida no registra la cuenta ni la dirección. I-9: la app comprueba que lo que baja corresponde a su `cid`.

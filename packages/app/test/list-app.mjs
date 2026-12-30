@@ -1,5 +1,5 @@
-// Un navegador de verdad (Chromium) con la app y un servidor de mentira, para probar la lista
-// y las zonas.
+// Un navegador de verdad (Chromium) con la app y un servidor de mentira, para probar la lista,
+// las zonas y las imágenes.
 
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -14,9 +14,11 @@ const FILE = /^\/(app|core)\/src\/(generated\/)?[a-z_]+\.(ts|js|wasm)$/;
 const page = `<!doctype html><meta charset="utf-8"><title>lista</title>
 <script type="importmap">{"imports":{
   "@social/core":"/core/src/index.ts","@social/core/membership":"/core/src/membership.ts",
-  "@social/core/zones":"/core/src/zones.ts"
+  "@social/core/zones":"/core/src/zones.ts","@social/core/images":"/core/src/images.ts"
 }}</script>
 <script type="module">
+  import { createGatewayClient } from "/app/src/client.ts";
+  import { prepareImage } from "/app/src/images.ts";
   import { createInvitations } from "/app/src/invitations.ts";
   import { createKeyring } from "/app/src/keyring.ts";
   import { createListMembership } from "/app/src/list.ts";
@@ -28,6 +30,8 @@ const page = `<!doctype html><meta charset="utf-8"><title>lista</title>
   window.invitations = (now, keys) => createInvitations({ ...node(now), ...keys });
   window.zones = (crowded) =>
     createZoneFinder({ baseUrl: location.origin, crowded: async () => crowded });
+  window.gateway = createGatewayClient({ baseUrl: location.origin });
+  window.prepareImage = prepareImage;
   window.loadMembership = loadMembership;
 </script>`;
 
@@ -50,7 +54,7 @@ export async function membershipVectors() {
 
 /**
  * Un nodo de mentira. `node` es lo que contesta en cada momento: sus cortes, qué hace con una
- * entrada, los paquetes que guarda y los de zonas. `handle` atiende lo que empieza por `/v1/`.
+ * entrada, los paquetes que guarda, los de zonas y las imágenes. `handle` atiende lo que empieza por `/v1/`.
  */
 export function fakeNode() {
   const node = {
@@ -59,6 +63,7 @@ export function fakeNode() {
     boxes: new Map(),
     store: undefined,
     packs: new Map(),
+    images: new Map(),
   };
   const requests = [];
   const handle = async (req, res) => {
@@ -72,6 +77,16 @@ export function fakeNode() {
       const pack = node.packs.get(path);
       if (pack === undefined) return void refuse(404, "E_NOT_FOUND")(res);
       res.writeHead(200, { "content-type": "application/octet-stream" }).end(pack);
+      return;
+    }
+    if (path.startsWith("/v1/media/")) {
+      requests.push({ path, method: req.method, permission: req.headers.authorization, bytes });
+      if (req.method === "PUT") {
+        node.images.set(name, bytes);
+        res.writeHead(204).end();
+      } else if (node.images.has(name)) {
+        res.writeHead(200, { "content-type": "image/png" }).end(node.images.get(name));
+      } else refuse(404, "E_NOT_FOUND")(res);
       return;
     }
     if (path.startsWith("/v1/invites/")) {

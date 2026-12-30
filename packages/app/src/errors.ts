@@ -64,3 +64,20 @@ export class KeyringError extends Error {
     this.code = code;
   }
 }
+
+/** Por qué no se pudo preparar una foto. Que lleve metadatos nunca es un motivo. */
+export type ImageCode =
+  /** El navegador no sabe abrirla. */
+  | "E_IMAGE_UNREADABLE"
+  /** El navegador altera los dibujos, y a esta foto hay que girarla, reducirla o convertirla. */
+  | "E_IMAGE_CANVAS_BLOCKED";
+
+export class ImageError extends Error {
+  readonly code: ImageCode;
+
+  constructor(code: ImageCode, cause?: unknown) {
+    super(code, cause === undefined ? undefined : { cause });
+    this.name = "ImageError";
+    this.code = code;
+  }
+}

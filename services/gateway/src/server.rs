@@ -26,6 +26,7 @@ pub(crate) fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(crate::feed::get_feed))
         .routes(routes!(crate::activity::get_open_zones))
         .routes(routes!(crate::activity::get_zone))
+        .routes(routes!(crate::media::put_media, crate::media::get_media))
 }
 
 /// Router de la API v1.

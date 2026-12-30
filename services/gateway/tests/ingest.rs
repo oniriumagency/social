@@ -128,6 +128,15 @@ async fn every_invalid_golden_vector_is_rejected_with_its_exact_code(pool: PgPoo
 #[sqlx::test]
 async fn every_valid_golden_vector_is_stored_once_with_its_exact_bytes(pool: PgPool) {
     let state = vector_state(&pool, 0).await;
+    // La imagen que usan los vectores, como si ya se hubiera subido.
+    sqlx::query(
+        "INSERT INTO media (cid, type, width, height, bytes, uploaded_at)
+         VALUES ($1, 'image/png', 1, 1, 1, 0)",
+    )
+    .bind(social_core::vectors::CID)
+    .execute(&pool)
+    .await
+    .unwrap();
     let s = suite("validation.json");
     let mut stored = 0;
     for vector in list(&s, "valid") {

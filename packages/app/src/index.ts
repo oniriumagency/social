@@ -1,7 +1,7 @@
 /**
  * @social/app: lo que comparten la web y el escritorio. De momento, el cliente de la
  * pasarela, la caché de lo consultado, las llaves de este navegador, el alta en la lista, las
- * invitaciones y la zona de la persona.
+ * invitaciones, la zona de la persona y las imágenes.
  */
 
 export { createGatewayClient } from "./client.ts";
@@ -13,9 +13,11 @@ export type {
   Info,
   Published,
 } from "./client.ts";
-export { GatewayError, KeyringError } from "./errors.ts";
-export type { GatewayCode, KeyringCode } from "./errors.ts";
+export { GatewayError, ImageError, KeyringError } from "./errors.ts";
+export type { GatewayCode, ImageCode, KeyringCode } from "./errors.ts";
 export type { SignedEvent } from "./events.ts";
+export { prepareImage } from "./images.ts";
+export type { PreparedImage } from "./images.ts";
 export { createKeyring } from "./keyring.ts";
 export type {
   Keyring,

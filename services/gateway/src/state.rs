@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use sqlx::PgPool;
 
+use crate::media::Media;
 use crate::partitions::now_unix;
 
 /// Reloj de la pasarela en segundos Unix. Se puede sustituir en pruebas.
@@ -28,6 +29,8 @@ pub struct AppState {
     pub keys: Arc<Keys>,
     /// Archivo del servicio de la lista pública, que da el nivel de una cuenta.
     pub levels: Option<Arc<PathBuf>>,
+    /// Dónde se guardan las imágenes. Sin ella no se aceptan.
+    pub media: Option<Media>,
     /// Reloj para el paso 7 de la validación.
     pub clock: Clock,
 }
@@ -39,6 +42,7 @@ impl AppState {
             pool,
             keys: Arc::new(keys),
             levels: None,
+            media: None,
             clock: Arc::new(now_unix),
         }
     }
@@ -47,6 +51,13 @@ impl AppState {
     #[must_use]
     pub fn with_levels(mut self, file: Option<PathBuf>) -> Self {
         self.levels = file.map(Arc::new);
+        self
+    }
+
+    /// El mismo estado, con imágenes.
+    #[must_use]
+    pub fn with_media(mut self, media: Option<Media>) -> Self {
+        self.media = media;
         self
     }
 

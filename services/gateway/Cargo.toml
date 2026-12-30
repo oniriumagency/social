@@ -16,10 +16,13 @@ hex = "0.4.3"
 http-body-util = "0.1.5"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
+# Solo descodifica las imágenes subidas, en un proceso aparte (ADR-053).
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 social-core = { path = "../../crates/social-core" }
+social-media = { path = "../../crates/social-media" }
 social-zones = { path = "../../crates/social-zones" }
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "macros", "migrate"] }
-tokio = { version = "1.54.2", features = ["fs", "io-util", "rt-multi-thread", "macros", "net", "signal", "time"] }
+tokio = { version = "1.54.2", features = ["fs", "io-util", "rt-multi-thread", "macros", "net", "process", "signal", "sync", "time"] }
 tracing = "0.1.44"
 utoipa = { version = "6.0.0", default-features = false, features = ["macros", "axum_extras"] }
 utoipa-axum = { version = "0.3.0", default-features = false }
