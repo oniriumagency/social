@@ -4,7 +4,18 @@
 #![allow(dead_code)]
 
 use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
+
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use http_body_util::BodyExt;
+use social_core::vectors::{MemoryContext, T0, ZONE};
+use social_core::{Json, ValidationContext};
+use social_gateway::{AppState, app};
+use sqlx::PgPool;
+use tower::ServiceExt;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -74,4 +85,143 @@ pub fn offline_state() -> social_gateway::AppState {
         .connect_lazy("postgres://offline@127.0.0.1:1/offline")
         .expect("lazy pool");
     social_gateway::AppState::new(pool, social_gateway::Keys::default())
+}
+
+pub fn suite(name: &str) -> Json {
+    let path = format!("{}/../../spec/vectors/{name}", env!("CARGO_MANIFEST_DIR"));
+    Json::parse(&std::fs::read(path).expect("vector file")).expect("vector json")
+}
+
+/// Una lista pública que da los niveles del contexto.
+pub async fn levels_of(ctx: MemoryContext) -> PathBuf {
+    list_service(THEIRS, move |account, at| {
+        ctx.attestation(account, at).map_or(0, |a| a.level)
+    })
+    .await
+}
+
+pub async fn post(state: &AppState, body: impl Into<Body>) -> (StatusCode, serde_json::Value) {
+    let req = Request::builder()
+        .method("POST")
+        .uri("/v1/events")
+        .header("content-type", "application/json")
+        .body(body.into())
+        .unwrap();
+    let res = app(state.clone()).oneshot(req).await.unwrap();
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    (status, serde_json::from_slice(&bytes).expect("json body"))
+}
+
+/// Llave de prueba `n` del contexto de `validation.json` (semilla sintética y pública).
+pub fn test_key(n: u8) -> social_crypto::SigningKey {
+    let mut seed = [0u8; 32];
+    seed[0] = n;
+    seed[31] = 0xa7;
+    social_crypto::SigningKey::from_seed(&social_crypto::SecretKey32::from_bytes(seed))
+}
+
+pub fn key_for(pk: [u8; 32]) -> social_crypto::SigningKey {
+    (1..=social_core::vectors::TEST_KEYS)
+        .map(test_key)
+        .find(|k| k.verifying_key().to_bytes() == pk)
+        .expect("a test key")
+}
+
+pub fn device_post(account: [u8; 32], device: &social_crypto::SigningKey, at: i64) -> Vec<u8> {
+    zone_post(account, device, at, (ZONE, "home"), None)
+}
+
+/// Una publicación firmada por un dispositivo, o una respuesta a `root`.
+pub fn zone_post(
+    account: [u8; 32],
+    device: &social_crypto::SigningKey,
+    at: i64,
+    (zone, mode): (&str, &str),
+    root: Option<&str>,
+) -> Vec<u8> {
+    let zone = [("id", zone), ("mode", mode)].map(|(k, v)| (k.to_owned(), Json::from(v)));
+    let mut content = std::collections::BTreeMap::from([
+        ("text".to_owned(), Json::from("hola")),
+        ("lang".to_owned(), Json::from("es")),
+        ("zone".to_owned(), Json::Object(zone.into())),
+    ]);
+    if let Some(root) = root {
+        content.insert("root".to_owned(), Json::from(root));
+        content.insert("reply_to".to_owned(), Json::from(root));
+    }
+    social_core::UnsignedEvent {
+        account,
+        signer: device.verifying_key().to_bytes(),
+        created_at: at,
+        kind: "post.create".to_owned(),
+        tags: Vec::new(),
+        content,
+    }
+    .sign(device)
+    .expect("sign")
+    .to_canonical_vec()
+}
+
+/// Catálogo inventado: de la global a dos barrios de la localidad [`ZONE`], y otra localidad.
+pub const CATALOG: [(&str, i16, Option<&str>); 8] = [
+    ("z_global", 0, None),
+    ("z_continent", 1, Some("z_global")),
+    ("z_country", 2, Some("z_continent")),
+    ("z_city", 3, Some("z_country")),
+    (ZONE, 4, Some("z_city")),
+    ("z_00000000000a", 4, Some("z_city")),
+    ("z_00000000000b", 5, Some(ZONE)),
+    ("z_00000000000c", 5, Some(ZONE)),
+];
+
+/// Carga el catálogo inventado y las particiones de las fechas de los vectores.
+pub async fn load_zones(pool: &PgPool) {
+    for (id, level, parent) in CATALOG {
+        sqlx::query(
+            "INSERT INTO zones (id, level, parent_id, names, catalog_version)
+             VALUES ($1, $2, $3, jsonb_build_object('es', $1), 1)",
+        )
+        .bind(id)
+        .bind(level)
+        .bind(parent)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+    social_gateway::partitions::ensure(pool, T0).await.unwrap();
+}
+
+pub const OURS: [u8; 32] = [7; 32];
+pub const THEIRS: [u8; 32] = [8; 32];
+
+/// Hace de servicio de la lista: comprueba la clave y contesta a cada pregunta lo que diga
+/// `answer`. Devuelve el archivo que dejaría escrito.
+pub async fn list_service(
+    proof: [u8; 32],
+    answer: impl Fn(&[u8; 32], i64) -> u8 + Send + 'static,
+) -> PathBuf {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        loop {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut question = [0u8; 72];
+            stream.read_exact(&mut question).await.unwrap();
+            assert_eq!(question[..32], OURS);
+            let account = question[32..64].try_into().unwrap();
+            let at = i64::from_be_bytes(question[64..].try_into().unwrap());
+            let answer = [&proof[..], &[answer(&account, at)]].concat();
+            stream.write_all(&answer).await.unwrap();
+        }
+    });
+    list_file(port)
+}
+
+pub fn list_file(port: u16) -> PathBuf {
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let file = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("levels-{n}"));
+    std::fs::write(&file, [&port.to_be_bytes()[..], &OURS, &THEIRS].concat()).unwrap();
+    file
 }

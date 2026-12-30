@@ -72,14 +72,16 @@ El piloto es Colombia, con Bogotá como ciudad por defecto (`15` D-01). Las fuen
 | **R2. Zona fija por defecto** | En la bienvenida el usuario elige su zona. Puede dar permiso de ubicación una sola vez para recibir una sugerencia, o elegirla a mano. Las publicaciones usan esa zona hasta que la cambie. |
 | **R3. Ubicación en vivo opcional** | Apagada por defecto. Si se activa, la zona se recalcula al publicar y el modo es `live`. |
 | **R4. Precisión por defecto** | Localidad; si no existe, ciudad. Barrio es opcional, por publicación o como ajuste. |
-| **R5. Umbral de k-anonimato** | Si la zona elegida tiene menos de `k` cuentas activas de nivel 2 o superior en 30 días, el cliente sube al nivel padre, y repite hasta cumplir. `k` inicial: 30. |
+| **R5. Umbral de k-anonimato, por escalones** | Global, continente, país y ciudad están siempre abiertos. Una localidad o un barrio se abre cuando la zona que lo contiene llega a `k` cuentas activas de nivel 2 o superior en 30 días. Si la zona elegida no está abierta, el cliente sube al nivel padre, y repite. `k` inicial: 30 (ADR-051). |
 | **R6. Sin jitter** | La zona es determinista. No se añade ruido. |
 | **R7. Adherencia** | En modo `live`, la zona solo cambia si el usuario se adentra más de una celda de resolución 9 en la zona vecina. Evita que alguien junto a un borde revele su posición alternando zonas. |
 | **R8. Sin historial** | El dispositivo no guarda ubicaciones pasadas. El servidor solo conoce la zona de cada publicación. |
 | **R9. Media limpia** | Las imágenes salen sin metadatos (`06` §7). |
 | **R10. Consultas** | Leer el feed de una zona no exige cuenta y no se asocia a ninguna. |
 
-La actividad de cada zona se publica solo por intervalos (por ejemplo "menos de 30", "30 a 100", "más de 100"), nunca con la cifra exacta.
+La actividad de cada zona se publica solo por intervalos ("menos de 30", "30 a 100", "más de 100"), nunca con la cifra exacta, y se cuenta una vez al día. Cuenta quien publicó o respondió desde la zona o desde alguna de dentro, salvo en modo `remote`.
+
+**Límite de R5.** El umbral se mide en la zona que contiene, no en la propia: en un barrio recién abierto puede haber una sola persona de Social. Por eso la precisión por defecto es la localidad (R4) y el barrio se elige a propósito.
 
 ## 4. Resolución en el dispositivo
 
@@ -98,17 +100,17 @@ La actividad de cada zona se publica solo por intervalos (por ejemplo "menos de 
 3. celda_r3    ← ancestro(celda_r9, 3)  → determina qué paquete descargar
 4. zona_barrio ← paquete.buscar(celda_r9)
 5. zona        ← subir(zona_barrio, precisión_elegida)
-6. mientras actividad(zona) < k: zona ← padre(zona)
+6. mientras zona no esté abierta: zona ← padre(zona)
 7. descartar celda_r9 de memoria
 ```
 
 - El paso 4 es una búsqueda en una tabla, sin geometría. Objetivo: menos de 5 ms en WASM.
 - **El módulo WASM pide la ubicación al navegador** y entrega a JavaScript un asa sin nada que leer. Quien la pide la libera al terminar.
 - **El programa sabe por el índice si la región tiene paquete.** Si no lo tiene, no pide nada.
-- **Paso 6: la app no pregunta por su zona.** Preguntar por la actividad de un barrio diría a la pasarela justo lo que el umbral quiere ocultar. La app pide de una vez las zonas que llegan a `k` (F1-T08) y compara en el dispositivo. Una zona de la que no se sabe nada cuenta como de poca gente, y la global siempre vale.
+- **Paso 6: la app no pregunta por su zona.** Preguntar por la actividad de un barrio diría a la pasarela justo lo que el umbral quiere ocultar. La app pide de una vez todas las zonas abiertas (`GET /v1/zones/open`) y compara en el dispositivo. Una zona que no viene en esa lista está cerrada, y la global siempre vale.
 - **Adherencia (R7).** La zona anterior se conserva mientras la celda del usuario o alguna de sus seis vecinas sea de ella. Se compara la zona elegida, antes de subir por el umbral. Solo se recuerda esa zona, nunca una ubicación.
 - La elección manual no necesita ubicación. La app baja la lista de zonas entera y busca el nombre en el dispositivo: el servidor no sabe qué zona se buscó (ADR-050).
-- Si no hay paquete para la región, el barrio es la celda H3 de resolución 7 y la ciudad la de resolución 5, y de ahí se pasa a la global porque no se sabe el país. No tienen nombre. La pasarela no las conoce, así que hoy no llegan al umbral y no se publican: quien esté fuera del catálogo publica en la global o elige una zona a mano.
+- Si no hay paquete para la región, el barrio es la celda H3 de resolución 7 y la ciudad la de resolución 5, y de ahí se pasa a la global porque no se sabe el país. No tienen nombre. La pasarela no las conoce, así que nunca están abiertas y rechaza lo que se publique en ellas (`E_ZONE_UNKNOWN`): quien esté fuera del catálogo publica en la global o elige una zona a mano.
 
 **Ideas para después, sin decidir** (responsable, 2026-12-28):
 
@@ -130,13 +132,15 @@ La red no puede comprobar dónde está nadie. Se asume y se muestra:
 1. La publicación lleva solo la zona hoja.
 2. En la ingesta, el indexador recorre los ancestros con el catálogo y escribe una fila por nivel en `post_zones`.
 3. `GET /v1/feed?zone=<id>` sirve cualquier nivel con la misma consulta por índice.
-4. Barrio, localidad y ciudad se ordenan por tiempo. País, continente y global usan la muestra por puntuación (`06` §9).
+4. Barrio, localidad y ciudad se ordenan por tiempo. País, continente y global usarán la muestra por puntuación (`06` §9, F1-T11); hasta entonces, también por tiempo.
 
 ## 7. Parámetros
 
 | Parámetro | Valor inicial |
 | :-- | :-- |
-| `k` de anonimato | 30 cuentas activas de nivel 2 o superior en 30 días |
+| `k` de anonimato | 30 cuentas activas de nivel 2 o superior en 30 días, en la zona que contiene |
+| Zonas siempre abiertas | De global a ciudad |
+| Recuento de actividad | Una vez al día |
 | Precisión por defecto | Localidad, o ciudad |
 | Resolución H3 de cobertura | 9 |
 | Resolución H3 de paquete | 3 |

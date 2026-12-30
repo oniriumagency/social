@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE up AS (\n               SELECT id, parent_id FROM zones WHERE id = $1\n               UNION\n               SELECT z.id, z.parent_id FROM zones z JOIN up ON z.id = up.parent_id\n             )\n             INSERT INTO post_zones (zone_id, created_at, post_id) SELECT id, $2, $3 FROM up",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e35abd32d1fd431976b2880876372b769c643df48e107643c040d3b6c7a5aa68"
+}

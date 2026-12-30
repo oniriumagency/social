@@ -1,0 +1,55 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT z.created_at, z.post_id, e.raw\n         FROM post_zones z JOIN events e ON e.id = z.post_id\n         WHERE z.zone_id = $1 AND z.created_at <= $2 AND (z.created_at, z.post_id) < ($2, $3)\n           AND e.deleted_at IS NULL\n         ORDER BY z.created_at DESC, z.post_id DESC\n         LIMIT $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "created_at",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "post_zones",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "post_id",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "post_zones",
+            "name": "post_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "raw",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "events",
+            "name": "raw"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Bytea",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "c5812ff1464adf177bb4f898332089c8d5e3bad1bf60884780e0f383dcc248a3"
+}

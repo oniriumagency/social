@@ -3,9 +3,9 @@
 //! Orden: lee el cuerpo con el límite de tamaño; valida con la validación universal del
 //! núcleo (pasos 1 a 6 y límites del tipo), primero solo con las llaves y, si falta
 //! estado, otra vez contra el estado de la base; aplica el paso 7
-//! (reloj); rechaza los tipos efímeros; guarda los bytes exactos, una sola vez por `id`.
-//! Los límites de frecuencia (paso 8) llegan con F1-T14 y las proyecciones con F1-T04,
-//! F1-T05 y F1-T08.
+//! (reloj); rechaza los tipos efímeros; guarda los bytes exactos, una sola vez por `id`,
+//! y pone las publicaciones en los feeds de su zona. Los límites de frecuencia (paso 8) llegan
+//! con F1-T14 y las demás proyecciones con F1-T05, F1-T09 y F1-T10.
 
 use axum::Json;
 use axum::body::{Body, to_bytes};
@@ -19,7 +19,7 @@ use utoipa::ToSchema;
 use crate::error::{ApiCode, ApiError, ErrorBody};
 use crate::levels;
 use crate::state::AppState;
-use crate::store::{self, Lookup};
+use crate::store::{self, Lookup, Stored};
 
 /// Diferencia máxima entre `created_at` y el reloj del servidor (paso 7).
 pub const MAX_CLOCK_SKEW_SECS: i64 = 600;
@@ -67,8 +67,8 @@ pub async fn post_event(
     let keys_only = store::context(&state.pool, &state.keys, None)
         .await
         .map_err(|err| internal(&err))?;
-    let event = match validate_event(&bytes, &keys_only) {
-        Ok(event) => event,
+    let (event, level) = match validate_event(&bytes, &keys_only) {
+        Ok(event) => (event, None),
         Err(err) if needs_state(err.code) => {
             let lookup = Lookup::from_bytes(&bytes);
             let mut ctx = store::context(&state.pool, &state.keys, lookup)
@@ -99,7 +99,12 @@ pub async fn post_event(
                 );
                 return Err(ApiError::internal());
             }
-            event
+            let level = ctx
+                .attestations
+                .get(event.account())
+                .and_then(|known| known.first())
+                .map(|known| known.level);
+            (event, level)
         }
         Err(err) => return Err(err.into()),
     };
@@ -119,13 +124,18 @@ pub async fn post_event(
         ));
     }
 
-    let inserted = store::insert_event(&state.pool, &event, &bytes)
+    let status = match store::insert_event(&state.pool, &event, &bytes, level)
         .await
-        .map_err(|err| internal(&err))?;
-    let status = if inserted {
-        StatusCode::CREATED
-    } else {
-        StatusCode::OK
+        .map_err(|err| internal(&err))?
+    {
+        Stored::New => StatusCode::CREATED,
+        Stored::Known => StatusCode::OK,
+        Stored::ZoneUnknown => {
+            return Err(ApiError::new(
+                ApiCode::ZoneUnknown,
+                "la zona no está en el catálogo de esta pasarela",
+            ));
+        }
     };
     Ok((
         status,

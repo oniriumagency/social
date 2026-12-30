@@ -5,7 +5,14 @@
  */
 
 export { createGatewayClient } from "./client.ts";
-export type { GatewayClient, GatewayOptions, Info, Published } from "./client.ts";
+export type {
+  FeedOptions,
+  FeedPage,
+  GatewayClient,
+  GatewayOptions,
+  Info,
+  Published,
+} from "./client.ts";
 export { GatewayError, KeyringError } from "./errors.ts";
 export type { GatewayCode, KeyringCode } from "./errors.ts";
 export type { SignedEvent } from "./events.ts";

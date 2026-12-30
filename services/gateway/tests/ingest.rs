@@ -8,23 +8,20 @@
 
 mod common;
 
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
-
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use social_core::vectors::{MemoryContext, load_context};
-use social_core::{Json, MAX_EVENT_BYTES, ValidationContext};
+use social_core::{Json, MAX_EVENT_BYTES};
 use social_gateway::store::Lookup;
 use social_gateway::{AppState, Keys, app};
 use sqlx::{PgPool, Row};
 use tower::ServiceExt;
 
-fn suite(name: &str) -> Json {
-    let path = format!("{}/../../spec/vectors/{name}", env!("CARGO_MANIFEST_DIR"));
-    Json::parse(&std::fs::read(path).expect("vector file")).expect("vector json")
-}
+use common::{
+    OURS, THEIRS, device_post, key_for, levels_of, list_file, list_service, load_zones, post,
+    suite, test_key,
+};
 
 fn list<'a>(suite: &'a Json, key: &str) -> &'a [Json] {
     suite.as_object().unwrap()[key].as_array().unwrap()
@@ -65,6 +62,7 @@ async fn load_into_db(pool: &PgPool, ctx: &MemoryContext) {
 async fn vector_state(pool: &PgPool, now: i64) -> AppState {
     let ctx = load_context(&suite("validation.json")).expect("context");
     load_into_db(pool, &ctx).await;
+    load_zones(pool).await;
     AppState::new(
         pool.clone(),
         Keys {
@@ -74,27 +72,6 @@ async fn vector_state(pool: &PgPool, now: i64) -> AppState {
     )
     .with_levels(Some(levels_of(ctx).await))
     .with_clock(move || now)
-}
-
-/// Una lista pública que da los niveles del contexto.
-async fn levels_of(ctx: MemoryContext) -> PathBuf {
-    list_service(THEIRS, move |account, at| {
-        ctx.attestation(account, at).map_or(0, |a| a.level)
-    })
-    .await
-}
-
-async fn post(state: &AppState, body: impl Into<Body>) -> (StatusCode, serde_json::Value) {
-    let req = Request::builder()
-        .method("POST")
-        .uri("/v1/events")
-        .header("content-type", "application/json")
-        .body(body.into())
-        .unwrap();
-    let res = app(state.clone()).oneshot(req).await.unwrap();
-    let status = res.status();
-    let bytes = res.into_body().collect().await.unwrap().to_bytes();
-    (status, serde_json::from_slice(&bytes).expect("json body"))
 }
 
 /// Reloj del servidor igual al `created_at` del evento: así el paso 7 no interfiere.
@@ -215,6 +192,7 @@ async fn validation_reads_delegations_from_the_database_and_levels_from_the_list
 
     // Con las delegaciones, pero la lista no conoce la cuenta.
     load_into_db(&pool, &ctx).await;
+    load_zones(&pool).await;
     let (_, body) = post(&state, raw.clone()).await;
     assert_eq!(body["error"]["code"], "E_ATTESTATION_MISSING");
 
@@ -401,14 +379,6 @@ async fn info_publishes_the_configured_registry_keys(pool: PgPool) {
     assert!(!String::from_utf8_lossy(&bytes).contains(&hex::encode([0xcd; 32])));
 }
 
-/// Llave de prueba `n` del contexto de `validation.json` (semilla sintética y pública).
-fn test_key(n: u8) -> social_crypto::SigningKey {
-    let mut seed = [0u8; 32];
-    seed[0] = n;
-    seed[31] = 0xa7;
-    social_crypto::SigningKey::from_seed(&social_crypto::SecretKey32::from_bytes(seed))
-}
-
 /// El protocolo admite el carácter nulo en un texto (`jsonb` lo rechazaría). La pasarela
 /// lo acepta y devuelve los mismos bytes, sin reordenar nada.
 #[sqlx::test]
@@ -453,34 +423,6 @@ async fn a_valid_event_with_a_nul_character_is_stored_byte_for_byte(pool: PgPool
     );
 }
 
-fn key_for(pk: [u8; 32]) -> social_crypto::SigningKey {
-    (1..=social_core::vectors::TEST_KEYS)
-        .map(test_key)
-        .find(|k| k.verifying_key().to_bytes() == pk)
-        .expect("a test key")
-}
-
-fn device_post(account: [u8; 32], device: &social_crypto::SigningKey, at: i64) -> Vec<u8> {
-    let mut zone = std::collections::BTreeMap::new();
-    zone.insert("id".to_owned(), Json::from(social_core::vectors::ZONE));
-    zone.insert("mode".to_owned(), Json::from("home"));
-    let mut content = std::collections::BTreeMap::new();
-    content.insert("text".to_owned(), Json::from("hola"));
-    content.insert("lang".to_owned(), Json::from("es"));
-    content.insert("zone".to_owned(), Json::Object(zone));
-    social_core::UnsignedEvent {
-        account,
-        signer: device.verifying_key().to_bytes(),
-        created_at: at,
-        kind: "post.create".to_owned(),
-        tags: Vec::new(),
-        content,
-    }
-    .sign(device)
-    .expect("sign")
-    .to_canonical_vec()
-}
-
 /// Con varias delegaciones del mismo dispositivo, cuenta la vigente en `created_at`:
 /// renovar no invalida lo firmado antes, y una revocación afecta solo a su delegación.
 #[sqlx::test]
@@ -506,6 +448,7 @@ async fn the_delegation_that_counts_is_the_one_in_force_at_created_at(pool: PgPo
         .await
         .unwrap();
     }
+    load_zones(&pool).await;
     let levels = levels_of(ctx).await;
     let state = AppState::new(pool.clone(), Keys::default()).with_levels(Some(levels));
     for (at, expect) in [
@@ -580,41 +523,6 @@ async fn a_truncated_body_is_not_reported_as_too_large(pool: PgPool) {
     let (status, json) = post(&state, body).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{json}");
     assert_eq!(json["error"]["code"], "E_JSON_INVALID");
-}
-
-const OURS: [u8; 32] = [7; 32];
-const THEIRS: [u8; 32] = [8; 32];
-
-/// Hace de servicio de la lista: comprueba la clave y contesta a cada pregunta lo que diga
-/// `answer`. Devuelve el archivo que dejaría escrito.
-async fn list_service(
-    proof: [u8; 32],
-    answer: impl Fn(&[u8; 32], i64) -> u8 + Send + 'static,
-) -> PathBuf {
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let port = listener.local_addr().unwrap().port();
-    tokio::spawn(async move {
-        loop {
-            let (mut stream, _) = listener.accept().await.unwrap();
-            let mut question = [0u8; 72];
-            stream.read_exact(&mut question).await.unwrap();
-            assert_eq!(question[..32], OURS);
-            let account = question[32..64].try_into().unwrap();
-            let at = i64::from_be_bytes(question[64..].try_into().unwrap());
-            let answer = [&proof[..], &[answer(&account, at)]].concat();
-            stream.write_all(&answer).await.unwrap();
-        }
-    });
-    list_file(port)
-}
-
-fn list_file(port: u16) -> PathBuf {
-    static NEXT: AtomicU32 = AtomicU32::new(0);
-    let n = NEXT.fetch_add(1, Ordering::Relaxed);
-    let file = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("levels-{n}"));
-    std::fs::write(&file, [&port.to_be_bytes()[..], &OURS, &THEIRS].concat()).unwrap();
-    file
 }
 
 /// El nivel sale de la lista pública; si no contesta, no se rechaza para siempre a nadie.

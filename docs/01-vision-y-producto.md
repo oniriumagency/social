@@ -27,7 +27,7 @@ Una red social de microblogging y conversación (tipo X o Threads) que une **con
 - **Privacidad espacial.**
   - Las coordenadas nunca salen del dispositivo. La conversión de ubicación a zona se hace en local con paquetes de catálogo descargados.
   - La precisión por defecto al publicar es **localidad** (o ciudad, si la ciudad no tiene localidades). Publicar a nivel de barrio es opcional.
-  - Si una zona tiene menos cuentas activas que el umbral de anonimato, la publicación sube sola al nivel siguiente.
+  - Las localidades y los barrios se abren por escalones, a medida que llega gente (`07` R5). Si la zona elegida aún no está abierta, la publicación sube sola al nivel siguiente.
   - La ubicación en vivo está apagada por defecto. Así no queda rastro de movimientos.
 - **Transparencia sobre el origen.** Cada publicación indica si se hizo desde la zona fija, en vivo o de forma remota. La red no puede verificarlo, y lo dice.
 

@@ -9,6 +9,21 @@ import { createHttp, isRecord, parseJson } from "./http.ts";
 /** Datos de la pasarela. */
 export type Info = components["schemas"]["Info"];
 
+/** Una página del feed de una zona, de lo más nuevo a lo más viejo. */
+export interface FeedPage {
+  /** Publicaciones con la firma ya comprobada. */
+  events: SignedEvent[];
+  /** Con qué pedir la página siguiente. Ausente si no hay más. */
+  next?: string;
+}
+
+export interface FeedOptions {
+  /** `next` de la página anterior. */
+  cursor?: string;
+  /** Publicaciones por página, hasta 50. */
+  limit?: number;
+}
+
 /** Resultado de publicar. */
 export interface Published {
   id: string;
@@ -28,6 +43,13 @@ export interface GatewayClient {
   info(signal?: AbortSignal): Promise<Info>;
   /** Un evento, con la firma ya comprobada. */
   event(id: string, signal?: AbortSignal): Promise<SignedEvent>;
+  /** Publicaciones de una zona, de cualquier nivel. */
+  feed(zone: string, options?: FeedOptions, signal?: AbortSignal): Promise<FeedPage>;
+  /**
+   * Todas las zonas en las que se puede publicar sin destacar (`docs/07` R5). Es lo que
+   * `createZoneFinder` pide en `crowded`: van juntas para no decir cuál interesa.
+   */
+  openZones(signal?: AbortSignal): Promise<readonly string[]>;
   /** Envía un evento firmado. Repetir el mismo no lo duplica. */
   publish(event: string, signal?: AbortSignal): Promise<Published>;
 }
@@ -64,6 +86,27 @@ export function createGatewayClient(options: GatewayOptions): GatewayClient {
       return event;
     },
 
+    async feed(zone, { cursor, limit } = {}, signal) {
+      const path: keyof paths = "/v1/feed";
+      const query = new URLSearchParams({ zone });
+      if (cursor !== undefined) query.set("cursor", cursor);
+      if (limit !== undefined) query.set("limit", String(limit));
+      const answer = await call(`${path}?${query.toString()}`, {}, signal);
+      const page = parseJson(answer.bytes);
+      if (!isFeedPage(page)) throw invalidResponse();
+      const encoder = new TextEncoder();
+      const events = await Promise.all(page.events.map((e) => receiveEvent(encoder.encode(e))));
+      if (events.some((e) => e.kind !== "post.create")) throw invalidResponse();
+      return page.next === undefined ? { events } : { events, next: page.next };
+    },
+
+    async openZones(signal) {
+      const path: keyof paths = "/v1/zones/open";
+      const open = parseJson((await call(path, {}, signal)).bytes);
+      if (!isRecord(open) || !isStrings(open["zones"])) throw invalidResponse();
+      return open["zones"];
+    },
+
     async publish(event, signal) {
       await initCore();
       const body = verifyEnvelope(event);
@@ -78,6 +121,16 @@ export function createGatewayClient(options: GatewayOptions): GatewayClient {
   };
 }
 
+function isStrings(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((v) => typeof v === "string");
+}
+
+function isFeedPage(value: unknown): value is components["schemas"]["FeedPage"] {
+  if (!isRecord(value) || !isStrings(value["events"])) return false;
+  const { next } = value;
+  return next === undefined || typeof next === "string";
+}
+
 function isInfo(value: unknown): value is Info {
   if (!isRecord(value) || !isRecord(value["limits"])) return false;
   const { protocol_versions: versions, registry_keys: keys, catalog_version: catalog } = value;
@@ -85,8 +138,7 @@ function isInfo(value: unknown): value is Info {
     typeof value["gateway_version"] === "string" &&
     Array.isArray(versions) &&
     versions.every((v) => Number.isSafeInteger(v)) &&
-    Array.isArray(keys) &&
-    keys.every((k) => typeof k === "string") &&
+    isStrings(keys) &&
     Number.isSafeInteger(value["limits"]["max_event_bytes"]) &&
     Number.isSafeInteger(value["limits"]["max_tags"]) &&
     (catalog === undefined || typeof catalog === "string")

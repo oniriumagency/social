@@ -14,8 +14,8 @@ export interface ZoneFinderOptions {
   /** De dónde se bajan los archivos del catálogo. En la web, de ella misma. */
   baseUrl: string;
   /**
-   * Zonas con gente suficiente para publicar en ellas. Tiene que pedirlas todas a la vez, o
-   * las de toda la región: preguntar por una sola diría cuál es la de esta persona.
+   * Zonas abiertas para publicar en ellas (`docs/07` R5): `GatewayClient.openZones`. Tiene que
+   * pedirlas todas a la vez: preguntar por una sola diría cuál es la de esta persona.
    */
   crowded: (signal?: AbortSignal) => Promise<readonly string[]>;
   timeoutMs?: number;

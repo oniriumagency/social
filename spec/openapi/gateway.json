@@ -14,6 +14,15 @@
         ],
         "type": "object"
       },
+      "Activity": {
+        "description": "Cuánta gente activa hay, sin la cifra exacta.",
+        "enum": [
+          "under_30",
+          "from_30_to_100",
+          "over_100"
+        ],
+        "type": "string"
+      },
       "ErrorBody": {
         "description": "Cuerpo de toda respuesta de error. Solo describe la API: lo escribe [`ApiError`].",
         "properties": {
@@ -67,7 +76,9 @@
           "E_INTERNAL",
           "E_CLOCK_SKEW",
           "E_KIND_NOT_ACCEPTED",
-          "E_LEVEL_UNAVAILABLE"
+          "E_LEVEL_UNAVAILABLE",
+          "E_ZONE_UNKNOWN",
+          "E_QUERY_INVALID"
         ],
         "type": "string"
       },
@@ -86,6 +97,26 @@
         "required": [
           "code",
           "message"
+        ],
+        "type": "object"
+      },
+      "FeedPage": {
+        "description": "Una página de publicaciones.",
+        "properties": {
+          "events": {
+            "description": "Cada evento, como texto con sus bytes exactos, para poder comprobar la firma.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "Con qué pedir la página siguiente. Ausente si no hay más.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "events"
         ],
         "type": "object"
       },
@@ -147,6 +178,81 @@
           "max_tags"
         ],
         "type": "object"
+      },
+      "OpenZones": {
+        "description": "Las zonas en las que se puede publicar.",
+        "properties": {
+          "zones": {
+            "description": "Identificadores, en orden.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "zones"
+        ],
+        "type": "object"
+      },
+      "Zone": {
+        "description": "Una zona del catálogo.",
+        "properties": {
+          "id": {
+            "description": "Identificador.",
+            "type": "string"
+          },
+          "level": {
+            "description": "De 0 (global) a 5 (barrio).",
+            "format": "int32",
+            "type": "integer"
+          },
+          "names": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Nombre en cada idioma.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "level",
+          "names"
+        ],
+        "type": "object"
+      },
+      "ZoneDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Zone",
+            "description": "La zona."
+          },
+          {
+            "properties": {
+              "activity": {
+                "$ref": "#/components/schemas/Activity",
+                "description": "Gente activa en los últimos 30 días."
+              },
+              "ancestors": {
+                "description": "Las que la contienen, de la más cercana a la global.",
+                "items": {
+                  "$ref": "#/components/schemas/Zone"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "ancestors",
+              "activity"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "Una zona, lo que la contiene y su actividad."
       }
     }
   },
@@ -289,6 +395,86 @@
         "summary": "Un evento con su firma."
       }
     },
+    "/v1/feed": {
+      "get": {
+        "operationId": "get_feed",
+        "parameters": [
+          {
+            "description": "Zona, de cualquier nivel.",
+            "in": "query",
+            "name": "zone",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`next` de la página anterior. Sin él, empieza por lo más nuevo.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Publicaciones por página, de 1 a 50. Por omisión, 30.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "maximum": 50,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedPage"
+                }
+              }
+            },
+            "description": "Una página"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "La petición no se entiende"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "La zona no está en el catálogo"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fallo interno"
+          }
+        },
+        "summary": "Publicaciones de una zona, de la más nueva a la más vieja, sin las respuestas."
+      }
+    },
     "/v1/info": {
       "get": {
         "operationId": "get_info",
@@ -305,6 +491,83 @@
           }
         },
         "summary": "Versión de protocolo, llaves del registro y límites."
+      }
+    },
+    "/v1/zones/open": {
+      "get": {
+        "operationId": "get_open_zones",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenZones"
+                }
+              }
+            },
+            "description": "Las zonas abiertas"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fallo interno"
+          }
+        },
+        "summary": "Todas las zonas abiertas de una vez, para que nadie tenga que preguntar por la suya."
+      }
+    },
+    "/v1/zones/{id}": {
+      "get": {
+        "operationId": "get_zone",
+        "parameters": [
+          {
+            "description": "Identificador de la zona",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZoneDetail"
+                }
+              }
+            },
+            "description": "La zona"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No está en el catálogo"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fallo interno"
+          }
+        },
+        "summary": "Una zona."
       }
     }
   }

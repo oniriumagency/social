@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE up AS (\n           SELECT id AS leaf, id AS zone, parent_id FROM zones\n           UNION\n           SELECT up.leaf, z.id, z.parent_id FROM up JOIN zones z ON z.id = up.parent_id\n         ), active AS (\n           SELECT DISTINCT zone_id, account FROM posts\n           WHERE created_at > $1 AND level >= 2 AND zone_mode <> 'remote'\n         ), counted AS (\n           SELECT up.zone, count(DISTINCT active.account)::integer AS accounts\n           FROM active JOIN up ON up.leaf = active.zone_id GROUP BY up.zone\n         )\n         INSERT INTO zone_stats (zone_id, active_accounts_30d, updated_at)\n         SELECT z.id, coalesce(c.accounts, 0), to_timestamp($2::bigint)\n         FROM zones z LEFT JOIN counted c ON c.zone = z.id\n         ON CONFLICT (zone_id) DO UPDATE SET\n           active_accounts_30d = EXCLUDED.active_accounts_30d, updated_at = EXCLUDED.updated_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "25aae28baba3c6a8eb3418ca80bbb593932af55256b18fc20cdd623e5f720529"
+}

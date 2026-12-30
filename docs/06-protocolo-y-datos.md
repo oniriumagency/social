@@ -123,8 +123,8 @@ Sin sesiones ni cookies. Toda escritura es un evento firmado. Las lecturas de co
 | `GET /v1/accounts/{pk}` | Perfil, atestación y nivel. Nunca el puntaje. |
 | `POST /v1/accounts/status` | Estado privado de la propia cuenta: tramo de puntaje, retos pendientes, pausa y motivo por categoría. El cuerpo es un evento `auth.request` firmado. |
 | `GET /v1/accounts/{pk}/events?cursor=` | Publicaciones de una cuenta. |
+| `GET /v1/zones/open` | Todas las zonas en las que se puede publicar (`07` R5). |
 | `GET /v1/zones/{id}` | Zona, ancestros e intervalo de actividad. |
-| `GET /v1/zones/search?q=&parent=` | Búsqueda por nombre. La app no la usa: busca en el dispositivo (ADR-050). |
 | `GET /v1/zones/packs/{catalog}/{celda_h3}.bin` | Paquete de catálogo (estático, por CDN). |
 | `POST /v1/media` | Inicia una subida; devuelve URL prefirmada. |
 | `POST /v1/media/{cid}/complete` | Cierra y valida la subida. |
@@ -133,11 +133,13 @@ Sin sesiones ni cookies. Toda escritura es un evento firmado. Las lecturas de co
 
 - **Paginación:** por cursor opaco que codifica `(created_at, id)`. Nunca por desplazamiento.
 - **Errores:** `{ "error": { "code": "E_SIG_INVALID", "message": "..." } }` con códigos estables enumerados en `social-core` (`ErrorCode`). Envoltura (pasos 1 a 4): `E_EVENT_TOO_LARGE`, `E_JSON_INVALID`, `E_JSON_DUPLICATE_KEY`, `E_JSON_FLOAT`, `E_JSON_NULL`, `E_JSON_INT_RANGE`, `E_JSON_NOT_CANONICAL`, `E_SCHEMA`, `E_UNKNOWN_FIELD`, `E_VERSION_UNSUPPORTED`, `E_PUBKEY_INVALID`, `E_ID_MISMATCH`, `E_SIG_INVALID`. Lista (§11): `E_ENTRY_TOO_LARGE`, `E_ENTRY_WINDOW`, `E_WITNESS_SET_UNKNOWN`, `E_WITNESS_QUORUM`, `E_WITNESS_SET_SUCCESSOR`, `E_CUT_CONTINUITY`, `E_CUT_GROUP`, `E_CUT_TOO_SMALL`, `E_CUT_STALE`. Invitaciones (§11.11): `E_INVITE_CODE`. Lista, reglas que necesitan la lista entera (`social-registry`, `RuleCode`): `E_PROOF_UNAVAILABLE`, `E_PROOF_MISSING`, `E_PROOF_INVALID`, `E_LIST_INCOMPLETE`, `E_CODE_USED`, `E_KEY_INACTIVE`, `E_ROTATION_REJECTED`, `E_RENEWAL_ORDER`, `E_EPOCH_ORDER`, `E_NOT_WITNESS`, `E_CLASS_NOT_ACCEPTED`, `E_WITNESS_SET_RETIRED`, `E_DIGEST_MISMATCH`.
-- **Códigos propios de la pasarela** (no son de la validación universal): `E_NOT_FOUND` (404, la ruta no existe, o el evento no está o se borró), `E_METHOD_NOT_ALLOWED` (405), `E_INTERNAL` (500, sin detalle en la respuesta), `E_CLOCK_SKEW` (400, paso 7: `created_at` a más de 10 minutos del reloj) y `E_KIND_NOT_ACCEPTED` (400, `auth.request`, que no se guarda ni se reenvía). Los códigos del núcleo salen con 400, salvo `E_EVENT_TOO_LARGE`, que sale con 413 (confirmado en F1-T03 con todos los vectores dorados por HTTP). Ningún código propio coincide con uno del núcleo, y una prueba lo comprueba. `E_LEVEL_UNAVAILABLE` (503): no se pudo consultar la lista pública (§11.9) y sin ella el evento no tiene nivel suficiente; vale reintentar con el mismo evento.
+- **Códigos propios de la pasarela** (no son de la validación universal): `E_NOT_FOUND` (404, la ruta no existe, o el evento no está o se borró), `E_METHOD_NOT_ALLOWED` (405), `E_INTERNAL` (500, sin detalle en la respuesta), `E_CLOCK_SKEW` (400, paso 7: `created_at` a más de 10 minutos del reloj) y `E_KIND_NOT_ACCEPTED` (400, `auth.request`, que no se guarda ni se reenvía). Los códigos del núcleo salen con 400, salvo `E_EVENT_TOO_LARGE`, que sale con 413 (confirmado en F1-T03 con todos los vectores dorados por HTTP). Ningún código propio coincide con uno del núcleo, y una prueba lo comprueba. `E_LEVEL_UNAVAILABLE` (503): no se pudo consultar la lista pública (§11.9) y sin ella el evento no tiene nivel suficiente; vale reintentar con el mismo evento. `E_ZONE_UNKNOWN` (400): la zona de la publicación no está en el catálogo de esta pasarela. `E_QUERY_INVALID` (400): faltan parámetros de una consulta o no se entienden; el mensaje no los repite.
 - **`POST /v1/events`** (F1-T03). El cuerpo son los bytes canónicos del evento. Se lee como mucho un byte más que el límite; un cuerpo que se corta a medias da `E_JSON_INVALID` (400), no `E_EVENT_TOO_LARGE`. Orden: validación universal (pasos 1 a 6 y límites del tipo), primero solo con las llaves y, si falla en los pasos 5 o 6, otra vez con las delegaciones y atestaciones vigentes en `created_at` (ADR-026); paso 7; tipos efímeros. Responde `201` con `{"id": "..."}` si el evento es nuevo y `200` con el mismo cuerpo si ya estaba. Los límites de frecuencia (paso 8) llegan con F1-T14. Las llaves del registro y de los operadores salen de la configuración (`SOCIAL_REGISTRY_KEYS`, `SOCIAL_OPERATOR_KEYS`).
 - **`GET /v1/events/{id}`** (F1-T17) devuelve los bytes exactos que se recibieron. Un evento con lápida (§5) ya no se sirve.
 - **`GET /v1/info`** devuelve `gateway_version`, `protocol_versions` (las versiones que acepta), `registry_keys` (las de `SOCIAL_REGISTRY_KEYS`; vacía si no hay), `limits` (`max_event_bytes`, `max_tags`) y `catalog_version` (ausente hasta el catálogo v0, F1-T06).
-- **Respuestas de feed:** eventos completos con firma, para que el cliente verifique.
+- **`GET /v1/feed`** (F1-T08) devuelve `events`, una lista de textos, y `next`, el cursor de la página siguiente, ausente en la última. Cada texto son los bytes exactos de un evento, para que el cliente compruebe la firma sin volver a serializarlo. Solo trae publicaciones raíz sin borrar, de la más nueva a la más vieja. `limit` va de 1 a 50 (30 por omisión), y una página se corta antes si pasa de 256 KiB. Una zona que no está en el catálogo da `E_NOT_FOUND`.
+- **`GET /v1/zones/open`** devuelve `zones`, los identificadores de todas las zonas abiertas. No se puede preguntar por una sola.
+- **`GET /v1/zones/{id}`** devuelve `id`, `level`, `names`, `ancestors` (de la más cercana a la global) y `activity`: `under_30`, `from_30_to_100` u `over_100`.
 - **No existe ningún endpoint que reciba coordenadas.**
 - Una cuenta en pausa recibe `E_STEP_UP_REQUIRED` al publicar, con el identificador del reto pendiente. Puede seguir leyendo.
 - La especificación OpenAPI, `spec/openapi/gateway.json`, se genera desde las rutas de la pasarela y se comprueba en CI. Describe los eventos solo como objetos: su forma está en `spec/schemas/`.
@@ -171,7 +173,7 @@ Por IP se limita solo en memoria, con un hash con sal que rota cada hora. Nunca 
 
 Esquema orientativo. Las migraciones reales viven en `services/gateway/migrations` (F1-T02) y añaden comprobaciones de longitud de identificadores (32 bytes) y de rango. La tabla `challenges` y la columna `accounts.trust_score` llegan con F2-T24, en una migración nueva (I-14).
 
-El esquema de abajo ya incluye los cambios de F1-T03 (ADR-026): `events.raw` es `bytea` con los bytes exactos recibidos, porque `jsonb` reordena claves y espacios y rechaza `\u0000`, que el protocolo admite; `device_grants` guarda el historial, con `granted_at` en la clave, porque cuenta la delegación vigente en `created_at` (§4); y `attestations` guarda el historial de atestaciones, solo con el nivel (I-5). Si dos atestaciones se solapan, cuenta la de `valid_from` mayor (§3, paso 6; ADR-027).
+El esquema de abajo ya incluye los cambios de F1-T03 (ADR-026): `events.raw` es `bytea` con los bytes exactos recibidos, porque `jsonb` reordena claves y espacios y rechaza `\u0000`, que el protocolo admite; `device_grants` guarda el historial, con `granted_at` en la clave, porque cuenta la delegación vigente en `created_at` (§4); y `attestations` guarda el historial de atestaciones, solo con el nivel (I-5). También incluye `posts.level` y su índice por fecha (F1-T08, ADR-051). Si dos atestaciones se solapan, cuenta la de `valid_from` mayor (§3, paso 6; ADR-027).
 
 ```sql
 CREATE TABLE events (
@@ -232,9 +234,11 @@ CREATE TABLE posts (
   reply_to   bytea,
   root       bytea,
   lang       text,
-  created_at bigint NOT NULL
+  created_at bigint NOT NULL,
+  level      smallint NOT NULL             -- 1, 2 o 3: el de la cuenta en created_at
 );
 CREATE INDEX posts_root_idx ON posts (root, created_at, id);
+CREATE INDEX posts_created_idx ON posts USING brin (created_at);
 
 -- Una fila por cada nivel de la zona: barrio, localidad, ciudad, país, continente y global.
 CREATE TABLE post_zones (
@@ -261,10 +265,12 @@ CREATE TABLE zone_stats (
 
 **Decisiones de rendimiento**
 
+- El evento, su fila en `posts` y las de `post_zones` se guardan en la misma transacción: o está todo o no está nada.
+- `zone_stats` lo recalcula la pasarela una vez al día, para todas las zonas a la vez. Con varias pasarelas, cuenta una sola.
 - El feed de zona es un recorrido de índice sobre `post_zones`, sin ordenar en memoria. Costo: seis filas por publicación a cambio de lecturas constantes.
 - Solo las publicaciones raíz entran en `post_zones`; las respuestas se leen por `root`.
 - El feed de seguidos se resuelve en lectura mientras el número de seguidos sea moderado. Si la medición lo pide, se pasa a reparto en escritura con ADR.
-- Los niveles país, continente y global reciben demasiado volumen para un orden cronológico puro. Desde F1 se sirven con una muestra por puntuación simple (reacciones y respuestas con decaimiento temporal), calculada por lotes. La fórmula es pública.
+- Los niveles país, continente y global reciben demasiado volumen para un orden cronológico puro. Desde F1-T11 se sirven con una muestra por puntuación simple (reacciones y respuestas con decaimiento temporal), calculada por lotes. La fórmula es pública.
 - No hay tabla que guarde IP.
 - **Particiones de `post_zones`.** Una por mes UTC, con nombre `post_zones_AAAA_MM` y límites en segundos Unix. Las crea la función `ensure_post_zones_partitions`, que la pasarela llama al arrancar y cada hora: asegura el mes anterior, el actual y los dos siguientes. Es idempotente y segura con varias pasarelas a la vez. Una fila sin partición se rechaza; la ingesta ya limita `created_at` a 10 minutos del reloj. Crear particiones exige que el rol de la pasarela sea dueño de `post_zones`; con solo `SELECT` e `INSERT` no arranca (42501). F1-T27 decide si se documenta así o si la función pasa a `SECURITY DEFINER` con `search_path` fijo.
 - **Esquema al arrancar.** La pasarela no aplica migraciones: comprueba que todas las suyas están aplicadas y sin cambios, y si no, no arranca (`E_DB_SCHEMA`). Se aplican con `pnpm db:migrate`. Una migración más nueva que el binario se acepta, porque las migraciones son compatibles hacia atrás.
