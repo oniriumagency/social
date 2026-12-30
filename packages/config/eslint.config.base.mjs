@@ -21,6 +21,24 @@ const CRYPTO_LIBS = [
   "bcryptjs",
 ];
 
+/** Atributos cuyo valor lee una persona. */
+const TEXT_ATTRIBUTES =
+  "JSXAttribute[name.name=/^(aria-(label|description|placeholder|roledescription|valuetext)|title|alt|placeholder|label|error)$/]";
+const TEXT_MESSAGE = "Texto fijo en un componente: ponlo en @social/i18n, en español e inglés.";
+const LITERALS = ":matches(Literal[value=/\\p{L}/u], TemplateLiteral)";
+/** Lo que puede haber entre el JSX y el texto: `{a ? "Sí" : "No"}`, `{a && "Sí"}`. */
+const BRANCH = ":matches(ConditionalExpression, LogicalExpression)";
+
+/** Ningún texto fijo en componentes (docs/12, F1-T16). */
+const NO_FIXED_TEXT = [
+  "JSXText[value=/\\p{L}/u]",
+  `:matches(JSXElement, JSXFragment) > JSXExpressionContainer > ${LITERALS}`,
+  `:matches(JSXElement, JSXFragment) > JSXExpressionContainer > ${BRANCH} > ${LITERALS}`,
+  `${TEXT_ATTRIBUTES} > ${LITERALS}`,
+  `${TEXT_ATTRIBUTES} > JSXExpressionContainer > ${LITERALS}`,
+  `${TEXT_ATTRIBUTES} > JSXExpressionContainer > ${BRANCH} > ${LITERALS}`,
+].map((selector) => ({ selector, message: TEXT_MESSAGE }));
+
 export default [
   js.configs.recommended,
   ...tseslint.configs.strict,
@@ -48,6 +66,10 @@ export default [
         },
       ],
     },
+  },
+  {
+    files: ["**/src/**/*.tsx"],
+    rules: { "no-restricted-syntax": ["error", ...NO_FIXED_TEXT] },
   },
   {
     // Los scripts de Node del repositorio informan por consola a propósito.

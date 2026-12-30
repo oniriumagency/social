@@ -1,0 +1,99 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import {
+  applyTheme,
+  Bubble,
+  DEFAULT_THEME,
+  I18nProvider,
+  NavBar,
+  Post,
+  ScaleSelector,
+  TextField,
+  ThemePicker,
+  type PostContent,
+} from "../src/index.ts";
+
+afterEach(cleanup);
+
+const now = Date.UTC(2026, 11, 29, 12);
+const post: PostContent = {
+  author: { name: "Persona de prueba", level: 2 },
+  text: "Hola\n<b>no es HTML</b>",
+  lang: "es",
+  createdAt: now - 240_000,
+  mode: "home",
+};
+const counts = { replies: 12, reposts: 3, likes: 28 };
+
+describe("publicación", () => {
+  it("muestra el texto tal cual, el nivel y el idioma", () => {
+    const actions = { onReply: vi.fn(), onRepost: vi.fn(), onLike: vi.fn() };
+    const { container } = render(<Post post={post} now={now} counts={counts} actions={actions} />);
+    expect(screen.getByText(/<b>no es HTML<\/b>/).getAttribute("lang")).toBe("es");
+    expect(container.querySelector("b")).toBeNull();
+    expect(screen.getByRole("img", { name: "Nivel 2 de 3" })).toBeTruthy();
+    expect(screen.queryByText("Publica desde lejos")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Me gusta, 28" }));
+    expect(actions.onLike).toHaveBeenCalledOnce();
+    expect(actions.onReply).not.toHaveBeenCalled();
+  });
+
+  it("dice con palabras cuándo se publica desde lejos", () => {
+    render(<Bubble post={{ ...post, mode: "remote" }} now={now} />);
+    expect(screen.getByText("Publica desde lejos")).toBeTruthy();
+  });
+
+  it("cambia de idioma", () => {
+    render(
+      <I18nProvider locale="en">
+        <Bubble post={{ ...post, mode: "remote" }} now={now} />
+      </I18nProvider>,
+    );
+    expect(screen.getByText("Posting from afar")).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Level 2 of 3" })).toBeTruthy();
+  });
+});
+
+describe("controles", () => {
+  it("el selector ofrece las seis escalas y avisa de la elegida", () => {
+    const onChange = vi.fn();
+    render(<ScaleSelector scale="locality" onChange={onChange} />);
+    expect(screen.getAllByRole("radio")).toHaveLength(6);
+    expect(screen.getByRole<HTMLInputElement>("radio", { name: "Localidad" }).checked).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: "Global" }));
+    expect(onChange).toHaveBeenCalledWith("global");
+  });
+
+  it("escoger un color conserva el modo, y al revés", () => {
+    const onChange = vi.fn();
+    render(<ThemePicker theme={{ palette: "maiz", mode: "dark" }} onChange={onChange} />);
+    fireEvent.click(screen.getByRole("radio", { name: "Grafito" }));
+    expect(onChange).toHaveBeenLastCalledWith({ palette: "grafito", mode: "dark" });
+    fireEvent.click(screen.getByRole("radio", { name: "Claro" }));
+    expect(onChange).toHaveBeenLastCalledWith({ palette: "maiz", mode: "light" });
+  });
+
+  it("aplicar el tema del equipo quita el modo fijo", () => {
+    applyTheme({ palette: "mora", mode: "dark" });
+    expect(document.documentElement.dataset).toMatchObject({ palette: "mora", mode: "dark" });
+    applyTheme(DEFAULT_THEME);
+    expect(document.documentElement.dataset["mode"]).toBeUndefined();
+  });
+
+  it("el campo se une a su nombre y a su error", () => {
+    render(<TextField label="Código" error="No sirve" />);
+    const field = screen.getByLabelText("Código");
+    const description = field.getAttribute("aria-describedby") ?? "";
+    expect(document.getElementById(description)?.textContent).toBe("No sirve");
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("la barra marca dónde estás", () => {
+    const hrefs = { home: "/", search: "/buscar", notifications: "/avisos", profile: "/yo" };
+    render(<NavBar current="search" hrefs={hrefs} onPost={vi.fn()} />);
+    expect(screen.getByRole("link", { current: "page" }).getAttribute("href")).toBe("/buscar");
+  });
+});

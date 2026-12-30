@@ -1,0 +1,38 @@
+/* Entrada de estilos. La app la importa una vez, y la compila su complemento de Tailwind. */
+@import "tailwindcss" source(none);
+@import "@fontsource-variable/familjen-grotesk/wght.css";
+@import "./palettes.css";
+@source "./";
+
+@theme inline {
+  --color-*: initial;
+  --color-ground: var(--ground);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-map: var(--map);
+  --color-map-alt: var(--map-alt);
+  --color-map-near: var(--map-near);
+  --color-mark: var(--mark);
+  --color-line: var(--line);
+  --color-action: var(--action);
+  --color-on-action: var(--on-action);
+  --color-here: var(--here);
+  --color-far: var(--far);
+  --font-sans: "Familjen Grotesk Variable", system-ui, sans-serif;
+}
+
+@layer base {
+  body {
+    background: var(--ground);
+    color: var(--ink);
+    font-size: 1.0625rem;
+    line-height: 1.42;
+  }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 3px solid var(--ink);
+    outline-offset: 2px;
+  }
+}
