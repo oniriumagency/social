@@ -41,6 +41,14 @@ describe("publicación", () => {
     expect(actions.onReply).not.toHaveBeenCalled();
   });
 
+  it("el nombre lleva al perfil, y no abre la conversación", () => {
+    const author = { ...post.author, href: "#c/1" };
+    render(<Post post={{ ...post, author }} now={now} href="#p/1" />);
+    const links = screen.getAllByRole("link").map((link) => link.getAttribute("href"));
+    expect(links).toEqual(["#c/1", "#p/1"]);
+    expect(screen.getByRole("link", { name: "Persona de prueba" })).toBeTruthy();
+  });
+
   it("sin contadores ni nivel, solo se lee", () => {
     const only = { ...post, author: { name: "Cuenta 1" }, text: "", place: "Suba" };
     render(<Post post={only} now={now} media={<img alt="Foto" />} />);

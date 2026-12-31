@@ -48,6 +48,24 @@ export interface Mine {
   reposts: readonly { id: string; target: string }[];
 }
 
+/** Lo que se cuenta de una cuenta. Solo su perfil va firmado. */
+export interface AccountInfo {
+  /** Falta si no ha escrito ninguno. */
+  profile: Profile | undefined;
+  /** Falta si hoy no tiene ninguno vigente. */
+  level: 1 | 2 | 3 | undefined;
+  followers: number;
+}
+
+/** Lo que publican y republican unas cuentas, de lo más nuevo a lo más viejo. */
+export interface TimelinePage extends Surroundings {
+  /** Publicaciones (`post.create`) y republicaciones (`post.repost`). */
+  events: SignedEvent[];
+  /** Las publicaciones que citan esas republicaciones. */
+  reposted: SignedEvent[];
+  next?: string;
+}
+
 /** Una página del feed de una zona, de lo más nuevo a lo más viejo. */
 export interface FeedPage extends Surroundings {
   /** Publicaciones con la firma ya comprobada. */
@@ -86,8 +104,24 @@ export interface GatewayClient {
   feed(zone: string, options?: FeedOptions, signal?: AbortSignal): Promise<FeedPage>;
   /** La conversación de una publicación. */
   thread(id: string, options?: FeedOptions, signal?: AbortSignal): Promise<ThreadPage>;
-  /** Lo que le gusta a esta cuenta y lo que ha republicado. Solo lo puede leer ella. */
-  mine(sign: Keyring["sign"], signal?: AbortSignal): Promise<Mine>;
+  /** Quién dice ser una cuenta. */
+  account(id: string, signal?: AbortSignal): Promise<AccountInfo>;
+  /** Lo que publica y republica una cuenta, sin sus respuestas. */
+  accountEvents(id: string, options?: FeedOptions, signal?: AbortSignal): Promise<TimelinePage>;
+  /**
+   * Lo que le gusta a esta cuenta y lo que ha republicado. Solo lo puede leer ella: `sign` es
+   * la de `createKeyring`, y `at`, la hora actual en segundos.
+   */
+  mine(sign: Keyring["sign"], at: number, signal?: AbortSignal): Promise<Mine>;
+  /** A quién sigue esta cuenta. Solo lo puede leer ella, como `mine`. */
+  following(sign: Keyring["sign"], at: number, signal?: AbortSignal): Promise<readonly string[]>;
+  /** Lo que publica la gente que sigue. Solo lo puede leer ella, como `mine`. */
+  followingFeed(
+    sign: Keyring["sign"],
+    at: number,
+    options?: FeedOptions,
+    signal?: AbortSignal,
+  ): Promise<TimelinePage>;
   /**
    * Todas las zonas en las que se puede publicar sin destacar (`docs/07` R5). Es lo que
    * `createZoneFinder` pide en `crowded`: van juntas para no decir cuál interesa.
@@ -123,6 +157,25 @@ export function createGatewayClient(options: GatewayOptions): GatewayClient {
     maxResponseBytes: MAX_IMAGE_BYTES,
   });
 
+  /** Lee algo que solo se le entrega a la propia cuenta. */
+  async function readOwn(
+    path: string,
+    purpose: string,
+    sign: Keyring["sign"],
+    at: number,
+    signal?: AbortSignal,
+  ): Promise<unknown> {
+    const permission = await sign({
+      kind: "auth.request",
+      created_at: at,
+      tags: [],
+      // Lo que ata el permiso es `purpose`: aquí el `nonce` no significa nada.
+      content: { purpose, nonce: "0".repeat(64) },
+    });
+    const headers = { authorization: `Social ${permission}` };
+    return parseJson((await call(path, { headers }, signal)).bytes);
+  }
+
   return {
     baseUrl,
 
@@ -150,7 +203,7 @@ export function createGatewayClient(options: GatewayOptions): GatewayClient {
       const answer = await call(`${path}?${query.toString()}`, {}, signal);
       const page = parseJson(answer.bytes);
       if (!isPage(page) || !isStrings(page["events"])) throw invalidResponse();
-      const events = await receiveAll(page["events"], "post.create");
+      const events = await receiveAll(page["events"], ["post.create"]);
       return { events, ...(await surroundings(page)), ...nextOf(page) };
     },
 
@@ -163,25 +216,55 @@ export function createGatewayClient(options: GatewayOptions): GatewayClient {
       const { path: above, replies, deleted } = page;
       if (!isStrings(above) || !isStrings(replies) || !isStrings(deleted)) throw invalidResponse();
       return {
-        path: await receiveAll(above, "post.create"),
-        replies: await receiveAll(replies, "post.create"),
-        deleted: await receiveAll(deleted, "post.delete"),
+        path: await receiveAll(above, ["post.create"]),
+        replies: await receiveAll(replies, ["post.create"]),
+        deleted: await receiveAll(deleted, ["post.delete"]),
         ...(await surroundings(page)),
         ...nextOf(page),
       };
     },
 
-    async mine(sign, signal) {
+    async account(id, signal) {
+      const path: keyof paths = "/v1/accounts/{account}";
+      const url = path.replace("{account}", encodeURIComponent(id));
+      const about = parseJson((await call(url, {}, signal)).bytes);
+      if (!isRecord(about)) throw invalidResponse();
+      const { profile, level, followers } = about;
+      if (level !== undefined && !isLevel(level)) throw invalidResponse();
+      if (!isCount(followers)) throw invalidResponse();
+      if (profile === undefined) return { profile, level, followers };
+      if (typeof profile !== "string") throw invalidResponse();
+      const [event] = await receiveAll([profile], ["account.profile"]);
+      // El perfil auténtico de otra cuenta también es un engaño.
+      if (event?.account !== id) throw invalidResponse();
+      return { profile: readProfile(event), level, followers };
+    },
+
+    async accountEvents(id, options = {}, signal) {
+      const path: keyof paths = "/v1/accounts/{account}/events";
+      const url = path.replace("{account}", encodeURIComponent(id));
+      const answer = await call(`${url}?${pageQuery(options).toString()}`, {}, signal);
+      const page = await receiveTimeline(parseJson(answer.bytes));
+      if (page.events.some(({ account }) => account !== id)) throw invalidResponse();
+      return page;
+    },
+
+    async following(sign, at, signal) {
+      const path: keyof paths = "/v1/following";
+      const answer = await readOwn(path, "read_following", sign, at, signal);
+      if (!isRecord(answer) || !isStrings(answer["accounts"])) throw invalidResponse();
+      return answer["accounts"];
+    },
+
+    async followingFeed(sign, at, options = {}, signal) {
+      const path: keyof paths = "/v1/feed/following";
+      const url = `${path}?${pageQuery(options).toString()}`;
+      return receiveTimeline(await readOwn(url, "read_following_feed", sign, at, signal));
+    },
+
+    async mine(sign, at, signal) {
       const path: keyof paths = "/v1/mine";
-      const permission = await sign({
-        kind: "auth.request",
-        created_at: Math.floor(Date.now() / 1000),
-        tags: [],
-        // Lo que ata el permiso es `purpose`: aquí el `nonce` no significa nada.
-        content: { purpose: "read_mine", nonce: "0".repeat(64) },
-      });
-      const headers = { authorization: `Social ${permission}` };
-      const mine = parseJson((await call(path, { headers }, signal)).bytes);
+      const mine = await readOwn(path, "read_mine", sign, at, signal);
       if (!isRecord(mine)) throw invalidResponse();
       const { likes, reposts } = mine;
       if (!isStrings(likes) || !Array.isArray(reposts)) throw invalidResponse();
@@ -273,15 +356,30 @@ function isPage(value: unknown): value is Page {
 
 const nextOf = ({ next }: Page) => (next === undefined ? {} : { next });
 
-async function receiveAll(events: readonly string[], kind: string): Promise<SignedEvent[]> {
+async function receiveTimeline(page: unknown): Promise<TimelinePage> {
+  if (!isPage(page)) throw invalidResponse();
+  const { events, reposted } = page;
+  if (!isStrings(events) || !isStrings(reposted)) throw invalidResponse();
+  return {
+    events: await receiveAll(events, ["post.create", "post.repost"]),
+    reposted: await receiveAll(reposted, ["post.create"]),
+    ...(await surroundings(page)),
+    ...nextOf(page),
+  };
+}
+
+async function receiveAll(
+  events: readonly string[],
+  kinds: readonly string[],
+): Promise<SignedEvent[]> {
   const encoder = new TextEncoder();
   const received = await Promise.all(events.map((e) => receiveEvent(encoder.encode(e))));
-  if (received.some((e) => e.kind !== kind)) throw invalidResponse();
+  if (received.some((e) => !kinds.includes(e.kind))) throw invalidResponse();
   return received;
 }
 
 async function surroundings({ posts, authors }: Page): Promise<Surroundings> {
-  const profiles = (await receiveAll(authors, "account.profile"))
+  const profiles = (await receiveAll(authors, ["account.profile"]))
     .map(readProfile)
     .filter((profile) => profile !== undefined);
   return {
@@ -293,12 +391,12 @@ async function surroundings({ posts, authors }: Page): Promise<Surroundings> {
 function readInfo(value: unknown): [string, PostInfo] {
   if (!isRecord(value)) throw invalidResponse();
   const { id, level, replies, reposts, likes } = value;
-  if (typeof id !== "string" || (level !== 1 && level !== 2 && level !== 3)) {
-    throw invalidResponse();
-  }
+  if (typeof id !== "string" || !isLevel(level)) throw invalidResponse();
   if (!isCount(replies) || !isCount(reposts) || !isCount(likes)) throw invalidResponse();
   return [id, { level, replies, reposts, likes }];
 }
+
+const isLevel = (value: unknown): value is 1 | 2 | 3 => value === 1 || value === 2 || value === 3;
 
 function isCount(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;

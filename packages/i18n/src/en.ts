@@ -46,6 +46,8 @@ export const en: Messages = {
   "error.exists": "This browser already has an account. Reload the page to see it.",
   "error.fewPeople":
     "There are still too few people on the list to create your account without it standing out. Come back later.",
+  "error.followLimit":
+    "You already follow 2,000 accounts, which is the maximum. Unfollow one first.",
   "error.gone": "That post is no longer there.",
   "error.level": "Your account cannot do this yet. Try again later.",
   "error.locationDenied":
@@ -78,6 +80,9 @@ export const en: Messages = {
   "feed.otherZone": "See another zone",
   "feed.posts": "Posts",
   "feed.refresh": "Refresh",
+  "following.empty":
+    "You will see what the people you follow post here. To follow someone, tap their name.",
+  "following.title": "Following",
   "level.badge": "Level {level} of 3",
   "nav.home": "Home",
   "nav.label": "Main",
@@ -90,7 +95,31 @@ export const en: Messages = {
   "post.open": "Open the conversation, {ago}",
   "post.photo": "Photo {number} of {total}",
   "post.photoFailed": "The photo could not be loaded.",
+  "post.reposted": "{name} reposted",
   "post.you": "You",
+  "post.youReposted": "You reposted this",
+  "profile.addPhoto": "Add a photo",
+  "profile.bio": "Bio",
+  "profile.changePhoto": "Change the photo",
+  "profile.code": "Account code: {code}…",
+  "profile.codeHint":
+    "Two people can use the same name, but never the same code. Compare it if you doubt who this is.",
+  "profile.edit": "Edit profile",
+  "profile.empty": "Nothing posted yet.",
+  "profile.emptyOwn": "You have not posted anything yet.",
+  "profile.follow": "Follow",
+  "profile.follower": "{count} follower",
+  "profile.followers": "{count} followers",
+  "profile.from":
+    "You will be able to set a name and follow people from {when}. Until then you can read.",
+  "profile.missing": "We could not find this account.",
+  "profile.name": "Name",
+  "profile.public":
+    "Anyone can see your name, your bio and your photo. You do not have to use your real name.",
+  "profile.removePhoto": "Remove the photo",
+  "profile.save": "Save",
+  "profile.saving": "Saving…",
+  "profile.unfollow": "Unfollow",
   "scale.city": "City",
   "scale.continent": "Continent",
   "scale.country": "Country",
@@ -98,6 +127,7 @@ export const en: Messages = {
   "scale.label": "Where the talk is from",
   "scale.locality": "District",
   "scale.neighborhood": "Neighborhood",
+  "settings.title": "Settings",
   "theme.mode": "Light or dark",
   "theme.mode.dark": "Dark",
   "theme.mode.light": "Light",

@@ -6,6 +6,7 @@
 
 export { createGatewayClient } from "./client.ts";
 export type {
+  AccountInfo,
   FeedOptions,
   FeedPage,
   GatewayClient,
@@ -16,18 +17,19 @@ export type {
   Published,
   Surroundings,
   ThreadPage,
+  TimelinePage,
 } from "./client.ts";
 export { GatewayError, ImageError, KeyringError } from "./errors.ts";
 export type { GatewayCode, ImageCode, KeyringCode } from "./errors.ts";
 export type { SignedEvent } from "./events.ts";
-export { prepareImage } from "./images.ts";
+export { prepareAvatar, prepareImage } from "./images.ts";
 export type { PreparedImage } from "./images.ts";
 export { readPost } from "./posts.ts";
 export type { FeedPost } from "./posts.ts";
 export { readProfile } from "./profiles.ts";
 export type { Profile } from "./profiles.ts";
 export { createPublisher } from "./publish.ts";
-export type { PostDraft, Publisher, PublisherOptions } from "./publish.ts";
+export type { PostDraft, ProfileDraft, Publisher, PublisherOptions } from "./publish.ts";
 export { createKeyring } from "./keyring.ts";
 export type {
   Keyring,

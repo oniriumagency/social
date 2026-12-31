@@ -1,12 +1,13 @@
 import { initCore } from "@social/core";
 import type { ZoneMode } from "@social/ui";
 
-import type { GatewayClient, Mine } from "./client.ts";
+import type { FeedOptions, GatewayClient, Mine, TimelinePage } from "./client.ts";
 import { GatewayError, KeyringError } from "./errors.ts";
 import { receiveEvent } from "./events.ts";
 import type { PreparedImage } from "./images.ts";
 import type { Keyring } from "./keyring.ts";
 import { readPost, type FeedPost } from "./posts.ts";
+import type { Profile } from "./profiles.ts";
 
 export interface PostDraft {
   text: string;
@@ -16,6 +17,15 @@ export interface PostDraft {
   images: readonly PreparedImage[];
   /** A qué responde, y la primera de esa conversación. */
   reply?: { to: string; root: string } | undefined;
+}
+
+export interface ProfileDraft {
+  name: string;
+  bio: string;
+  /** Una foto nueva, el `cid` de la que ya tenía o nada. */
+  avatar: PreparedImage | string | undefined;
+  /** `createdAt` del perfil que se cambia: el nuevo tiene que ser posterior. */
+  after?: number | undefined;
 }
 
 export interface Publisher {
@@ -30,6 +40,14 @@ export interface Publisher {
   repost(target: string): Promise<string>;
   /** Borra una publicación o una republicación propia. Si ya no estaba, también vale. */
   remove(target: string): Promise<void>;
+  /** Sigue a una cuenta o deja de seguirla. */
+  follow(target: string, value: boolean): Promise<void>;
+  /** Cambia el perfil entero. */
+  saveProfile(draft: ProfileDraft): Promise<Profile>;
+  /** A quién sigue esta cuenta. */
+  following(signal?: AbortSignal): Promise<readonly string[]>;
+  /** Lo que publica la gente que sigue. */
+  followingFeed(options?: FeedOptions, signal?: AbortSignal): Promise<TimelinePage>;
   /** Lo que esta cuenta ya hizo, desde cualquier navegador. */
   mine(signal?: AbortSignal): Promise<Mine>;
 }
@@ -46,6 +64,9 @@ const RESEND_SECONDS = 8 * 60;
 
 /** Letras de una publicación, como mucho (`docs/06` §4). */
 export const MAX_LETTERS = 500;
+/** Letras del nombre y de la descripción de un perfil, como mucho. */
+export const MAX_NAME = 50;
+export const MAX_BIO = 300;
 
 /** El texto tal como se publica: sin espacios alrededor y en la forma que pide el protocolo. */
 export const cleanText = (text: string): string => text.trim().normalize("NFC");
@@ -62,11 +83,20 @@ export function createPublisher({ gateway, keyring, ...options }: PublisherOptio
   /** Lo firmado cuya respuesta no llegó: puede que ya esté publicado. */
   let pending: { key: string; at: number; event: string } | undefined;
 
-  /** Hora del último cambio de cada «me gusta»: dos del mismo segundo no tendrían orden. */
-  const likedAt = new Map<string, number>();
+  /** Hora del último cambio de cada cosa: dos del mismo segundo no tendrían orden. */
+  const changedAt = new Map<string, number>();
+  function nextTime(what: string, after = 0): number {
+    const at = Math.max(now(), Math.max(after, changedAt.get(what) ?? 0) + 1);
+    changedAt.set(what, at);
+    return at;
+  }
 
   /** Firma y envía un evento que se puede repetir sin daño. */
-  async function send(kind: string, at: number, content: Readonly<Record<string, string>>) {
+  async function send(
+    kind: string,
+    at: number,
+    content: Readonly<Record<string, string | boolean>>,
+  ) {
     await initCore();
     await grant();
     const event = await keyring.sign({ kind, created_at: at, tags: [], content });
@@ -96,9 +126,28 @@ export function createPublisher({ gateway, keyring, ...options }: PublisherOptio
 
   return {
     async like(target, value) {
-      const at = Math.max(now(), (likedAt.get(target) ?? 0) + 1);
-      likedAt.set(target, at);
+      const at = nextTime(`like ${target}`);
       await send("reaction.set", at, { target, value: value ? "like" : "" });
+    },
+
+    async follow(target, value) {
+      const at = nextTime(`follow ${target}`);
+      await send("follow.set", at, { target_account: target, value });
+    },
+
+    async saveProfile({ name, bio, avatar, after }) {
+      await initCore();
+      const account = await grant();
+      if (typeof avatar === "object") await gateway.uploadImage(avatar, keyring.sign);
+      const cid = typeof avatar === "object" ? avatar.cid : avatar;
+      const clean = { name: cleanText(name), bio: cleanText(bio) };
+      const at = nextTime("profile", after);
+      await send("account.profile", at, {
+        name: clean.name,
+        ...(clean.bio === "" ? {} : { bio: clean.bio }),
+        ...(cid === undefined ? {} : { avatar: cid }),
+      });
+      return { account, ...clean, avatar: cid, createdAt: at };
     },
 
     repost: (target) => send("post.repost", now(), { target }),
@@ -114,7 +163,19 @@ export function createPublisher({ gateway, keyring, ...options }: PublisherOptio
     async mine(signal) {
       await initCore();
       await grant();
-      return gateway.mine(keyring.sign, signal);
+      return gateway.mine(keyring.sign, now(), signal);
+    },
+
+    async following(signal) {
+      await initCore();
+      await grant();
+      return gateway.following(keyring.sign, now(), signal);
+    },
+
+    async followingFeed(options, signal) {
+      await initCore();
+      await grant();
+      return gateway.followingFeed(keyring.sign, now(), options, signal);
     },
 
     async publish({ text, lang, zone, images, reply }) {

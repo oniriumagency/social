@@ -30,8 +30,22 @@ export async function prepareImage(file: Blob): Promise<PreparedImage> {
   const direct = tryClean(new Uint8Array(await file.arrayBuffer()));
   // Sin dibujarla no pierde calidad.
   if (direct?.faithful && direct.fits) return direct as unknown as PreparedImage;
-  return redraw(file, /jpe?g|hei[cf]/.test(direct?.type ?? file.type));
+  return redraw(file, isPhoto(direct?.type ?? file.type));
 }
+
+/** Lado de una foto de perfil: se ve pequeña y sale muchas veces. */
+const AVATAR_SIDE = 512;
+
+/** Como `prepareImage`, pero recorta el centro en un cuadrado pequeño. */
+export async function prepareAvatar(file: Blob): Promise<PreparedImage> {
+  await initCore();
+  if (file.size > MAX_FILE_BYTES) throw new ImageError("E_IMAGE_UNREADABLE");
+  // Si el navegador no deja dibujarla, sirve entera.
+  if (!canvasIsFaithful()) return prepareImage(file);
+  return redraw(file, isPhoto(file.type), AVATAR_SIDE);
+}
+
+const isPhoto = (type: string) => /jpe?g|hei[cf]/.test(type);
 
 /** Nada si no es un formato de Social. El navegador quizá sepa abrirlo (HEIC, GIF, AVIF). */
 function tryClean(bytes: Uint8Array): CleanImage | undefined {
@@ -42,8 +56,8 @@ function tryClean(bytes: Uint8Array): CleanImage | undefined {
   }
 }
 
-/** La dibuja derecha y con colores normales, y la guarda de nuevo. */
-async function redraw(file: Blob, photo: boolean): Promise<PreparedImage> {
+/** La dibuja derecha y con colores normales, y la guarda de nuevo. Con `square`, recortada. */
+async function redraw(file: Blob, photo: boolean, square?: number): Promise<PreparedImage> {
   let picture: ImageBitmap;
   try {
     picture = await createImageBitmap(file);
@@ -55,8 +69,11 @@ async function redraw(file: Blob, photo: boolean): Promise<PreparedImage> {
     const longest = Math.max(picture.width, picture.height);
     // Una foto no tiene partes transparentes. No todos los navegadores saben guardar WebP.
     const types = photo ? ["image/jpeg"] : ["image/png", "image/webp"];
-    for (const side of SIDES) {
-      const canvas = draw(picture, Math.min(1, side / longest));
+    for (const side of square === undefined ? SIDES : [square]) {
+      const canvas =
+        square === undefined
+          ? draw(picture, Math.min(1, side / longest))
+          : drawSquare(picture, side);
       for (const type of types) {
         const blob = await encode(canvas, type);
         // También lo que escribe el navegador: Safari añade un EXIF.
@@ -71,13 +88,31 @@ async function redraw(file: Blob, photo: boolean): Promise<PreparedImage> {
 }
 
 function draw(picture: ImageBitmap, scale: number): HTMLCanvasElement {
+  const size = (side: number) => Math.max(1, Math.round(side * scale));
+  const { width, height } = picture;
+  return paint(picture, { x: 0, y: 0, width, height }, size(width), size(height));
+}
+
+function drawSquare(picture: ImageBitmap, max: number): HTMLCanvasElement {
+  const { width, height } = picture;
+  const side = Math.min(width, height);
+  const from = { x: (width - side) / 2, y: (height - side) / 2, width: side, height: side };
+  return paint(picture, from, Math.min(side, max), Math.min(side, max));
+}
+
+function paint(
+  picture: ImageBitmap,
+  from: { x: number; y: number; width: number; height: number },
+  width: number,
+  height: number,
+): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(picture.width * scale));
-  canvas.height = Math.max(1, Math.round(picture.height * scale));
+  canvas.width = width;
+  canvas.height = height;
   const context = canvas.getContext("2d");
   if (context === null) throw new ImageError("E_IMAGE_UNREADABLE");
   context.imageSmoothingQuality = "high";
-  context.drawImage(picture, 0, 0, canvas.width, canvas.height);
+  context.drawImage(picture, from.x, from.y, from.width, from.height, 0, 0, width, height);
   return canvas;
 }
 

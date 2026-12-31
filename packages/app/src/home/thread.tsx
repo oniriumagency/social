@@ -25,8 +25,8 @@ const PAGE = 50;
 
 interface Pages {
   posts: readonly FeedPost[];
-  /** Lo que falta y tiene lápida. */
-  deleted: ReadonlySet<string>;
+  /** Lo que falta y tiene lápida, con quién la firmó. */
+  deleted: ReadonlyMap<string, string>;
   next: string | undefined;
   state: "loading" | "ready" | "failed";
   code: string | undefined;
@@ -34,11 +34,14 @@ interface Pages {
 
 const EMPTY: Pages = {
   posts: [],
-  deleted: new Set(),
+  deleted: new Map(),
   next: undefined,
   state: "loading",
   code: undefined,
 };
+
+/** Lo que se había leído de cada conversación, para encontrarla igual al volver. */
+export type KeptThreads = Map<string, { pages: Pages; own: readonly FeedPost[] }>;
 
 /** Una conversación: la publicación que la abre, las respuestas y dónde responder. */
 export function Thread(props: {
@@ -56,15 +59,20 @@ export function Thread(props: {
   draft: string;
   onDraft: (text: string) => void;
   onBack: () => void;
+  kept: KeptThreads;
+  /** Se llegó volviendo atrás. */
+  isBack: boolean;
   /** Hora actual, en segundos. */
   now: () => number;
 }) {
   const t = useTranslator();
   const { id, gateway, catalog, social, account, status, draft, onDraft } = props;
   const { zones } = catalog;
-  const [pages, setPages] = useState<Pages>(EMPTY);
+  const { kept } = props;
+  const [before] = useState(() => (props.isBack ? kept.get(id) : undefined));
+  const [pages, setPages] = useState<Pages>(before?.pages ?? EMPTY);
   const [round, setRound] = useState(0);
-  const [own, setOwn] = useState<readonly FeedPost[]>([]);
+  const [own, setOwn] = useState<readonly FeedPost[]>(before?.own ?? []);
   /** A qué se responde, si no es a la primera. */
   const [target, setTarget] = useState<FeedPost>();
   const [asking, setAsking] = useState<string>();
@@ -77,8 +85,11 @@ export function Thread(props: {
   const { learn } = social;
 
   useEffect(() => {
-    heading.current?.focus();
+    heading.current?.focus({ preventScroll: true });
   }, [id]);
+  useEffect(() => {
+    if (pages.state === "ready") kept.set(id, { pages, own });
+  }, [kept, id, pages, own]);
 
   const read = async (old: Pages, signal: AbortSignal): Promise<Pages> => {
     const page = await gateway.thread(
@@ -90,12 +101,15 @@ export function Thread(props: {
       (post) => post !== undefined,
     );
     const root = posts.find((post) => post.id === id)?.reply?.root ?? id;
-    const targets = page.deleted.map(({ content }) => content["target"]);
+    const deleted = new Map(old.deleted);
+    for (const { account: signer, content } of page.deleted) {
+      if (typeof content["target"] === "string") deleted.set(content["target"], signer);
+    }
     learn(page);
     return {
       // Lo de otra conversación no se cuela en esta (I-9).
       posts: posts.filter((post) => (post.reply?.root ?? post.id) === root),
-      deleted: new Set([...old.deleted, ...targets.filter((x) => typeof x === "string")]),
+      deleted,
       next: page.next,
       state: "ready",
       code: undefined,
@@ -113,6 +127,7 @@ export function Thread(props: {
     );
   };
   useEffect(() => {
+    if (round === 0 && before !== undefined) return;
     const stop = new AbortController();
     more.current?.abort();
     load(EMPTY, stop);
@@ -121,11 +136,16 @@ export function Thread(props: {
       more.current?.abort();
     };
     // `load` solo depende de esto.
-  }, [gateway, id, round, learn]);
+  }, [gateway, id, round, learn, before]);
 
   const all = new Map([...pages.posts, ...own].map((post) => [post.id, post]));
   const rootId = all.get(id)?.reply?.root ?? id;
-  const isGone = (post: string) => social.isRemoved(post) || pages.deleted.has(post);
+  const isGone = (post: string) => {
+    const signer = pages.deleted.get(post);
+    // Si la publicación llegó, solo la pudo borrar su cuenta (I-9).
+    const isDeleted = signer !== undefined && (all.get(post)?.account ?? signer) === signer;
+    return isDeleted || social.isRemoved(post);
+  };
   const root = isGone(rootId) ? undefined : all.get(rootId);
   const replies = [...all.values()]
     .filter((post) => post.reply !== undefined && !isGone(post.id))

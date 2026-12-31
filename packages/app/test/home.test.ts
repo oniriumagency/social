@@ -2,6 +2,8 @@ import type { Zone, ZoneLevel } from "@social/core/zones";
 import { describe, expect, it } from "vitest";
 
 import type { SignedEvent } from "../src/index.ts";
+import { readPlace } from "../src/home/places.ts";
+import { toEntries } from "../src/home/timeline.tsx";
 import { readPost } from "../src/posts.ts";
 import { readProfile } from "../src/profiles.ts";
 import { cleanText, countLetters } from "../src/publish.ts";
@@ -89,16 +91,54 @@ describe("leer una publicación", () => {
 
 describe("leer un perfil", () => {
   const read = (content: Record<string, unknown>, kind = "account.profile") =>
-    readProfile({ kind, account: "2", content } as unknown as SignedEvent);
+    readProfile({ kind, account: "2", created_at: 3, content } as unknown as SignedEvent);
 
   it("acepta la forma del protocolo y descarta lo demás", () => {
-    const bare = { account: "2", name: "Ana", bio: "", avatar: undefined };
+    const bare = { account: "2", name: "Ana", bio: "", avatar: undefined, createdAt: 3 };
     expect(read({ name: "Ana" })).toEqual(bare);
     expect(read({ name: "Ana", bio: "Hola", avatar: "b3_a" })).toMatchObject({ avatar: "b3_a" });
     for (const bad of [{}, { name: " " }, { name: "Ana", bio: 1 }, { name: "Ana", avatar: 1 }]) {
       expect(read(bad)).toBeUndefined();
     }
     expect(read({ name: "Ana" }, "post.create")).toBeUndefined();
+  });
+});
+
+describe("lo que publican unas cuentas", () => {
+  const event = (id: string, account: string, kind: string, content: object) =>
+    ({ id, account, kind, created_at: 1, content }) as unknown as SignedEvent;
+  const words = { text: "Hola", lang: "es", zone: { id: "z_a", mode: "home" } };
+
+  it("junta cada republicación con lo que cita, y no deja pasar lo de otros", () => {
+    const page = {
+      events: [
+        event("1", "ana", "post.create", words),
+        event("2", "ana", "post.repost", { target: "9" }),
+        event("3", "ana", "post.repost", { target: "no llegó" }),
+        event("4", "eva", "post.create", words),
+        event("5", "ana", "post.create", { ...words, reply_to: "1", root: "1" }),
+      ],
+      reposted: [event("9", "leo", "post.create", words)],
+      info: new Map(),
+      authors: new Map(),
+    };
+    const entries = toEntries(page, (account) => account === "ana");
+    expect(entries.map(({ post, by }) => [post.id, by])).toEqual([
+      ["1", undefined],
+      ["9", "ana"],
+    ]);
+  });
+});
+
+describe("direcciones", () => {
+  it("lo que no se entiende es el inicio", () => {
+    const id = "a".repeat(64);
+    expect(readPlace(`#p/${id}`)).toEqual({ screen: "thread", id });
+    expect(readPlace(`#c/${id}`)).toEqual({ screen: "account", id });
+    expect(readPlace("#cuenta/editar")).toEqual({ screen: "edit" });
+    for (const hash of ["", "#", "#c/1", `#x/${id}`, `#c/${id}0`]) {
+      expect(readPlace(hash)).toEqual({ screen: "home" });
+    }
   });
 });
 

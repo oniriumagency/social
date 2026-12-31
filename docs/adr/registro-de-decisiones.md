@@ -83,6 +83,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 | 055 | Qué se borra al borrar, y qué se queda |
 | 056 | Del perfil, los «me gusta» y los seguidos solo se guarda lo último, y a quién sigue cada quien solo lo ve su dueño |
 | 057 | La conversación se lee por fecha, y la app pide lo propio de una vez para no decir qué está leyendo |
+| 058 | El perfil enseña el código de la cuenta, el feed de seguidos solo admite a quien se sigue, y volver atrás deja cada pantalla como estaba |
 
 ---
 
@@ -972,7 +973,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 - **Decisión.**
   1. **Se elimina el contenido, no se esconde.** Quedan la fila del evento, vacía, y el `post.delete`. Sin esa fila, cualquiera con una copia podría volver a subirlo.
   2. **Las respuestas de otras personas se quedan.** Cada quien decide sobre lo suyo.
-  3. **En el hueco se entrega el `post.delete` firmado.** La app puede comprobar que lo borró su autor. Si falta algo y no hay lápida, la pasarela no lo está enseñando, y la app no debe decir que se borró.
+  3. **En el hueco se entrega el `post.delete` firmado.** La app comprueba la firma, y que sea de la misma cuenta si la publicación también le llegó; si no le llegó, que lo borrara su autor solo lo comprueba la pasarela. Si falta algo y no hay lápida, la pasarela no lo está enseñando, y la app no debe decir que se borró.
   4. **La conversación se entrega entera y en orden de fecha,** no solo lo que cuelga de la publicación pedida. Si se borra una respuesta intermedia, las que la seguían no se pierden.
   5. **No se responde, republica ni borra lo que no está.** `root` tiene que ser el principio de la conversación de `reply_to`; si no, una respuesta podría colarse en una conversación ajena.
   6. **Borrar una publicación quita sus republicaciones.** Una republicación se deshace borrándola, y no se puede republicar otra republicación. El `post.repost` de algo ya borrado se sigue sirviendo por su `id`, pero solo dice qué `id` se republicó, no su contenido.
@@ -1008,7 +1009,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 
 ## ADR-057. Cómo se lee y se responde una conversación en la app
 
-- **Fecha y estado.** 2026-12-30. Propuesta: se acepta al fusionar. El responsable eligió la tarea y hacerla por partes; que las respuestas de otros se queden ya estaba decidido (ADR-055). Tarea relacionada: F1-T21, parte 1.
+- **Fecha y estado.** 2026-12-30. Se aceptó al fusionar el PR #65. El responsable eligió la tarea y hacerla por partes; que las respuestas de otros se queden ya estaba decidido (ADR-055). Tarea relacionada: F1-T21, parte 1.
 - **Contexto.** Para marcar lo que ya le gusta a alguien, la app tenía que preguntar por las publicaciones que estaba viendo, y así la pasarela sabía qué lee. Y hacían falta reglas para enseñar una conversación con huecos, y para que la app no se fíe de lo que recibe.
 - **Decisión.**
   1. **Lo propio se pide una vez, al abrir, y entero.** `GET /v1/mine` sustituye a `GET /v1/likes?ids=`. Cada lectura privada tiene su propio permiso.
@@ -1025,3 +1026,23 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
   - La app comprueba la firma de cada evento, pero todavía no que el dispositivo tuviera permiso de la cuenta ni que su nivel sea el que dice la pasarela. Queda para F1-T22.
   - Quedan para las partes siguientes de F1-T21 el perfil, seguir, silenciar, bloquear, reportar, cambiar la zona y quitar el permiso a un navegador.
 - **Invariantes y amenazas.** I-6: las fotos salen de la pasarela propia. I-8: la app solo pide firmas al núcleo. I-9: nada recibido se enseña sin comprobar su firma y su forma.
+
+## ADR-058. Cómo se ve un perfil y se sigue a alguien en la app
+
+- **Fecha y estado.** 2026-12-30. Propuesta: se acepta al fusionar. Que a quién sigue cada quien solo lo vea esa persona ya lo decidió el responsable (ADR-056). Tarea relacionada: F1-T21, parte 2.
+- **Contexto.** El servidor ya guarda perfiles y seguidos (ADR-056). Faltaba decidir cómo se distinguen dos personas con el mismo nombre, qué se comprueba de lo que llega y cómo se vuelve de una pantalla a otra.
+- **Decisión.**
+  1. **Todo perfil enseña el código de la cuenta:** el principio a la vista, y entero al tocarlo, con la explicación de que el nombre se puede repetir y el código no.
+  2. **Se llega a un perfil tocando el nombre** de quien publica. Se ven su foto, su descripción, su nivel, cuántos la siguen, y lo que publica y republica. No se ve a cuántos sigue, porque eso no se publica.
+  3. **La app pide a quién se sigue una vez, al abrir.** Seguir se ve al instante y se deshace con un aviso si la pasarela no lo acepta.
+  4. **No se fía de lo que llega.** En la página de una cuenta, todo lo firma esa cuenta. En el feed de seguidos se descarta lo de quien no se sigue. De una republicación solo se enseña la publicación que cita, con su propia firma.
+  5. **El perfil se guarda entero,** y antes de cambiarlo se lee el de ahora: si no, se borraría lo que se escribió en otro navegador. El nuevo siempre lleva una hora posterior.
+  6. **La foto de perfil se recorta** a un cuadrado de 512 píxeles como mucho en el dispositivo, sin metadatos (I-7). Pide nivel 2, como toda imagen.
+  7. **Volver atrás deja la pantalla como estaba:** misma lista, misma altura y mismo foco. Tocar un enlace la carga de nuevo.
+- **Descartado.** Nombres únicos: obligan a que alguien los reparta, y con varios nodos no habría quién. Buscar a la gente por nombre: es otra tarea.
+- **Consecuencias.**
+  - Si no se puede leer a quién se sigue, el feed de seguidos enseña lo que diga la pasarela.
+  - El nivel y el número de seguidores no van firmados: los dice la pasarela. Comprobar el nivel y el permiso del dispositivo sigue siendo de F1-T22.
+  - Una cuenta que aún no está activa puede leer, pero no seguir ni ponerse nombre.
+  - Quedan para la parte 3 de F1-T21 silenciar, bloquear, reportar, cambiar la zona, quitar el permiso a un navegador y preguntar si se quiere seguir a quien invitó.
+- **Invariantes y amenazas.** I-6: las fotos salen de la pasarela propia. I-7: la foto se limpia antes de salir. I-8: la app solo pide firmas al núcleo. I-9: nada recibido se enseña sin comprobar su firma y su forma.

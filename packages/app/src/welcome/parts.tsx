@@ -1,5 +1,5 @@
 import type { MessageKey } from "@social/i18n";
-import { useTranslator } from "@social/ui";
+import { IconButton, useTranslator } from "@social/ui";
 import {
   useCallback,
   useEffect,
@@ -13,13 +13,17 @@ import {
 import { codeOf, messageFor } from "./errors.ts";
 
 /** Una pantalla. Al llegar, el foco va al título: el lector de pantalla dice dónde está. */
-export function Step(props: { title: string; children: ReactNode }) {
+export function Step(props: { title: string; children: ReactNode; onBack?: () => void }) {
+  const t = useTranslator();
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     heading.current?.focus();
   }, []);
   return (
     <main className="mx-auto flex max-w-130 flex-col gap-5 px-5 py-10">
+      {props.onBack === undefined ? null : (
+        <IconButton icon="back" label={t.text("action.back")} onClick={props.onBack} />
+      )}
       <h1
         ref={heading}
         tabIndex={-1}

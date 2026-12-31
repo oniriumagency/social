@@ -1,17 +1,32 @@
 import { useTranslator, type PostContent, type PostCounts } from "@social/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { GatewayClient, PostInfo, Surroundings } from "../client.ts";
+import type { AccountInfo, GatewayClient, PostInfo, Surroundings } from "../client.ts";
 import type { FeedPost } from "../posts.ts";
 import type { Profile } from "../profiles.ts";
 import type { Publisher } from "../publish.ts";
 import { codeOf } from "../welcome/errors.ts";
 import { Avatar } from "./avatar.tsx";
+import { accountHref, HREFS } from "./places.ts";
 
 /** Lo que se sabe de las publicaciones y sus autores, y lo que esta persona hace con ellas. */
 export interface Social {
   /** Anota lo que trajo una página. */
   learn: (page: Surroundings) => void;
+  learnAccount: (account: string, about: AccountInfo) => void;
+  learnProfile: (profile: Profile) => void;
+  isOwn: (account: string) => boolean;
+  profileOf: (account: string) => Profile | undefined;
+  /** El nombre de una cuenta que no se ha puesto ninguno. */
+  codeName: (account: string) => string;
+  /** Cuánta gente la sigue, si se sabe. */
+  followers: (account: string) => number | undefined;
+  isFollowing: (account: string) => boolean;
+  /** Puede salir en el feed de seguidos. Mientras no se sepa a quién se sigue, cualquiera. */
+  mayFollow: (account: string) => boolean;
+  toggleFollow: (account: string) => void;
+  /** Una foto de perfil. */
+  load: (cid: string) => Promise<string>;
   /** Cómo se llama una cuenta. */
   nameOf: (account: string) => string;
   author: (post: FeedPost) => PostContent["author"];
@@ -25,7 +40,7 @@ export interface Social {
   remove: (post: FeedPost) => Promise<void>;
   /** Esta persona acaba de responder a `id`. */
   answered: (id: string) => void;
-  /** Por qué falló el último «me gusta» o la última republicación. */
+  /** Por qué falló el último «me gusta», republicar o seguir. */
   code: string | undefined;
   clear: () => void;
 }
@@ -46,6 +61,9 @@ export function useSocial(props: {
   const [likes, setLikes] = useState<ReadonlyMap<string, boolean>>(new Map());
   /** Por publicación, las republicaciones que hay que borrar para deshacerla. */
   const [reposts, setReposts] = useState<ReadonlyMap<string, readonly string[]>>(new Map());
+  const [follows, setFollows] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const [knowsFollows, setKnowsFollows] = useState(false);
+  const [followers, setFollowers] = useState<ReadonlyMap<string, number>>(new Map());
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
   const [code, setCode] = useState<string>();
   /** Lo que se está cambiando: hasta que acabe no se cambia otra vez. */
@@ -70,6 +88,14 @@ export function useSocial(props: {
       // Sin esto se puede leer y publicar igual: solo no se ve marcado lo de otras veces.
       () => undefined,
     );
+    publisher.following(stop.signal).then(
+      (accounts) => {
+        if (stop.signal.aborted) return;
+        setFollows((now) => new Map([...accounts.map((id) => [id, true] as const), ...now]));
+        setKnowsFollows(true);
+      },
+      () => undefined,
+    );
     return () => {
       stop.abort();
     };
@@ -91,7 +117,23 @@ export function useSocial(props: {
 
   const learn = useCallback((page: Surroundings) => {
     setInfo((now) => new Map([...now, ...page.info]));
-    setAuthors((now) => new Map([...now, ...page.authors]));
+    addProfiles([...page.authors.values()]);
+  }, []);
+  const addProfiles = (profiles: readonly Profile[]) => {
+    setAuthors((now) => {
+      const all = new Map(now);
+      for (const profile of profiles) {
+        // Una página que tardó puede traer uno más viejo.
+        if ((all.get(profile.account)?.createdAt ?? 0) <= profile.createdAt) {
+          all.set(profile.account, profile);
+        }
+      }
+      return all;
+    });
+  };
+  const learnAccount = useCallback((id: string, about: AccountInfo) => {
+    setFollowers((now) => new Map(now).set(id, about.followers));
+    if (about.profile !== undefined) addProfiles([about.profile]);
   }, []);
 
   const count = (id: string, what: "replies" | "reposts" | "likes", by: 1 | -1) => {
@@ -116,18 +158,49 @@ export function useSocial(props: {
       });
   };
 
+  const codeName = (who: string) => t.text("post.account", { code: who.slice(0, 8) });
   const nameOf = (who: string) =>
-    who === account
-      ? t.text("post.you")
-      : (authors.get(who)?.name ?? t.text("post.account", { code: who.slice(0, 8) }));
+    who === account ? t.text("post.you") : (authors.get(who)?.name ?? codeName(who));
+  const isFollowing = (who: string) => follows.get(who) ?? false;
 
   return {
     learn,
+    learnAccount,
+    learnProfile: (profile) => {
+      addProfiles([profile]);
+    },
+    isOwn: (who) => who === account,
+    profileOf: (who) => authors.get(who),
+    codeName,
+    followers: (who) => followers.get(who),
+    isFollowing,
+    mayFollow: (who) => !knowsFollows || isFollowing(who),
+    toggleFollow: (who) => {
+      const value = !isFollowing(who);
+      const show = (following: boolean) => {
+        setFollows((now) => new Map(now).set(who, following));
+        setFollowers((now) =>
+          new Map(now).set(who, Math.max(0, (now.get(who) ?? 0) + (following ? 1 : -1))),
+        );
+      };
+      change(
+        who,
+        () => {
+          show(value);
+        },
+        () => publisher.follow(who, value),
+        () => {
+          show(!value);
+        },
+      );
+    },
+    load,
     nameOf,
     author: (post) => {
       const avatar = authors.get(post.account)?.avatar;
       return {
         name: nameOf(post.account),
+        href: post.account === account ? HREFS.profile : accountHref(post.account),
         level: info.get(post.id)?.level,
         picture: avatar === undefined ? undefined : <Avatar cid={avatar} load={load} />,
       };
