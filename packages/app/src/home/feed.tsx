@@ -1,9 +1,10 @@
 import type { Zone } from "@social/core/zones";
 import { Button, SCALES, useTranslator, ZoneHeader } from "@social/ui";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { GatewayClient } from "../client.ts";
 import { readPost, type FeedPost } from "../posts.ts";
+import type { Publisher } from "../publish.ts";
 import { isInside, ladder } from "../zone-ladder.ts";
 import { Credits, ZoneSearch, type Catalog } from "../zone-picker.tsx";
 import { zoneName } from "../zone-search.ts";
@@ -22,6 +23,7 @@ export interface View {
 
 export function Feed(props: {
   gateway: GatewayClient;
+  publisher: Publisher;
   catalog: Catalog;
   home: string;
   view: View;
@@ -29,6 +31,8 @@ export function Feed(props: {
   /** Lo que esta persona acaba de publicar: se ve sin esperar a la pasarela. */
   own: readonly FeedPost[];
   social: Social;
+  /** Lo que se dice encima de la lista. */
+  children?: ReactNode;
   go: (hash: string) => void;
   /** Se está viendo. Al volver de una conversación, la lista sigue donde estaba. */
   active: boolean;
@@ -81,9 +85,9 @@ export function Feed(props: {
   };
   const own = props.own.filter(({ zone }) => isInside(zones, zone, view.at));
   // Una publicación puede cambiar de página si entra otra mientras se lee.
-  const posts = [...new Map([...own, ...pages.items].map((post) => [post.id, post])).values()].sort(
-    (a, b) => b.createdAt - a.createdAt,
-  );
+  const posts = [...new Map([...own, ...pages.items].map((post) => [post.id, post])).values()]
+    .filter((post) => social.hiddenAs(post.account) === undefined)
+    .sort((a, b) => b.createdAt - a.createdAt);
   return (
     <main hidden={!active}>
       <ZoneHeader
@@ -141,8 +145,10 @@ export function Feed(props: {
             {t.text("feed.refresh")}
           </Button>
         </div>
+        {props.children}
         <PostList
           gateway={gateway}
+          publisher={props.publisher}
           catalog={catalog}
           social={social}
           entries={posts.map((post) => ({ post }))}

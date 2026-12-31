@@ -33,7 +33,8 @@ La red es 100% humana, pero los humanos también abusan.
 
 | Capa | Mecanismo | Fase |
 | :-- | :-- | :-- |
-| Usuario | Silenciar y bloquear, en local y sincronizado entre sus dispositivos. | F1 |
+| Usuario | Silenciar y bloquear, en local (ADR-059). | F1 |
+| Usuario | Copia cifrada de esa lista entre sus dispositivos (F2-T12). | F2 |
 | Reporte | Evento `report.create` hacia el equipo de moderación. | F1 |
 | Operador | Acciones `mod.action`: ocultar, retirar, suspender cuenta. Son eventos públicos con código de motivo. | F1 |
 | Límites | Frecuencia por cuenta (`06` §8). | F1 |

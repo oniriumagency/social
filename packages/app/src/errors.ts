@@ -48,6 +48,7 @@ export type KeyringCode =
   | "E_KEYS_PHRASE_NEEDED"
   /** El navegador no deja guardar, por ejemplo en modo privado. */
   | "E_KEYS_STORAGE"
+  | "E_ZONE_CHANGE_LIMIT"
   /** La lista todavía no tiene gente suficiente para que nadie destaque. */
   | "E_LIST_EMPTY"
   /** Ya gastó las 10 invitaciones de estos 30 días. */

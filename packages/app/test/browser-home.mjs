@@ -13,7 +13,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { chromium } from "playwright";
 import { createServer } from "vite";
 
-import { initCore, verifyEnvelope } from "../../core/src/index.ts";
+import { AccountSecret, initCore, verifyEnvelope } from "../../core/src/index.ts";
 import { createKeyring } from "../src/keyring.ts";
 import { fakeNode } from "./list-app.mjs";
 
@@ -89,6 +89,8 @@ const reposts = new Map();
 /** Republicaciones de otras personas. */
 const shared = [];
 const profiles = new Map();
+/** Permisos de otros navegadores de la cuenta de la página. */
+const permissions = [];
 /** Cada cambio de a quién se sigue, y a quién se sigue ahora. */
 const follows = new Set();
 
@@ -212,6 +214,12 @@ async function serve(req, res) {
     allowed(req, "read_following_feed");
     return json(res, 200, timeline([...follows], url));
   }
+  if (url.pathname.endsWith("/devices")) {
+    const sent = gateway.received
+      .filter((e) => e.kind === "device.grant" || e.kind === "device.revoke")
+      .map((e) => JSON.stringify(e));
+    return json(res, 200, { events: [...new Set([...permissions, ...sent])] });
+  }
   const [, who, what] = /^\/v1\/accounts\/([0-9a-f]{64})(\/events)?$/.exec(url.pathname) ?? [];
   if (who !== undefined) {
     const known = [...events, ...gateway.received.map((e) => JSON.stringify(e))];
@@ -229,6 +237,9 @@ async function serve(req, res) {
     const text = Buffer.concat(chunks).toString();
     const event = JSON.parse(verifyEnvelope(text));
     gateway.received.push(event);
+    if (gateway.early && event.kind === "account.profile") {
+      return json(res, 400, { error: { code: "E_CLOCK_SKEW" } });
+    }
     if (event.kind === gateway.refuse) return json(res, 503, { error: { code: "E_UNAVAILABLE" } });
     if (!apply(event, text)) return json(res, 422, { error: { code: "E_TARGET_UNKNOWN" } });
     const known = events.includes(text);
@@ -720,6 +731,223 @@ try {
   });
   assert.deepEqual(live, { id: usaquen.id, mode: "live" });
   console.log("✔ publicar desde lejos y desde donde se está");
+
+  // Silenciar: fuera de las listas, pero no de las conversaciones ni de su perfil.
+  const eva = await person();
+  const evaId = (await eva.status()).account;
+  const rude = await say(eva, "Compren mis cosas", 20);
+  const answer = await say(eva, "Respuesta de Eva", 19, reply(kept, kept));
+  await say(someone, "Le contesto a Eva", 18, reply(answer, kept));
+  shared.push(
+    await ana.sign({
+      kind: "post.repost",
+      created_at: start - 10,
+      tags: [],
+      content: { target: rude },
+    }),
+  );
+  const eva8 = `Cuenta ${evaId.slice(0, 8)}`;
+  const visible = (words) => page.getByText(words).locator("visible=true");
+  const goTo = (hash) => page.evaluate((h) => (location.hash = h), hash);
+  const leaked = () =>
+    traffic.filter((sent) => sent.includes("/v1/") && sent.includes(evaId)).length;
+  await at({ zone: suba.id, inviter: evaId });
+  const evas = list.getByRole("listitem").filter({ hasText: "Compren mis cosas" });
+  await evas.waitFor();
+  // Quien invitó: se enseña el código y no se pregunta nada de esa cuenta a la pasarela.
+  await page.getByRole("heading", { name: "¿Quieres seguir a quien te invitó?" }).waitFor();
+  await screen("Se habla en Bogotá");
+  assert.equal(leaked(), 0, "la pasarela supo quién invitó");
+  await press("Seguir");
+  await page.getByText("¿Quieres seguir a quien te invitó?").waitFor({ state: "detached" });
+  await page.waitForTimeout(200);
+  assert.deepEqual(sentOf("follow.set").at(-1).content, { target_account: evaId, value: true });
+  console.log("✔ seguir a quien invitó");
+
+  const more = evas.getByRole("button", { name: "Más opciones" });
+  await more.click();
+  await screen("Se habla en Bogotá", { arriving: false });
+  await evas.getByRole("button", { name: "Cerrar" }).click();
+  assert.ok(await more.evaluate((b) => b === document.activeElement), "se perdió el foco");
+  await more.click();
+  const quiet = traffic.length;
+  await press("Silenciar");
+  await evas.waitFor({ state: "detached" });
+  const said = page.getByText(`${eva8} ya no saldrá en tus listas.`);
+  assert.ok(await said.evaluate((p) => p === document.activeElement));
+  await screen("Se habla en Bogotá", { arriving: false });
+  await press("Deshacer");
+  await evas.waitFor();
+  await more.click();
+  await press("Silenciar");
+  await evas.waitFor({ state: "detached" });
+  assert.equal(traffic.length, quiet, "silenciar salió del navegador");
+  await goTo(`#c/${anaId}`);
+  await heading("Ana").waitFor();
+  await list.getByText("Diario 0").waitFor();
+  assert.equal(await visible("Compren mis cosas").count(), 0, "republicada por otra persona");
+  await goTo(`#p/${kept}`);
+  await answers.getByText("Respuesta de Eva").waitFor();
+  await goTo(`#c/${evaId}`);
+  await page.getByText("Silenciaste a esta cuenta").waitFor();
+  await list.getByText("Compren mis cosas").waitFor();
+  await screen(eva8);
+
+  // Bloquear: en ningún sitio, y deja de seguirse.
+  await page.getByRole("button", { name: "Más opciones" }).first().click();
+  await screen(eva8, { arriving: false });
+  await press("Bloquear");
+  await page.getByText("Bloqueaste a esta cuenta").waitFor();
+  assert.equal(await visible("Compren mis cosas").count(), 0);
+  await page.waitForTimeout(200);
+  assert.deepEqual(sentOf("follow.set").at(-1).content, { target_account: evaId, value: false });
+  await screen(eva8, { arriving: false });
+  await goTo(`#p/${kept}`);
+  await answers.getByText("Le contesto a Eva").waitFor();
+  assert.equal(await visible("Respuesta de Eva").count(), 0);
+  await page.getByText("Responde a alguien que bloqueaste").waitFor();
+  await goTo(`#p/${rude}`);
+  await page.getByText("Bloqueaste a quien publicó esto").waitFor();
+  assert.equal(await main.locator("visible=true").getByRole("textbox").count(), 0);
+  // Sigue así al abrir otra vez, y se puede quitar.
+  await at({ zone: suba.id });
+  await list.getByText("Buenos días a todos").waitFor();
+  assert.equal(await visible("Compren mis cosas").count(), 0);
+  await goTo("#ajustes");
+  await screen("Ajustes");
+  await page.getByRole("link", { name: "Personas silenciadas y bloqueadas" }).click();
+  await screen("Personas silenciadas y bloqueadas");
+  await page.getByText(/^Bloqueada\. Código/).waitFor();
+  await press(`Volver a ver a ${eva8}`);
+  await page.getByText("No has silenciado ni bloqueado a nadie").waitFor();
+  await page.getByRole("link", { name: "Inicio" }).click();
+  await evas.waitFor();
+  console.log("✔ silenciar y bloquear, sin que la pasarela lo sepa");
+
+  // Reportar una publicación y una cuenta.
+  await more.click();
+  await press("Reportar");
+  const report = page.getByRole("button", { name: "Enviar el reporte" });
+  assert.ok(await report.isDisabled());
+  await page.getByLabel("Es una estafa").check();
+  await page.getByLabel("¿Quieres contar algo más?").fill("x".repeat(501));
+  assert.ok(await report.isDisabled());
+  await page.getByLabel("¿Quieres contar algo más?").fill(" Pide plata ");
+  await screen("Se habla en Bogotá", { arriving: false });
+  gateway.refuse = "report.create";
+  await report.click();
+  await page.getByRole("alert").filter({ hasText: "Algo salió mal" }).waitFor();
+  gateway.refuse = undefined;
+  await report.click();
+  await page.getByText("Recibimos tu reporte").waitFor();
+  assert.deepEqual(sentOf("report.create").at(-1).content, {
+    target: rude,
+    reason: "scam",
+    note: "Pide plata",
+  });
+  await screen("Se habla en Bogotá", { arriving: false });
+  await press("Cerrar");
+  await goTo(`#c/${evaId}`);
+  await heading(eva8).waitFor();
+  await page.getByRole("button", { name: "Más opciones" }).first().click();
+  await press("Reportar");
+  await page.getByLabel("Se hace pasar por otra persona").check();
+  await report.click();
+  await page.getByText("Recibimos tu reporte").waitFor();
+  assert.deepEqual(sentOf("report.create").at(-1).content, {
+    target: evaId,
+    reason: "impersonation",
+  });
+  console.log("✔ reportar una publicación y una cuenta");
+
+  // Cambiar de zona, una vez cada 7 días.
+  await goTo("#ajustes");
+  await page.getByRole("link", { name: "Cambiar de zona" }).click();
+  await screen("Cambiar de zona");
+  await page.getByLabel("Buscar por nombre").fill("usaquén");
+  await page.getByRole("button", { name: /^Usaquén Localidad/ }).click();
+  await press("Usar Usaquén");
+  await heading("Ajustes").waitFor();
+  await page.getByText("Hablas desde Usaquén").waitFor();
+  await page.getByRole("link", { name: "Cambiar de zona" }).click();
+  await page.getByText("Podrás cambiarla otra vez el").waitFor();
+  await screen("Cambiar de zona");
+  await page.getByRole("link", { name: "Inicio" }).click();
+  await heading("Se habla en Usaquén").waitFor();
+  console.log("✔ cambiar de zona");
+
+  // Otro navegador de la misma cuenta pierde el permiso.
+  const words = await page.evaluate(() => sessionStorage.getItem("prueba"));
+  const secret = AccountSecret.fromPhrase(words);
+  const other = (await someone.status()).device;
+  const until = start + 1_000_000;
+  // Su último permiso lleva la hora adelantada: también tiene que quedar anulado.
+  permissions.push(secret.grantDevice(other, start - 5_000, until, "Web"));
+  permissions.push(secret.grantDevice(other, start + 300, until, "Web"));
+  await goTo("#ajustes");
+  await page.getByRole("link", { name: "Navegadores con permiso" }).click();
+  await screen("Navegadores con permiso");
+  assert.equal(
+    await page.getByRole("list", { name: "Otros navegadores" }).getByRole("listitem").count(),
+    1,
+  );
+  await press(`Quitar el permiso a ${other.slice(0, 8)}`);
+  const phrase = page.getByLabel("Tus 24 palabras");
+  const wrong = await createKeyring({ store: { load: async () => undefined } }).create();
+  await phrase.fill(wrong.phrase("es"));
+  await press("Quitar el permiso");
+  await page.getByRole("alert").filter({ hasText: "Esas palabras son de otra cuenta" }).waitFor();
+  assert.equal(await phrase.inputValue(), "", "las palabras se quedaron escritas");
+  await screen("Navegadores con permiso", { arriving: false });
+  await phrase.fill(words);
+  await press("Quitar el permiso");
+  await page.getByText("Ese navegador ya no puede publicar").waitFor();
+  const revoked = sentOf("device.revoke").at(-1);
+  assert.equal(revoked.content.device, other);
+  assert.ok(revoked.created_at >= start + 300);
+  await page.getByRole("link", { name: "Inicio" }).click();
+  await goTo("#ajustes/navegadores");
+  await page.getByText("Solo este navegador puede publicar").waitFor();
+  assert.ok(!traffic.some((sent) => sent.includes(words.split(" ").slice(0, 4).join(" "))));
+  console.log("✔ quitar el permiso a otro navegador");
+
+  // El último botón de cada lista se puede dejar libre de la barra de abajo.
+  for (const hash of ["#inicio", `#c/${anaId}`, `#p/${kept}`, "#ajustes"]) {
+    await goTo(hash);
+    await page.waitForTimeout(300);
+    const free = await page.evaluate(() => {
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      const last = [...document.querySelectorAll("main:not([hidden]) :is(button, a, input)")]
+        .filter((e) => e.checkVisibility())
+        .at(-1);
+      return (
+        document.querySelector("nav").getBoundingClientRect().top -
+        last.getBoundingClientRect().bottom
+      );
+    });
+    assert.ok(free >= 0, `la barra tapa el último botón de ${hash}`);
+  }
+  console.log("✔ la barra de abajo no tapa nada");
+
+  // El perfil anterior lleva la hora adelantada, y la pasarela no acepta el siguiente.
+  const { account: meId } = sentOf("account.profile").at(-1);
+  gateway.early = true;
+  await goTo("#cuenta/editar");
+  await page.getByLabel("Nombre").fill("Lucía B");
+  await page.getByRole("button", { name: "Guardar" }).click();
+  await page.getByRole("alert").filter({ hasText: "parece vieja" }).waitFor();
+  const ahead = { name: "Lucía", bio: "" };
+  const early1 = { kind: "account.profile", created_at: start + 5_000, tags: [], content: ahead };
+  profiles.set(meId, await page.evaluate((draft) => globalThis.firmar(draft), early1));
+  await page.getByRole("link", { name: "Inicio" }).click();
+  await heading("Se habla en Usaquén").waitFor();
+  await goTo("#cuenta/editar");
+  await page.getByLabel("Nombre").fill("Lucía B");
+  await page.getByRole("button", { name: "Guardar" }).click();
+  await page.getByRole("alert").filter({ hasText: "con la hora adelantada" }).waitFor();
+  gateway.early = false;
+  secret.free();
+  console.log("✔ un perfil con la hora adelantada se explica");
 
   // Lo que esta cuenta todavía no puede hacer.
   await at({ zone: suba.id, level: "1", from: "3600" });

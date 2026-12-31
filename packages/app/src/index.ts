@@ -29,7 +29,14 @@ export type { FeedPost } from "./posts.ts";
 export { readProfile } from "./profiles.ts";
 export type { Profile } from "./profiles.ts";
 export { createPublisher } from "./publish.ts";
-export type { PostDraft, ProfileDraft, Publisher, PublisherOptions } from "./publish.ts";
+export type {
+  PostDraft,
+  ProfileDraft,
+  Publisher,
+  PublisherOptions,
+  Report,
+  ReportReason,
+} from "./publish.ts";
 export { createKeyring } from "./keyring.ts";
 export type {
   Keyring,
@@ -51,6 +58,10 @@ export { createListMembership } from "./list.ts";
 export type { FinishOptions, ListMembership, ListStatus, Preparation } from "./list.ts";
 export type { NodeOptions } from "./node.ts";
 export { createQueryClient, eventQuery, infoQuery } from "./queries.ts";
+export { readDevices } from "./devices.ts";
+export type { Device } from "./devices.ts";
+export { browserHidden } from "./hidden.ts";
+export type { HiddenAccount, HiddenStore } from "./hidden.ts";
 export { browserHomeZone } from "./home-zone.ts";
 export type { HomeZone, HomeZoneStore } from "./home-zone.ts";
 export { createZoneFinder } from "./zones.ts";

@@ -112,6 +112,8 @@ export interface PostActions {
   onLike: () => void;
   /** Solo en las propias. */
   onRemove?: (() => void) | undefined;
+  /** Silenciar, bloquear y reportar: solo en las de otras personas. */
+  onMore?: (() => void) | undefined;
 }
 
 function Action(props: {
@@ -195,6 +197,9 @@ export function Post(props: {
           {actions.onRemove === undefined ? null : (
             <Action icon="remove" action="action.remove" onClick={actions.onRemove} />
           )}
+          {actions.onMore === undefined ? null : (
+            <Action icon="more" action="action.more" onClick={actions.onMore} />
+          )}
         </div>
       )}
     </article>
@@ -252,6 +257,9 @@ export function Bubble(props: {
           />
           {actions.onRemove === undefined ? null : (
             <Action icon="remove" action="action.remove" onClick={actions.onRemove} />
+          )}
+          {actions.onMore === undefined ? null : (
+            <Action icon="more" action="action.more" onClick={actions.onMore} />
           )}
         </div>
       )}

@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  browserHidden,
   browserHomeZone,
   createGatewayClient,
   createInvitations,
@@ -39,6 +40,7 @@ function open(): Device {
       // El catálogo lo sirve la propia web.
       zones: createZoneFinder({ baseUrl: origin, crowded: (signal) => gateway.openZones(signal) }),
       homeZone: browserHomeZone(),
+      hidden: browserHidden(),
     },
   };
 }

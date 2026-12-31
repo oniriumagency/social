@@ -8,6 +8,9 @@ export const HREFS = {
   profile: "#cuenta",
   edit: "#cuenta/editar",
   settings: "#ajustes",
+  zone: "#ajustes/zona",
+  devices: "#ajustes/navegadores",
+  hidden: "#ajustes/ocultas",
 } as const;
 export type Screen = keyof typeof HREFS;
 

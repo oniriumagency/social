@@ -124,7 +124,7 @@ La red no puede comprobar dónde está nadie. Se asume y se muestra:
 
 - Cada publicación lleva `zone.mode`: `home` (zona fija), `live` (ubicación en vivo) o `remote` (zona elegida a mano para esa publicación).
 - Los clientes distinguen visualmente las publicaciones `remote`.
-- El cambio de zona fija está limitado a una vez cada 7 días.
+- El cambio de zona fija está limitado a una vez cada 7 días. La primera elección no cuenta. Lo cumple la app, porque la zona fija solo está en el dispositivo (ADR-059).
 - Los indexadores PUEDEN dar menos peso a `remote` en los feeds de barrio y localidad.
 - Un humano tiene pocas cuentas, así que inundar un barrio ajeno tiene un techo bajo.
 

@@ -84,6 +84,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 | 056 | Del perfil, los «me gusta» y los seguidos solo se guarda lo último, y a quién sigue cada quien solo lo ve su dueño |
 | 057 | La conversación se lee por fecha, y la app pide lo propio de una vez para no decir qué está leyendo |
 | 058 | El perfil enseña el código de la cuenta, el feed de seguidos solo admite a quien se sigue, y volver atrás deja cada pantalla como estaba |
+| 059 | A quién se silencia o bloquea se guarda en el navegador; los permisos los quita la llave raíz; y los límites de la zona fija los pone la app |
 
 ---
 
@@ -1029,7 +1030,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 
 ## ADR-058. Cómo se ve un perfil y se sigue a alguien en la app
 
-- **Fecha y estado.** 2026-12-30. Propuesta: se acepta al fusionar. Que a quién sigue cada quien solo lo vea esa persona ya lo decidió el responsable (ADR-056). Tarea relacionada: F1-T21, parte 2.
+- **Fecha y estado.** 2026-12-30. Se aceptó al fusionar el PR #66. Que a quién sigue cada quien solo lo vea esa persona ya lo decidió el responsable (ADR-056). Tarea relacionada: F1-T21, parte 2.
 - **Contexto.** El servidor ya guarda perfiles y seguidos (ADR-056). Faltaba decidir cómo se distinguen dos personas con el mismo nombre, qué se comprueba de lo que llega y cómo se vuelve de una pantalla a otra.
 - **Decisión.**
   1. **Todo perfil enseña el código de la cuenta:** el principio a la vista, y entero al tocarlo, con la explicación de que el nombre se puede repetir y el código no.
@@ -1046,3 +1047,24 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
   - Una cuenta que aún no está activa puede leer, pero no seguir ni ponerse nombre.
   - Quedan para la parte 3 de F1-T21 silenciar, bloquear, reportar, cambiar la zona, quitar el permiso a un navegador y preguntar si se quiere seguir a quien invitó.
 - **Invariantes y amenazas.** I-6: las fotos salen de la pasarela propia. I-7: la foto se limpia antes de salir. I-8: la app solo pide firmas al núcleo. I-9: nada recibido se enseña sin comprobar su firma y su forma.
+
+## ADR-059. Silenciar, bloquear, reportar y cuidar la cuenta desde la app
+
+- **Fecha y estado.** 2026-12-31. Propuesta: se acepta al fusionar. Dónde se guarda a quién se silencia o bloquea lo decide el responsable; aquí está escrita la opción recomendada. Tarea relacionada: F1-T21, parte 3.
+- **Contexto.** `10` §3 pide silenciar y bloquear «en local y sincronizado entre sus dispositivos» ya en F1. No hay un evento para eso, y uno público diría a todos a quién bloquea cada quien. Una copia que el servidor no pueda leer pide diseñar su cifrado, cambiar el protocolo y añadir una tabla. Tampoco estaban escritos los motivos de `report.create`, ni quién hace cumplir el límite de la zona fija.
+- **Decisión.**
+  1. **La lista de silenciados y bloqueados se queda en el navegador.** El servidor no la recibe. La copia cifrada entre dispositivos pasa a F2-T12, con la entrada desde otro equipo.
+  2. **Silenciar** quita a una cuenta de las listas, también cuando otra persona la republica. Se la sigue viendo en su perfil y en las conversaciones que se abren.
+  3. **Bloquear** la quita de todas partes y deja de seguirla. En una conversación queda un aviso en el hueco, y no se puede responder a lo suyo. La cuenta bloqueada no recibe aviso. Lo publicado es público: podrá leerlo y responder, y los demás verán lo que responda. La app lo dice antes de bloquear.
+  4. **Reportar** firma un `report.create`. `target` es el `id` de la publicación o la llave de la cuenta. `reason` es un código: `spam`, `scam`, `impersonation`, `harassment`, `violence`, `private_info`, `sexual`, `minors` u `other`. La lista es provisional hasta la política de contenido (D-09).
+  5. **La primera zona fija no cuenta como cambio.** Después, una vez cada 7 días. Lo cumple la app: la zona fija solo está en el dispositivo, y mandársela al servidor para vigilar el límite revelaría más de lo que protege.
+  6. **Quitar el permiso a un navegador** pide la llave raíz: passkey o 24 palabras. La app solo enseña permisos firmados por la propia cuenta, y no ofrece quitar el del navegador en uso.
+  7. **Quien invitó se recuerda solo hasta contestar** si se le quiere seguir. Se enseña el código de su cuenta y se avisa de que no está comprobado. No se pide su perfil, porque eso diría a la pasarela quién invitó a quién.
+- **Descartado.** Guardar los bloqueos en el servidor sin cifrar: quien lo maneje sabría a quién bloquea cada quien. Impedir que la cuenta bloqueada responda: exigiría hacer público el bloqueo.
+- **Consecuencias.**
+  - En otro navegador, o si se borran sus datos, hay que silenciar y bloquear de nuevo.
+  - «Deshacer» un bloqueo no vuelve a seguir a la cuenta.
+  - Quien siga a quien le invitó justo después de crear la cuenta sí se lo deja ver a la pasarela. Es su elección.
+  - Una pasarela puede esconder un dispositivo de la lista, y la app no lo nota.
+  - Los reportes se guardan, pero la cola para revisarlos es F1-T15, y el límite de 20 al día, F1-T14. Las dos van antes de la alfa.
+- **Invariantes y amenazas.** I-3: la frase se usa para firmar y no se guarda. I-5: la app no manda a la pasarela quién invitó. I-8: la app solo pide firmas al núcleo. I-9: los permisos recibidos se comprueban antes de enseñarse.

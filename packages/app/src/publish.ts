@@ -2,6 +2,7 @@ import { initCore } from "@social/core";
 import type { ZoneMode } from "@social/ui";
 
 import type { FeedOptions, GatewayClient, Mine, TimelinePage } from "./client.ts";
+import type { Device } from "./devices.ts";
 import { GatewayError, KeyringError } from "./errors.ts";
 import { receiveEvent } from "./events.ts";
 import type { PreparedImage } from "./images.ts";
@@ -28,6 +29,28 @@ export interface ProfileDraft {
   after?: number | undefined;
 }
 
+/** Por qué se reporta. Son los códigos de `reason` (ADR-059). */
+export const REPORT_REASONS = [
+  "spam",
+  "scam",
+  "impersonation",
+  "harassment",
+  "violence",
+  "private_info",
+  "sexual",
+  "minors",
+  "other",
+] as const;
+export type ReportReason = (typeof REPORT_REASONS)[number];
+
+export interface Report {
+  /** El `id` de una publicación, o una cuenta. */
+  target: string;
+  reason: ReportReason;
+  /** Lo que quiera contar quien reporta. */
+  note: string;
+}
+
 export interface Publisher {
   /**
    * Sube las fotos, firma y publica. Si falla la conexión, repetir el mismo borrador no lo
@@ -42,6 +65,10 @@ export interface Publisher {
   remove(target: string): Promise<void>;
   /** Sigue a una cuenta o deja de seguirla. */
   follow(target: string, value: boolean): Promise<void>;
+  /** Reporta una publicación o una cuenta a quien modera. */
+  report(report: Report): Promise<void>;
+  /** Quita el permiso a otro dispositivo. Pide huella o PIN, o la frase. */
+  revoke(device: Pick<Device, "id" | "grantedAt">, phrase?: string): Promise<void>;
   /** Cambia el perfil entero. */
   saveProfile(draft: ProfileDraft): Promise<Profile>;
   /** A quién sigue esta cuenta. */
@@ -67,6 +94,8 @@ export const MAX_LETTERS = 500;
 /** Letras del nombre y de la descripción de un perfil, como mucho. */
 export const MAX_NAME = 50;
 export const MAX_BIO = 300;
+/** Letras de lo que se cuenta al reportar, como mucho. */
+export const MAX_NOTE = 500;
 
 /** El texto tal como se publica: sin espacios alrededor y en la forma que pide el protocolo. */
 export const cleanText = (text: string): string => text.trim().normalize("NFC");
@@ -133,6 +162,21 @@ export function createPublisher({ gateway, keyring, ...options }: PublisherOptio
     async follow(target, value) {
       const at = nextTime(`follow ${target}`);
       await send("follow.set", at, { target_account: target, value });
+    },
+
+    async report({ target, reason, note }) {
+      const clean = cleanText(note);
+      await send("report.create", nextTime(`report ${target}`), {
+        target,
+        reason,
+        ...(clean === "" ? {} : { note: clean }),
+      });
+    },
+
+    async revoke({ id, grantedAt }, phrase) {
+      // Un permiso con la hora adelantada también tiene que quedar anulado.
+      const event = await keyring.revoke(id, Math.max(now(), grantedAt), phrase);
+      await gateway.publish(event);
     },
 
     async saveProfile({ name, bio, avatar, after }) {

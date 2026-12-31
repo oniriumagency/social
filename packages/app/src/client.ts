@@ -109,6 +109,11 @@ export interface GatewayClient {
   /** Lo que publica y republica una cuenta, sin sus respuestas. */
   accountEvents(id: string, options?: FeedOptions, signal?: AbortSignal): Promise<TimelinePage>;
   /**
+   * Los `device.grant` y `device.revoke` de una cuenta, firmados por ella. Los entiende
+   * `readDevices`.
+   */
+  devices(id: string, signal?: AbortSignal): Promise<readonly SignedEvent[]>;
+  /**
    * Lo que le gusta a esta cuenta y lo que ha republicado. Solo lo puede leer ella: `sign` es
    * la de `createKeyring`, y `at`, la hora actual en segundos.
    */
@@ -143,6 +148,8 @@ const DEFAULT_TIMEOUT_MS = 15_000;
 const MAX_RESPONSE_BYTES = 1024 * 1024;
 /** Una imagen de 5 MB con una conexión lenta. */
 const IMAGE_TIMEOUT_MS = 120_000;
+/** Un permiso dura 90 días: nadie llega a tantos sin querer. */
+const MAX_DEVICE_PAGES = 20;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 export function createGatewayClient(options: GatewayOptions): GatewayClient {
@@ -247,6 +254,28 @@ export function createGatewayClient(options: GatewayOptions): GatewayClient {
       const page = await receiveTimeline(parseJson(answer.bytes));
       if (page.events.some(({ account }) => account !== id)) throw invalidResponse();
       return page;
+    },
+
+    async devices(id, signal) {
+      const path: keyof paths = "/v1/accounts/{account}/devices";
+      const url = path.replace("{account}", encodeURIComponent(id));
+      const all: SignedEvent[] = [];
+      let cursor: string | undefined;
+      for (let pages = 0; pages < MAX_DEVICE_PAGES; pages += 1) {
+        const query = pageQuery({ limit: 50, ...(cursor === undefined ? {} : { cursor }) });
+        const page = parseJson((await call(`${url}?${query.toString()}`, {}, signal)).bytes);
+        if (!isRecord(page) || !isStrings(page["events"])) throw invalidResponse();
+        const { next } = page;
+        if (next !== undefined && typeof next !== "string") throw invalidResponse();
+        const events = await receiveAll(page["events"], ["device.grant", "device.revoke"]);
+        // Los permisos los firma la propia cuenta, no un dispositivo suyo.
+        if (events.some((e) => e.account !== id || e.signer !== id)) throw invalidResponse();
+        all.push(...events);
+        if (next === undefined) return all;
+        cursor = next;
+      }
+      // A medias podría faltar que a alguno ya se le quitó el permiso.
+      throw invalidResponse();
     },
 
     async following(sign, at, signal) {

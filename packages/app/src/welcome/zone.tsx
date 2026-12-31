@@ -2,7 +2,6 @@ import type { Zone } from "@social/core/zones";
 import { Button, useTranslator } from "@social/ui";
 import { useState } from "react";
 
-import type { HomeZoneStore } from "../home-zone.ts";
 import { Credits, useCatalog, ZoneSearch } from "../zone-picker.tsx";
 import { zoneName } from "../zone-search.ts";
 import type { ZoneFinder } from "../zones.ts";
@@ -11,8 +10,10 @@ import { Actions, Failure, Notice, Step, useTask } from "./parts.tsx";
 /** Elegir la zona fija, por nombre o con una sugerencia que se calcula aquí. */
 export function ChooseZone(props: {
   zones: ZoneFinder;
-  homeZone: HomeZoneStore;
-  onDone: () => Promise<void>;
+  /** Por defecto, el de la bienvenida. */
+  title?: string;
+  onBack?: () => void;
+  onChosen: (zone: Zone) => Promise<void>;
 }) {
   const t = useTranslator();
   const { zones } = props;
@@ -29,7 +30,10 @@ export function ChooseZone(props: {
   };
 
   return (
-    <Step title={t.text("welcome.zone.title")}>
+    <Step
+      title={props.title ?? t.text("welcome.zone.title")}
+      {...(props.onBack === undefined ? {} : { onBack: props.onBack })}
+    >
       <p>{t.text("welcome.zone.body")}</p>
       <Notice>{t.text("welcome.zone.privacy")}</Notice>
       <Button
@@ -62,15 +66,7 @@ export function ChooseZone(props: {
       />
       {chosen === undefined || name === undefined ? null : (
         <Actions>
-          <Button
-            disabled={task.busy}
-            onClick={() =>
-              task.run(async () => {
-                props.homeZone.save(chosen);
-                await props.onDone();
-              })
-            }
-          >
+          <Button disabled={task.busy} onClick={() => task.run(() => props.onChosen(chosen))}>
             {t.text("welcome.zone.use", { zone: name })}
           </Button>
         </Actions>

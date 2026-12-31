@@ -6,6 +6,7 @@ const PATHS = {
   home: "M4 11l8-7 8 7v9H4z",
   like: "M12 20S4 15 4 9.2A4.2 4.2 0 0 1 12 7a4.2 4.2 0 0 1 8 2.2C20 15 12 20 12 20z",
   lock: "M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3",
+  more: "M5 12h.01M12 12h.01M19 12h.01",
   notifications: "M6 17V11a6 6 0 0 1 12 0v6zM10 20h4",
   photo: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01",
   profile: "M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c1-5 4-7 8-7s7 2 8 7",

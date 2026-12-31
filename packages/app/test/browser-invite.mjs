@@ -40,6 +40,8 @@ const invite = async (invitations, _, { share, phrase }) => {
 };
 const sentInvites = (invitations) => invitations.sent();
 const retry = (invitations) => invitations.retry();
+const inviter = (invitations) => invitations.inviter();
+const forgetInviter = (invitations) => invitations.forgetInviter();
 const use = async (invitations, _, { code, stop }) => {
   const opened = await invitations.open(code);
   if (opened.state === "enrolled") return "ya";
@@ -136,6 +138,10 @@ try {
   assert.equal(await app(now, join), "E_ENROLL_PENDING");
   await app(now, retry);
   assert.equal(await app(now, use, { code: guest.code }), "ya");
+  // Recuerda quién lo invitó hasta que la persona conteste si quiere seguirle.
+  assert.match(await app(now, inviter), /^[0-9a-f]{64}$/);
+  await app(now, forgetInviter);
+  assert.equal(await app(now, inviter), undefined);
   assert.equal(new Set(sent()).size, 1);
   const before = requests.length;
   assert.equal(await app(now, use, { code: guest.code }), "ya");

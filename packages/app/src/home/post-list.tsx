@@ -1,11 +1,13 @@
 import { Button, Icon, Post, useTranslator } from "@social/ui";
-import type { ReactNode, Ref } from "react";
+import { useState, type ReactNode, type Ref } from "react";
 
 import type { GatewayClient } from "../client.ts";
 import type { FeedPost } from "../posts.ts";
+import type { Publisher } from "../publish.ts";
 import { Failure } from "../welcome/parts.tsx";
 import type { Catalog } from "../zone-picker.tsx";
 import { zoneName } from "../zone-search.ts";
+import { Options } from "./options.tsx";
 import type { Pages } from "./pages.ts";
 import { Pictures } from "./picture.tsx";
 import { threadHref } from "./places.ts";
@@ -28,6 +30,7 @@ export function focusPost(list: HTMLElement | null, id: string | undefined): boo
 /** Publicaciones por páginas, con sus botones. */
 export function PostList(props: {
   gateway: GatewayClient;
+  publisher: Publisher;
   catalog: Catalog;
   social: Social;
   entries: readonly Entry[];
@@ -45,6 +48,8 @@ export function PostList(props: {
 }) {
   const t = useTranslator();
   const { gateway, catalog, social, pages } = props;
+  /** La publicación de la que se ven las opciones. */
+  const [asking, setAsking] = useState<string>();
   const nameOf = (id: string) => {
     const zone = catalog.zones.find((z) => z.id === id);
     return zone && zoneName(zone, t.locale);
@@ -94,8 +99,24 @@ export function PostList(props: {
                 onRepost: () => {
                   social.toggleRepost(post.id);
                 },
+                onMore: social.isOwn(post.account)
+                  ? undefined
+                  : () => {
+                      setAsking(asking === post.id ? undefined : post.id);
+                    },
               }}
             />
+            {asking === post.id ? (
+              <Options
+                account={post.account}
+                post={post.id}
+                social={social}
+                publisher={props.publisher}
+                onClose={() => {
+                  setAsking(undefined);
+                }}
+              />
+            ) : null}
           </li>
         ))}
       </ul>

@@ -46,7 +46,13 @@ export function Welcome(props: {
   /** Hora actual, en segundos. */
   now?: () => number;
   /** Lo que se abre con la cuenta lista. Sin ello, se dice que está creada. */
-  home?: (ready: { account: string; status: ListStatus; zone: HomeZone }) => ReactNode;
+  home?: (ready: {
+    account: string;
+    status: ListStatus;
+    zone: HomeZone;
+    /** Lee otra vez lo guardado, por ejemplo al cambiar de zona. */
+    reload: () => Promise<void>;
+  }) => ReactNode;
 }) {
   const { services } = props;
   const now = (props.now ?? (() => Math.floor(Date.now() / 1000)))();
@@ -133,7 +139,15 @@ export function Welcome(props: {
     );
   }
   if (zone === undefined) {
-    return <ChooseZone zones={services.zones} homeZone={services.homeZone} onDone={reload} />;
+    return (
+      <ChooseZone
+        zones={services.zones}
+        onChosen={async (chosen) => {
+          services.homeZone.save(chosen);
+          await reload();
+        }}
+      />
+    );
   }
   if (listing === undefined || now >= listing.renewAt) {
     return (
@@ -150,7 +164,7 @@ export function Welcome(props: {
     );
   }
   if (props.home !== undefined && !justCreated) {
-    return props.home({ account: keys.account, status: listing, zone });
+    return props.home({ account: keys.account, status: listing, zone, reload });
   }
   return (
     <Done
