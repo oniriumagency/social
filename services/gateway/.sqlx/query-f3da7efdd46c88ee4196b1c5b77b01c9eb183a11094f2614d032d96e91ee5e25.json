@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id FROM events WHERE id = $1 AND kind = 'post.create' AND deleted_at IS NULL\n             FOR UPDATE",
+  "query": "SELECT id FROM posts WHERE id = $1 FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -9,7 +9,7 @@
         "type_info": "Bytea",
         "origin": {
           "Table": {
-            "table": "events",
+            "table": "posts",
             "name": "id"
           }
         }
@@ -24,5 +24,5 @@
       false
     ]
   },
-  "hash": "ec5b1b22e3107dfc6581f5ff7b126b4174e4b594f289bb46ebf612c39d043890"
+  "hash": "f3da7efdd46c88ee4196b1c5b77b01c9eb183a11094f2614d032d96e91ee5e25"
 }

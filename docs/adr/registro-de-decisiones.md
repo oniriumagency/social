@@ -1072,7 +1072,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 
 ## ADR-060. Moderación: quién actúa, qué puede hacer y qué queda a la vista
 
-- **Fecha y estado.** 2027-01-01. El responsable aprobó ese día el plan, con la migración y el cambio de protocolo, y decidió que lo ya publicado por una cuenta suspendida sigue a la vista. Los detalles se aceptan al fusionar. Tarea relacionada: F1-T15, parte 1.
+- **Fecha y estado.** 2027-01-01. El responsable aprobó ese día el plan, con la migración y el cambio de protocolo, y decidió que lo ya publicado por una cuenta suspendida sigue a la vista. Aceptada al fusionar el PR #68. Tarea relacionada: F1-T15, parte 1.
 - **Contexto.** La gente ya puede reportar (ADR-059), pero nadie podía leer los reportes ni actuar. `mod.action` tenía ocultar, retirar y suspender, sin forma de deshacer ni de bloquear una imagen. Un operador no tiene nivel, así que ningún dispositivo suyo podía pedir una lectura privada. Y `05` §12 decía que sancionar revoca la atestación, cosa que nadie puede hacer desde que la lista no tiene firmante (ADR-028).
 - **Decisión.**
   1. **Modera una llave aparte.** Cada operador tiene una cuenta que no es la suya personal, sin nivel, en `SOCIAL_OPERATOR_KEYS`. Cada acción la firma la raíz, con passkey o con las 24 palabras. Un dispositivo solo sirve para leer la cola.
@@ -1091,3 +1091,22 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
   - Si roban la llave de un operador, se quita de `SOCIAL_OPERATOR_KEYS` y se reinicia la pasarela. Lo que retiró no vuelve.
   - Quedan fuera las apelaciones (F2-T19), el límite de reportes (F1-T14) y el panel (parte 2). La política de contenido (D-09) tiene que estar antes de G1.
 - **Invariantes y amenazas.** I-4 e I-5: la cuenta del operador no se relaciona con la personal en ninguna tabla. I-8: firmar sigue en el núcleo. I-9: cada acción se valida entera, como todo evento. I-12: no aplica. AD-3: es la respuesta a un usuario abusivo verificado.
+
+## ADR-061. El panel de moderación y lo que la app explica
+
+- **Fecha y estado.** 2027-01-01. Propuesta; se acepta al fusionar. Tarea relacionada: F1-T15, parte 2. Desarrolla el plan que aprobó el responsable (ADR-060).
+- **Contexto.** El servidor ya admite moderar, pero no había dónde hacerlo, y la app dejaba un hueco sin explicación donde faltaba una publicación.
+- **Decisión.**
+  1. **El panel va en `/moderar`,** en la misma web, sin enlaces desde la app y fuera de los buscadores. La dirección no es un secreto: lo que protege es la llave.
+  2. **Sus llaves se guardan aparte** (`social-moderation`) de las de la cuenta personal. La app nunca mezcla las dos, ni las relaciona en ninguna petición.
+  3. **Quien crea la cuenta copia su código** y se lo da a quien administra el servidor, que lo añade a `SOCIAL_OPERATOR_KEYS`. El panel lo explica mientras el servidor no la reconozca.
+  4. **Cada decisión se confirma** con passkey o con las 24 palabras, y antes dice qué pasa y si se puede deshacer. El motivo se elige siempre, y se avisa de que es público.
+  5. **La app explica lo que falta:** «Oculta por moderación» o «Retirada por moderación», con el motivo, en el hueco; y la suspensión, en el perfil de la cuenta y en la propia. Solo si el `mod.action` está bien firmado por una llave principal y habla de eso. Una publicación que sí llega no se tapa.
+  6. **Ocultar y reportar a la vez ya no deja un reporte suelto:** ocultar toma la misma fila que miran los reportes, las respuestas y las republicaciones.
+- **Descartado.** Una aplicación separada para moderar: otra cosa que instalar y mantener, con las mismas piezas. Enseñar en la app la llave de quien moderó: el evento es público, pero señalarla invita a perseguir a alguien.
+- **Consecuencias.**
+  - La app comprueba quién firmó la acción, no que el servidor lo reconozca como operador: eso solo lo sabe el servidor.
+  - El panel enseña la publicación reportada, no la conversación que la rodea, y no dice su zona.
+  - No hay botón para quitar la cuenta de moderación de un navegador. Para anular un navegador perdido, se quita su llave de `SOCIAL_OPERATOR_KEYS`.
+  - En el gestor de claves del equipo, la clave de acceso de la cuenta personal y la de moderación salen con el mismo nombre.
+- **Invariantes y amenazas.** I-3: la frase se borra al firmar y no sale del equipo. I-5: nada relaciona la cuenta personal con la de moderación. I-6: nada de terceros. I-8: la firma sigue en el núcleo. I-9: cada evento de la cola se valida, y tiene que ser del que se dice.

@@ -12,6 +12,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { AccountInfo, GatewayClient, TimelinePage } from "../client.ts";
 import { prepareAvatar, type PreparedImage } from "../images.ts";
 import type { ListStatus } from "../list.ts";
+import { suspendedUntil } from "../mod-actions.ts";
 import type { Profile as Written } from "../profiles.ts";
 import { countLetters, MAX_BIO, MAX_NAME, type Publisher } from "../publish.ts";
 import { codeOf } from "../welcome/errors.ts";
@@ -24,7 +25,7 @@ import { Timeline, type Reading } from "./timeline.tsx";
 
 type Known =
   | { state: "loading" }
-  | { state: "ready"; level: AccountInfo["level"] }
+  | { state: "ready"; level: AccountInfo["level"]; suspended: AccountInfo["suspended"] }
   | { state: "failed"; code: string };
 
 /** Lo de una cuenta que no ha hecho nada todavía. */
@@ -43,14 +44,15 @@ function useAccount(gateway: GatewayClient, account: string, social: Social) {
       (info) => {
         if (stop.signal.aborted) return;
         learnAccount(account, info);
-        setKnown({ state: "ready", level: info.level });
+        setKnown({ state: "ready", level: info.level, suspended: info.suspended });
       },
       (err: unknown) => {
         if (stop.signal.aborted) return;
         const code = codeOf(err);
         // La propia puede no haber hecho nada todavía.
-        if (own && code === "E_NOT_FOUND") setKnown({ state: "ready", level: undefined });
-        else setKnown({ state: "failed", code });
+        if (own && code === "E_NOT_FOUND") {
+          setKnown({ state: "ready", level: undefined, suspended: undefined });
+        } else setKnown({ state: "failed", code });
       },
     );
     return () => {
@@ -175,6 +177,14 @@ export function Profile(props: {
           </p>
           <p className="pt-1 text-muted">{t.text("profile.codeHint")}</p>
         </details>
+        {known.state !== "ready" || known.suspended === undefined ? null : (
+          <Notice>
+            {t.text(own ? "profile.suspendedOwn" : "profile.suspended", {
+              until: t.moment(suspendedUntil(known.suspended) * 1000),
+              reason: t.text(`report.reason.${known.suspended.reason}`),
+            })}
+          </Notice>
+        )}
         {hidden === undefined ? null : (
           <>
             <Notice>{t.text(`profile.${hidden}`)}</Notice>

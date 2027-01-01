@@ -275,7 +275,21 @@ fn the_real_type_counts_and_the_limits_apply() {
 
 #[test]
 fn the_cid_is_the_one_of_the_protocol() {
-    assert!(is_cid(&Digest::of(b"x").cid()));
+    let digest = Digest::of(b"x");
+    let cid = digest.cid();
+    assert!(is_cid(&cid));
+    assert_eq!(Digest::from_cid(&cid), Some(digest));
+    // Otro último carácter, uno de más, uno de menos, sin prefijo o con mayúsculas.
+    for bad in [
+        format!("{}b", &cid[..54]),
+        format!("{cid}a"),
+        cid[..54].to_owned(),
+        cid[3..].to_owned(),
+        cid.to_uppercase(),
+        String::new(),
+    ] {
+        assert_eq!(Digest::from_cid(&bad), None, "{bad}");
+    }
     for bad in ["", "b3_", "b3_../x", &"b3_".repeat(20)] {
         assert!(!is_cid(bad));
     }

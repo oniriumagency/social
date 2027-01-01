@@ -196,6 +196,26 @@ impl Digest {
         &self.0
     }
 
+    /// La huella que dice un `cid`. Nada si no está escrito como lo escribe [`Self::cid`].
+    #[must_use]
+    pub fn from_cid(cid: &str) -> Option<Self> {
+        let (mut out, mut at) = ([0; 32], 0);
+        let (mut acc, mut bits) = (0u32, 0u32);
+        for c in cid.strip_prefix("b3_")?.bytes() {
+            let value = ALPHABET.iter().position(|&a| a == c)?;
+            acc = (acc << 5) | u32::try_from(value).ok()?;
+            bits += 5;
+            if bits >= 8 {
+                bits -= 8;
+                *out.get_mut(at)? = u8::try_from(acc >> bits).ok()?;
+                at += 1;
+                acc &= (1 << bits) - 1;
+            }
+        }
+        // Una sola escritura: ni corto, ni con bits de sobra.
+        Some(Self(out)).filter(|digest| digest.cid() == cid)
+    }
+
     /// `cid` del protocolo: `b3_` y base32 (RFC 4648) en minúsculas y sin relleno.
     #[must_use]
     pub fn cid(&self) -> String {

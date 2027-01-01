@@ -1,3 +1,4 @@
+import type { MessageKey } from "@social/i18n";
 import { Button, useTranslator } from "@social/ui";
 
 import type { PendingAccount } from "../keyring.ts";
@@ -5,7 +6,12 @@ import { DEVICE_LABEL } from "./services.ts";
 import { Actions, Failure, Notice, Step, useTask } from "./parts.tsx";
 
 /** Guarda la cuenta en este navegador, con huella o PIN si se puede. */
-export function Protect(props: { account: PendingAccount; onDone: () => Promise<void> }) {
+export function Protect(props: {
+  account: PendingAccount;
+  onDone: () => Promise<void>;
+  /** Para qué servirá, si no es una cuenta personal. */
+  texts?: { body: MessageKey; withoutHint: MessageKey };
+}) {
   const t = useTranslator();
   const task = useTask();
   const finish = (passkey: boolean) => () =>
@@ -15,7 +21,7 @@ export function Protect(props: { account: PendingAccount; onDone: () => Promise<
     });
   return (
     <Step title={t.text("welcome.protect.title")}>
-      <p>{t.text("welcome.protect.body")}</p>
+      <p>{t.text(props.texts?.body ?? "welcome.protect.body")}</p>
       <Notice>{t.text("welcome.protect.manager")}</Notice>
       <Failure code={task.code} />
       <Actions>
@@ -25,7 +31,9 @@ export function Protect(props: { account: PendingAccount; onDone: () => Promise<
         <Button kind="secondary" disabled={task.busy} onClick={finish(false)}>
           {t.text("welcome.protect.without")}
         </Button>
-        <p className="text-muted">{t.text("welcome.protect.withoutHint")}</p>
+        <p className="text-muted">
+          {t.text(props.texts?.withoutHint ?? "welcome.protect.withoutHint")}
+        </p>
       </Actions>
     </Step>
   );

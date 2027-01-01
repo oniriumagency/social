@@ -47,3 +47,8 @@ export function cleanImage(bytes: Uint8Array): CleanImage {
 export function checkImage(bytes: Uint8Array, cid: string): string {
   return call(() => wasm.checkImage(bytes, cid));
 }
+
+/** La huella que dice un `cid`, en hexadecimal: el `target` para bloquear esa imagen. */
+export function imageDigest(cid: string): string {
+  return call(() => wasm.imageDigest(cid));
+}

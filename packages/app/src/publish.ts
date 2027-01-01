@@ -3,10 +3,12 @@ import type { ZoneMode } from "@social/ui";
 
 import type { FeedOptions, GatewayClient, Mine, TimelinePage } from "./client.ts";
 import type { Device } from "./devices.ts";
-import { GatewayError, KeyringError } from "./errors.ts";
+import { GatewayError } from "./errors.ts";
 import { receiveEvent } from "./events.ts";
+import { createGranter } from "./grant.ts";
 import type { PreparedImage } from "./images.ts";
 import type { Keyring } from "./keyring.ts";
+import type { ReportReason } from "./mod-actions.ts";
 import { readPost, type FeedPost } from "./posts.ts";
 import type { Profile } from "./profiles.ts";
 
@@ -28,20 +30,6 @@ export interface ProfileDraft {
   /** `createdAt` del perfil que se cambia: el nuevo tiene que ser posterior. */
   after?: number | undefined;
 }
-
-/** Por qué se reporta. Son los códigos de `reason` (ADR-059). */
-export const REPORT_REASONS = [
-  "spam",
-  "scam",
-  "impersonation",
-  "harassment",
-  "violence",
-  "private_info",
-  "sexual",
-  "minors",
-  "other",
-] as const;
-export type ReportReason = (typeof REPORT_REASONS)[number];
 
 export interface Report {
   /** El `id` de una publicación, o una cuenta. */
@@ -107,8 +95,8 @@ export function countLetters(text: string): number {
 
 export function createPublisher({ gateway, keyring, ...options }: PublisherOptions): Publisher {
   const now = options.now ?? (() => Math.floor(Date.now() / 1000));
-  /** El permiso de este navegador que ya tiene la pasarela. */
-  let granted: { grant: string; sent: Promise<unknown> } | undefined;
+  const granter = createGranter(gateway, keyring);
+  const { grant } = granter;
   /** Lo firmado cuya respuesta no llegó: puede que ya esté publicado. */
   let pending: { key: string; at: number; event: string } | undefined;
 
@@ -132,25 +120,9 @@ export function createPublisher({ gateway, keyring, ...options }: PublisherOptio
     try {
       return (await gateway.publish(event)).id;
     } catch (err) {
-      if (err instanceof GatewayError && !err.retryable) granted = undefined;
+      if (err instanceof GatewayError && !err.retryable) granter.forget();
       throw err;
     }
-  }
-
-  async function grant(): Promise<string> {
-    const keys = await keyring.status();
-    if (keys === undefined) throw new KeyringError("E_KEYS_MISSING");
-    if (keys.grant !== granted?.grant) {
-      granted = { grant: keys.grant, sent: gateway.publish(keys.grant) };
-    }
-    const mine = granted;
-    try {
-      await mine.sent;
-    } catch (err) {
-      if (granted === mine) granted = undefined;
-      throw err;
-    }
-    return keys.account;
   }
 
   return {
@@ -245,7 +217,7 @@ export function createPublisher({ gateway, keyring, ...options }: PublisherOptio
       } catch (err) {
         // Rechazado: no está publicado, y repetirlo daría lo mismo.
         if (err instanceof GatewayError && !err.retryable) {
-          granted = undefined;
+          granter.forget();
           pending = undefined;
         }
         throw err;

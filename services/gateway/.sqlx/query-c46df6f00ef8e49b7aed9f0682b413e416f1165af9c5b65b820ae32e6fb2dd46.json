@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT coalesce(root, id) AS \"root!\" FROM posts p WHERE id = $1\n           AND NOT EXISTS (SELECT 1 FROM moderation m WHERE m.target = p.id AND m.action = 'hide')\n           FOR KEY SHARE OF p",
+  "query": "SELECT coalesce(root, id) AS \"root!\" FROM posts WHERE id = $1 FOR KEY SHARE",
   "describe": {
     "columns": [
       {
@@ -19,5 +19,5 @@
       null
     ]
   },
-  "hash": "403472d331da42b06beda1487bd011c47b7ec0b1d30f0e88c1a1aba66d3032d1"
+  "hash": "c46df6f00ef8e49b7aed9f0682b413e416f1165af9c5b65b820ae32e6fb2dd46"
 }

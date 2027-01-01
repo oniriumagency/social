@@ -578,21 +578,27 @@ async fn a_blocked_image_is_not_served_nor_uploaded_again(pool: PgPool) {
     assert_eq!(res.status(), StatusCode::FORBIDDEN);
 }
 
-/// Dos personas que reportan lo mismo a la vez mientras alguien lo oculta: no queda ninguno a medias.
+/// Dos personas reportan mientras alguien oculta la publicación: lo que llegó antes se atiende con
+/// ella, y lo demás se rechaza.
 #[sqlx::test]
-async fn acting_while_others_report_leaves_nothing_broken(pool: PgPool) {
+async fn acting_while_others_report_leaves_nothing_waiting(pool: PgPool) {
     let w = World::new(pool).await;
     let g = &w.g;
-    let post = g.say(&g.ana, T0, "hola", None).await;
-    let reports = [
-        report(&g.beto, T0, &post.id, "spam", None),
-        report(&g.ana, T0, &post.id, "spam", None),
-    ];
-    let hide = w.action(T0, "hide", &post.id);
-    let (_, _, hidden) = tokio::join!(g.send(&reports[0]), g.send(&reports[1]), g.send(&hide));
-    hidden.unwrap();
-    let torn = "SELECT count(*) FROM events e WHERE kind = 'report.create'
-                AND NOT EXISTS (SELECT 1 FROM reports r WHERE r.event_id = e.id)";
-    assert_eq!(g.count(torn).await, 0);
+    for n in 0..8 {
+        let post = g.say(&g.ana, T0 + n, "hola", None).await;
+        let reports = [
+            report(&g.beto, T0 + n, &post.id, "spam", None),
+            report(&g.ana, T0 + n, &post.id, "spam", None),
+        ];
+        let hide = w.action(T0 + n, "hide", &post.id);
+        let (_, _, hidden) = tokio::join!(g.send(&reports[0]), g.send(&reports[1]), g.send(&hide));
+        hidden.unwrap();
+    }
+    for waiting in [
+        "SELECT count(*) FROM reports",
+        "SELECT count(*) FROM events WHERE kind = 'report.create'",
+    ] {
+        assert_eq!(g.count(waiting).await, 0, "{waiting}");
+    }
     assert_eq!(w.feed().await, [""; 0]);
 }

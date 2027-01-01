@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from "react";
 
 import type { GatewayClient } from "../client.ts";
 import type { ListStatus } from "../list.ts";
+import type { ModAction } from "../mod-actions.ts";
 import { readPost, type FeedPost } from "../posts.ts";
 import { countLetters, MAX_LETTERS, type Publisher } from "../publish.ts";
 import { codeOf } from "../welcome/errors.ts";
@@ -28,6 +29,8 @@ interface Pages {
   posts: readonly FeedPost[];
   /** Lo que falta y tiene lápida, con quién la firmó. */
   deleted: ReadonlyMap<string, string>;
+  /** Lo que falta por moderación. */
+  moderated: ReadonlyMap<string, ModAction>;
   next: string | undefined;
   state: "loading" | "ready" | "failed";
   code: string | undefined;
@@ -36,6 +39,7 @@ interface Pages {
 const EMPTY: Pages = {
   posts: [],
   deleted: new Map(),
+  moderated: new Map(),
   next: undefined,
   state: "loading",
   code: undefined,
@@ -111,6 +115,7 @@ export function Thread(props: {
       // Lo de otra conversación no se cuela en esta (I-9).
       posts: posts.filter((post) => (post.reply?.root ?? post.id) === root),
       deleted,
+      moderated: new Map([...old.moderated, ...page.moderated.map((m) => [m.target, m] as const)]),
       next: page.next,
       state: "ready",
       code: undefined,
@@ -147,6 +152,8 @@ export function Thread(props: {
     const isDeleted = signer !== undefined && (all.get(post)?.account ?? signer) === signer;
     return isDeleted || social.isRemoved(post);
   };
+  /** Por qué falta, si fue por moderación. Lo que sí llegó no falta (I-9). */
+  const moderated = (post: string) => (all.has(post) ? undefined : pages.moderated.get(post));
   const isBlocked = (post: FeedPost | undefined) =>
     post !== undefined && social.hiddenAs(post.account) === "blocked";
   const first = isGone(rootId) ? undefined : all.get(rootId);
@@ -179,6 +186,7 @@ export function Thread(props: {
     if (reply === undefined || reply.to === rootId) return undefined;
     if (isGone(reply.to)) return t.text("thread.answersGone");
     const parent = all.get(reply.to);
+    if (moderated(reply.to) !== undefined) return t.text("thread.answersModerated");
     if (parent === undefined) return t.text("thread.answersMissing");
     if (isBlocked(parent)) return t.text("thread.answersBlocked");
     return parent.account === account
@@ -244,6 +252,7 @@ export function Thread(props: {
   const letters = countLetters(draft);
   const early = status.validFrom > props.now();
   const known = pages.state === "ready" || all.size > 0;
+  const taken = isGone(rootId) ? undefined : moderated(rootId);
 
   return (
     <main className="mx-auto flex max-w-150 flex-col gap-4 px-4 pt-2 pb-8">
@@ -269,13 +278,17 @@ export function Thread(props: {
         </>
       ) : known ? (
         <Notice>
-          {t.text(
-            first !== undefined
-              ? "thread.blocked"
-              : isGone(rootId)
-                ? "thread.gone"
-                : "thread.missing",
-          )}
+          {taken !== undefined
+            ? t.text(taken.action === "hide" ? "thread.hidden" : "thread.takenDown", {
+                reason: t.text(`report.reason.${taken.reason}`),
+              })
+            : t.text(
+                first !== undefined
+                  ? "thread.blocked"
+                  : isGone(rootId)
+                    ? "thread.gone"
+                    : "thread.missing",
+              )}
         </Notice>
       ) : null}
       <ul aria-label={t.text("thread.replies")} className="flex flex-col gap-2.5">

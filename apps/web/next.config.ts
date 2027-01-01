@@ -8,7 +8,19 @@ const GATEWAY = process.env["SOCIAL_WEB_GATEWAY"] ?? "http://127.0.0.1:8080";
 const PROXIED = {
   [NODE]: ["list/:path*", "invites/:path*"],
   // Los archivos del mapa los sirve la propia web.
-  [GATEWAY]: ["info", "events/:path*", "events", "feed", "media/:path*", "zones/open"],
+  [GATEWAY]: [
+    "accounts/:path*",
+    "events",
+    "events/:path*",
+    "feed",
+    "feed/:path*",
+    "following",
+    "info",
+    "media/:path*",
+    "mine",
+    "moderation/:path*",
+    "zones/open",
+  ],
 };
 
 export default function config(phase: string): NextConfig {

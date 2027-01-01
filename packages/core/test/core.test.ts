@@ -10,6 +10,7 @@ import {
   verifyEnvelope,
   verifyEnvelopeBytes,
 } from "../src/index.ts";
+import { cleanImage, imageDigest } from "../src/images.ts";
 import { loadCoreInNode, readVectors } from "./load.ts";
 
 interface ValidVector {
@@ -30,6 +31,16 @@ describe("@social/core", () => {
       expect(verifyEnvelope(vector.expect.event)).toBe(vector.expect.event);
       expect(eventId(vector.expect.event)).toBe(vector.expect.id);
     }
+  });
+
+  it("da la huella de un cid, y rechaza lo que no lo es", () => {
+    // Un PNG de 1×1.
+    const png =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    const { cid, digest } = cleanImage(Buffer.from(png, "base64"));
+    expect(imageDigest(cid)).toBe(digest);
+    expect(() => imageDigest(cid.slice(1))).toThrow(CoreError);
+    expect(() => imageDigest("")).toThrow("E_MEDIA_MISMATCH");
   });
 
   it("calcula en WASM el mismo id que el nativo para todo el corpus generado", () => {

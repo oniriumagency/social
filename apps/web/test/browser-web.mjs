@@ -95,11 +95,18 @@ try {
   assert.match(await (await page.request.get(`${origin}/licenses.txt`)).text(), /Familjen/);
   // En producción la web no hace de intermediaria con el nodo: vería quién se inscribe.
   assert.equal((await page.request.get(`${origin}/v1/list/cut`)).status(), 404);
+  // La moderación es otra cuenta, en otra dirección, y no sale en buscadores.
+  await page.goto(`${origin}/moderar`);
+  await heading("Moderar Social");
+  await page.getByRole("button", { name: "Crear la cuenta de moderación" }).waitFor();
+  assert.equal(await page.locator('meta[name="robots"]').getAttribute("content"), "noindex");
   assert.deepEqual(foreign, [], "la página pide algo a otro servidor (I-6)");
   assert.deepEqual(errors, []);
   console.log("✔ núcleo, mapa y licencias, sin nada de terceros");
 
   await page.goto(origin.replace("localhost", "127.0.0.1"));
+  await heading("Social todavía no está abierta");
+  await page.goto(`${origin.replace("localhost", "127.0.0.1")}/moderar`);
   await heading("Social todavía no está abierta");
   console.log("✔ fuera de este equipo está cerrada");
 } finally {

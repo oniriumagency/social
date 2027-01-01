@@ -80,9 +80,24 @@ impl CleanImage {
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn digest(&self) -> String {
-        let bytes = self.digest.as_bytes().iter();
-        bytes.map(|b| format!("{b:02x}")).collect()
+        to_hex(&self.digest)
     }
+}
+
+fn to_hex(digest: &Digest) -> String {
+    let bytes = digest.as_bytes().iter();
+    bytes.map(|b| format!("{b:02x}")).collect()
+}
+
+/// La huella de un `cid`, en hexadecimal: lo que lleva una acción de moderación sobre una imagen.
+///
+/// # Errors
+/// `E_MEDIA_MISMATCH` si no es un `cid`.
+#[wasm_bindgen(js_name = imageDigest)]
+pub fn image_digest(cid: &str) -> Result<String, JsError> {
+    Digest::from_cid(cid)
+        .map(|digest| to_hex(&digest))
+        .ok_or_else(|| JsError::new("E_MEDIA_MISMATCH"))
 }
 
 /// Comprueba una imagen recibida: que sea la de ese `cid`, cumpla los límites y no lleve

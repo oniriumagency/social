@@ -57,12 +57,15 @@ export interface KeyStore {
   clear(): Promise<void>;
 }
 
-const DATABASE = "social-keys";
 const STORE = "keys";
 const CURRENT = "current";
 
-/** IndexedDB guarda el asa de la llave sin dejar leerla, y eso `localStorage` no lo sabe. */
-export function browserKeyStore(): KeyStore {
+/**
+ * IndexedDB guarda el asa de la llave sin dejar leerla, y eso `localStorage` no lo sabe. Quien
+ * modera usa otra `database`: esa cuenta va aparte de la personal (ADR-060).
+ */
+export function browserKeyStore(database = "social-keys"): KeyStore {
+  const run = <T>(mode: IDBTransactionMode, use: Use<T>) => runIn(database, mode, use);
   return {
     load: () => run("readonly", (store) => store.get(CURRENT) as IDBRequest<StoredKeys>),
     add: async (keys) => {
@@ -77,13 +80,12 @@ export function browserKeyStore(): KeyStore {
   };
 }
 
-async function run<T>(
-  mode: IDBTransactionMode,
-  use: (store: IDBObjectStore) => IDBRequest<T>,
-): Promise<T> {
+type Use<T> = (store: IDBObjectStore) => IDBRequest<T>;
+
+async function runIn<T>(name: string, mode: IDBTransactionMode, use: Use<T>): Promise<T> {
   let database: IDBDatabase | undefined;
   try {
-    const opening = indexedDB.open(DATABASE, 1);
+    const opening = indexedDB.open(name, 1);
     opening.onupgradeneeded = () => {
       opening.result.createObjectStore(STORE);
     };
