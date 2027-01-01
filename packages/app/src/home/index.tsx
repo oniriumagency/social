@@ -1,13 +1,13 @@
 import { Button, IconButton, NavBar, useTranslator, type Section, type Theme } from "@social/ui";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { GatewayClient } from "../client.ts";
-import type { HomeZone } from "../home-zone.ts";
+import type { HiddenStore } from "../hidden.ts";
+import type { HomeZone, HomeZoneStore } from "../home-zone.ts";
 import type { Keyring } from "../keyring.ts";
 import type { ListStatus } from "../list.ts";
 import type { FeedPost } from "../posts.ts";
 import { createPublisher } from "../publish.ts";
-import { Done } from "../welcome/done.tsx";
 import { codeOf } from "../welcome/errors.ts";
 import { Failure } from "../welcome/parts.tsx";
 import { firstOpen, isInside, PRECISION } from "../zone-ladder.ts";
@@ -16,8 +16,10 @@ import type { ZoneFinder } from "../zones.ts";
 import { Compose, EMPTY_DRAFT, type Draft } from "./compose.tsx";
 import { Feed, type View } from "./feed.tsx";
 import { Following } from "./following.tsx";
+import { Inviter, type InviterMemory } from "./inviter.tsx";
 import { HREFS, usePlaces, type Screen } from "./places.ts";
 import { EditProfile, Profile } from "./profile.tsx";
+import { ChangeZone, Devices, Hidden, Settings } from "./settings.tsx";
 import { useSocial } from "./social.tsx";
 import { Thread, type KeptThreads } from "./thread.tsx";
 import type { Kept, Reading } from "./timeline.tsx";
@@ -27,6 +29,9 @@ export interface HomeServices {
   keyring: Keyring;
   gateway: GatewayClient;
   zones: ZoneFinder;
+  homeZone: HomeZoneStore;
+  hidden: HiddenStore;
+  invitations: InviterMemory;
 }
 
 const nowInSeconds = () => Math.floor(Date.now() / 1000);
@@ -37,6 +42,8 @@ export function Home(props: {
   account: string;
   status: ListStatus;
   zone: HomeZone;
+  /** Lee otra vez la zona guardada. */
+  reload: () => Promise<void>;
   theme: Theme;
   onTheme: (theme: Theme) => void;
   /** Hora actual, en segundos. */
@@ -44,7 +51,7 @@ export function Home(props: {
 }) {
   const t = useTranslator();
   const { account, status, zone } = props;
-  const { gateway, keyring, zones: finder } = props.services;
+  const { gateway, keyring, zones: finder, homeZone, hidden, invitations } = props.services;
   const now = props.now ?? nowInSeconds;
   const publisher = useMemo(
     () => createPublisher({ gateway, keyring, now }),
@@ -64,7 +71,10 @@ export function Home(props: {
   const [feedStep, setFeedStep] = useState<number>();
   const isNewFeed = feedStep === undefined || (!places.isBack && feedStep !== places.step);
   if (place.screen === "home" && isNewFeed) setFeedStep(places.step);
-  const social = useSocial({ gateway, publisher, account, active: status.validFrom <= now() });
+  const active = status.validFrom <= now();
+  const social = useSocial({ gateway, publisher, account, hidden, active });
+  const { dismiss } = social;
+  useEffect(() => dismiss, [dismiss, places.step]);
   /** Lo que se está escribiendo en cada conversación. */
   const [replies, setReplies] = useState<Readonly<Record<string, string>>>({});
   const [view, setView] = useState<View>();
@@ -98,6 +108,7 @@ export function Home(props: {
 
   const timeline: Reading = {
     gateway,
+    publisher,
     catalog,
     social,
     kept,
@@ -127,6 +138,7 @@ export function Home(props: {
         publisher={publisher}
         social={social}
         status={status}
+        now={now}
         onDone={back}
       />
     );
@@ -134,8 +146,7 @@ export function Home(props: {
     screen = <Following reading={timeline} publisher={publisher} status={status} onBack={back} />;
   } else if (place.screen === "settings") {
     screen = (
-      <Done
-        title={t.text("settings.title")}
+      <Settings
         onBack={back}
         status={status}
         zone={zone}
@@ -144,6 +155,24 @@ export function Home(props: {
         onTheme={props.onTheme}
       />
     );
+  } else if (place.screen === "zone") {
+    screen = (
+      <ChangeZone
+        finder={finder}
+        store={homeZone}
+        now={now}
+        onBack={back}
+        onChanged={async () => {
+          await props.reload();
+          setView(undefined);
+          back();
+        }}
+      />
+    );
+  } else if (place.screen === "devices") {
+    screen = <Devices {...{ account, gateway, keyring, publisher, now }} onBack={back} />;
+  } else if (place.screen === "hidden") {
+    screen = <Hidden social={social} onBack={back} />;
   } else if (open === undefined || home === undefined || reading === undefined) {
     screen = (
       <main className="mx-auto flex max-w-130 flex-col gap-5 px-5 py-10">
@@ -217,6 +246,7 @@ export function Home(props: {
       <Feed
         key={feedStep}
         gateway={gateway}
+        publisher={publisher}
         catalog={catalog}
         social={social}
         go={go}
@@ -229,7 +259,9 @@ export function Home(props: {
         }}
         own={own}
         now={now}
-      />
+      >
+        {active ? <Inviter memory={invitations} social={social} /> : null}
+      </Feed>
     );
   }
 
@@ -238,6 +270,9 @@ export function Home(props: {
     profile: "profile",
     edit: "profile",
     settings: "profile",
+    zone: "profile",
+    devices: "profile",
+    hidden: "profile",
   };
   return (
     <div className="flex min-h-dvh flex-col">
@@ -249,6 +284,9 @@ export function Home(props: {
         {published && place.screen === "home" ? t.text("compose.done") : null}
       </p>
       <div className="sticky bottom-0 z-10">
+        {social.notice === undefined ? null : (
+          <Said key={social.notice.text} {...social.notice} onClose={dismiss} />
+        )}
         {social.code === undefined ? null : (
           <div className="mx-auto flex max-w-150 items-center gap-1 bg-ground px-4 py-2">
             <div className="flex-1">
@@ -267,5 +305,28 @@ export function Home(props: {
         />
       </div>
     </div>
+  );
+}
+
+/** Lo que se acaba de hacer. El foco viene aquí: lo que se tocó puede haber desaparecido. */
+function Said(props: { text: string; undo: () => void; onClose: () => void }) {
+  const t = useTranslator();
+  const text = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    text.current?.focus();
+  }, []);
+  return (
+    <section
+      aria-labelledby="said"
+      className="mx-auto flex max-w-150 items-center gap-1 border-t border-line bg-ground px-4 py-2"
+    >
+      <p id="said" ref={text} tabIndex={-1} className="flex-1 font-bold wrap-anywhere outline-none">
+        {props.text}
+      </p>
+      <Button kind="quiet" onClick={props.undo}>
+        {t.text("action.undo")}
+      </Button>
+      <IconButton icon="close" label={t.text("action.close")} onClick={props.onClose} />
+    </section>
   );
 }

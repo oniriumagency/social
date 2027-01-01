@@ -33,6 +33,7 @@ const MESSAGES: Readonly<Record<string, MessageKey>> = {
   E_ZONES_LOCATION_UNCERTAIN: "error.locationUncertain",
   E_ZONES_FILE: "error.map",
   E_ZONE_UNKNOWN: "error.map",
+  E_ZONE_CHANGE_LIMIT: "error.zoneChange",
   E_IMAGE_UNREADABLE: "error.photoUnreadable",
   E_IMAGE_CANVAS_BLOCKED: "error.photoBlocked",
   E_MEDIA_BUSY: "error.busy",

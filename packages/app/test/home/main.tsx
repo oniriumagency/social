@@ -4,7 +4,13 @@ import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import type { HomeZone, ListStatus } from "../../src/index.ts";
-import { createGatewayClient, createKeyring, createZoneFinder } from "../../src/index.ts";
+import {
+  browserHidden,
+  browserHomeZone,
+  createGatewayClient,
+  createKeyring,
+  createZoneFinder,
+} from "../../src/index.ts";
 import { Home } from "../../src/home/index.tsx";
 import "../../src/styles.css";
 
@@ -12,7 +18,18 @@ const query = new URLSearchParams(location.search);
 const baseUrl = location.origin;
 const gateway = createGatewayClient({ baseUrl });
 const keyring = createKeyring();
+const homeZone = browserHomeZone();
+let inviter = query.get("inviter") ?? undefined;
 const services = {
+  homeZone,
+  hidden: browserHidden(),
+  invitations: {
+    inviter: () => Promise.resolve(inviter),
+    forgetInviter: () => {
+      inviter = undefined;
+      return Promise.resolve();
+    },
+  },
   keyring,
   gateway,
   zones: createZoneFinder({ baseUrl, crowded: (signal) => gateway.openZones(signal) }),
@@ -25,17 +42,28 @@ const status: ListStatus = {
   levelUntil: now + 9_000_000,
   renewAt: now + 500_000,
 };
-const zone: HomeZone = { id: query.get("zone") ?? "", level: 5, names: { es: "Mi zona" } };
+const fixed: HomeZone = { id: query.get("zone") ?? "", level: 5, names: { es: "Mi zona" } };
+homeZone.save(fixed);
 
 let keys = await keyring.status();
 if (keys === undefined) {
   const pending = await keyring.create();
-  pending.confirm(pending.phrase("es"));
+  const phrase = pending.phrase("es");
+  pending.confirm(phrase);
+  // Solo aquí, con una cuenta inventada: la prueba hace de otro navegador suyo.
+  sessionStorage.setItem("prueba", phrase);
   keys = await pending.finish({ label: "prueba", passkey: false });
 }
 const { account } = keys;
+// La prueba firma con esta cuenta lo que haría otro navegador suyo.
+Object.assign(globalThis, { firmar: keyring.sign });
 
 function App() {
+  const [zone, setZone] = useState(fixed);
+  const reload = () => {
+    setZone(homeZone.load() ?? fixed);
+    return Promise.resolve();
+  };
   const [theme, setTheme] = useState<Theme>(loadTheme);
   const change = (next: Theme) => {
     applyTheme(next);
@@ -43,7 +71,7 @@ function App() {
   };
   return (
     <I18nProvider locale="es">
-      <Home {...{ services, account, status, zone, theme }} onTheme={change} />
+      <Home {...{ services, account, status, zone, reload, theme }} onTheme={change} />
     </I18nProvider>
   );
 }

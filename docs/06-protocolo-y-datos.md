@@ -86,7 +86,7 @@ Los puntos 1 a 6 son **validación universal**: cliente, pasarela, indexador y n
 | `post.repost` | Dispositivo | `target` | |
 | `reaction.set` | Dispositivo | `target`, `value` (`like` o vacío) | Reemplazable por par cuenta-objetivo. |
 | `follow.set` | Dispositivo | `target_account`, `value` (booleano) | Reemplazable. |
-| `report.create` | Dispositivo | `target`, `reason`, `note` (≤ 500) | No se propaga a otros usuarios. |
+| `report.create` | Dispositivo | `target`, `reason`, `note` (≤ 500) | No se propaga a otros usuarios. `target` es el `id` de una publicación o la llave de una cuenta; `reason`, un código de ADR-059. |
 | `mod.action` | Operador | `target`, `action`, `reason_code` | Público y auditable. |
 
 Reglas:

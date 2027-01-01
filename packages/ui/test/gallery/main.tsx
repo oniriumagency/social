@@ -55,7 +55,12 @@ function Gallery() {
     saveTheme(theme);
   }, [theme]);
 
-  const actions = { onReply: nothing, onRepost: nothing, onLike: () => setLiked(!liked) };
+  const actions = {
+    onReply: nothing,
+    onRepost: nothing,
+    onLike: () => setLiked(!liked),
+    onMore: nothing,
+  };
   return (
     <>
       <ZoneHeader zone="Chapinero" scale={scale} onScaleChange={setScale} />

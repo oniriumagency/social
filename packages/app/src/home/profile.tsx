@@ -17,6 +17,7 @@ import { countLetters, MAX_BIO, MAX_NAME, type Publisher } from "../publish.ts";
 import { codeOf } from "../welcome/errors.ts";
 import { Actions, Failure, Notice, Step, useTask } from "../welcome/parts.tsx";
 import { Avatar } from "./avatar.tsx";
+import { Options } from "./options.tsx";
 import { HREFS } from "./places.ts";
 import type { Social } from "./social.tsx";
 import { Timeline, type Reading } from "./timeline.tsx";
@@ -99,6 +100,8 @@ export function Profile(props: {
   const early = status.validFrom > reading.now();
   const following = social.isFollowing(account);
   const followers = social.followers(account);
+  const hidden = social.hiddenAs(account);
+  const [asking, setAsking] = useState(false);
 
   return (
     <main className="mx-auto max-w-150 px-4 pt-2 pb-8">
@@ -112,8 +115,27 @@ export function Profile(props: {
           <a href={HREFS.settings} className="py-2.5 font-medium underline underline-offset-4">
             {t.text("settings.title")}
           </a>
-        ) : null}
+        ) : (
+          <IconButton
+            icon="more"
+            label={t.text("action.more")}
+            aria-expanded={asking}
+            onClick={() => {
+              setAsking(!asking);
+            }}
+          />
+        )}
       </div>
+      {asking ? (
+        <Options
+          account={account}
+          social={social}
+          publisher={reading.publisher}
+          onClose={() => {
+            setAsking(false);
+          }}
+        />
+      ) : null}
       <header className="flex flex-col gap-3 border-b-2 border-line pt-2 pb-5">
         <div className="flex items-center gap-4">
           <Avatar big cid={profile?.avatar} load={social.load} />
@@ -153,7 +175,20 @@ export function Profile(props: {
           </p>
           <p className="pt-1 text-muted">{t.text("profile.codeHint")}</p>
         </details>
-        {early ? (
+        {hidden === undefined ? null : (
+          <>
+            <Notice>{t.text(`profile.${hidden}`)}</Notice>
+            <Button
+              kind="secondary"
+              onClick={() => {
+                social.hide(account, undefined);
+              }}
+            >
+              {t.text(hidden === "muted" ? "profile.unmute" : "profile.unblock")}
+            </Button>
+          </>
+        )}
+        {hidden === "blocked" ? null : early ? (
           <Notice>{t.text("profile.from", { when: t.moment(status.validFrom * 1000) })}</Notice>
         ) : own ? (
           <Button
@@ -179,8 +214,9 @@ export function Profile(props: {
       </header>
       {known.state === "failed" ? (
         <Unknown known={known} retry={retry} />
-      ) : (
+      ) : hidden === "blocked" ? null : (
         <Timeline
+          about={account}
           reading={reading}
           heading={heading}
           read={async (options, signal) => {
@@ -206,6 +242,8 @@ export function EditProfile(props: {
   publisher: Publisher;
   social: Social;
   status: ListStatus;
+  /** Hora actual, en segundos. */
+  now: () => number;
   onDone: () => void;
 }) {
   const t = useTranslator();
@@ -225,6 +263,8 @@ function Form(props: {
   publisher: Publisher;
   social: Social;
   status: ListStatus;
+  /** Hora actual, en segundos. */
+  now: () => number;
   onDone: () => void;
 }) {
   const t = useTranslator();
@@ -345,7 +385,13 @@ function Form(props: {
           setBio(event.target.value);
         }}
       />
-      <Failure code={saving.code} />
+      <Failure
+        code={saving.code}
+        // El perfil anterior lleva una hora adelantada: solo hay que esperar a que pase.
+        {...(old !== undefined && old.createdAt > props.now()
+          ? { known: { E_CLOCK_SKEW: "profile.early" } }
+          : {})}
+      />
       <Actions>
         <Button
           type="submit"

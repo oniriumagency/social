@@ -64,6 +64,11 @@ export interface Keyring {
    * hay copia. La cuenta en la lista se renueva con `createListMembership`.
    */
   renew(label: string, phrase?: string): Promise<KeyringStatus>;
+  /**
+   * Quita el permiso a otro dispositivo: devuelve el `device.revoke` firmado. Pide huella o PIN,
+   * o la frase, como `renew`.
+   */
+  revoke(device: string, at: number, phrase?: string): Promise<string>;
   /** Borra las llaves de este navegador. Sin la frase no hay vuelta atrás. */
   forget(): Promise<void>;
 }
@@ -137,21 +142,37 @@ export function createKeyring(options: KeyringOptions = {}): Keyring {
     },
 
     async renew(label, phrase) {
-      await initCore();
       const keys = await loaded();
-      const secret = phrase === undefined ? await unseal(keys) : AccountSecret.fromPhrase(phrase);
-      try {
-        if (secret.account() !== keys.account) throw new KeyringError("E_KEYS_OTHER_ACCOUNT");
-        const renewed = { ...keys, ...deviceGrant(secret, keys.device, now(), label) };
-        await store.save(renewed);
-        return toStatus(renewed);
-      } finally {
-        secret.free();
-      }
+      const renewed = await withRoot(keys, phrase, (secret) => ({
+        ...keys,
+        ...deviceGrant(secret, keys.device, now(), label),
+      }));
+      await store.save(renewed);
+      return toStatus(renewed);
+    },
+
+    async revoke(device, at, phrase) {
+      return withRoot(await loaded(), phrase, (secret) => secret.revokeDevice(device, at));
     },
 
     forget: () => store.clear(),
   };
+}
+
+/** Abre la llave principal solo mientras dura `use`. */
+async function withRoot<T>(
+  keys: StoredKeys,
+  phrase: string | undefined,
+  use: (secret: AccountSecret) => T,
+): Promise<T> {
+  await initCore();
+  const secret = phrase === undefined ? await unseal(keys) : AccountSecret.fromPhrase(phrase);
+  try {
+    if (secret.account() !== keys.account) throw new KeyringError("E_KEYS_OTHER_ACCOUNT");
+    return use(secret);
+  } finally {
+    secret.free();
+  }
 }
 
 /** Permiso para que este dispositivo firme por la cuenta, por el plazo máximo. */

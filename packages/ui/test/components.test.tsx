@@ -41,6 +41,16 @@ describe("publicación", () => {
     expect(actions.onReply).not.toHaveBeenCalled();
   });
 
+  it("«Más opciones» solo sale cuando se le da qué hacer", () => {
+    const base = { onReply: vi.fn(), onRepost: vi.fn(), onLike: vi.fn() };
+    const more = { ...base, onMore: vi.fn() };
+    const view = render(<Post post={post} now={now} counts={counts} actions={base} />);
+    expect(screen.queryByRole("button", { name: "Más opciones" })).toBeNull();
+    view.rerender(<Post post={post} now={now} counts={counts} actions={more} />);
+    fireEvent.click(screen.getByRole("button", { name: "Más opciones" }));
+    expect(more.onMore).toHaveBeenCalledOnce();
+  });
+
   it("el nombre lleva al perfil, y no abre la conversación", () => {
     const author = { ...post.author, href: "#c/1" };
     render(<Post post={{ ...post, author }} now={now} href="#p/1" />);

@@ -2,6 +2,9 @@ import type { Zone, ZoneLevel } from "@social/core/zones";
 import { describe, expect, it } from "vitest";
 
 import type { SignedEvent } from "../src/index.ts";
+import { readDevices } from "../src/devices.ts";
+import { browserHidden } from "../src/hidden.ts";
+import { browserHomeZone } from "../src/home-zone.ts";
 import { readPlace } from "../src/home/places.ts";
 import { toEntries } from "../src/home/timeline.tsx";
 import { readPost } from "../src/posts.ts";
@@ -146,5 +149,106 @@ describe("texto", () => {
   it("se cuenta como lo ve una persona y se publica en NFC", () => {
     expect(countLetters(" 👨‍👩‍👧 e\u0301 ")).toBe(3);
     expect(cleanText(" e\u0301 ")).toBe("é");
+  });
+});
+
+/** Lo que se usa de `localStorage`. */
+function storage(broken = false): () => Storage {
+  const saved = new Map<string, string>();
+  const fake = {
+    getItem: (key: string) => saved.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      if (broken) throw new Error("lleno");
+      saved.set(key, value);
+    },
+  };
+  return () => fake as unknown as Storage;
+}
+
+describe("a quién no se quiere ver", () => {
+  const [ana, eva] = ["a".repeat(64), "e".repeat(64)];
+
+  it("se guarda por cuenta, y silenciar se puede cambiar por bloquear", () => {
+    const store = browserHidden(storage());
+    store.set("yo", ana, { how: "muted", name: "Ana" });
+    store.set("yo", eva, { how: "muted", name: "Eva" });
+    const list = store.set("yo", ana, { how: "blocked", name: "Ana" });
+    expect(list.map(({ account, how }) => [account, how])).toEqual([
+      [eva, "muted"],
+      [ana, "blocked"],
+    ]);
+    expect(store.load("yo")).toEqual(list);
+    expect(store.load("otra")).toEqual([]);
+    expect(store.set("yo", eva, undefined)).toHaveLength(1);
+  });
+
+  it("descarta lo que no se entiende y avisa si no se puede guardar", () => {
+    const place = storage();
+    place().setItem("social.hidden.yo", JSON.stringify([{ account: "1", how: "muted" }, null]));
+    expect(browserHidden(place).load("yo")).toEqual([]);
+    place().setItem("social.hidden.yo", "{");
+    expect(browserHidden(place).load("yo")).toEqual([]);
+    expect(() => browserHidden(storage(true)).set("yo", ana, { how: "muted", name: "" })).toThrow(
+      expect.objectContaining({ code: "E_KEYS_STORAGE" }) as Error,
+    );
+  });
+});
+
+describe("la zona fija", () => {
+  const home = (id: string) => ({ id: `z_${id.repeat(12)}`, level: 4 as const, names: { es: id } });
+  const week = 7 * 24 * 60 * 60;
+
+  it("se cambia una vez cada 7 días, sin contar la primera elección", () => {
+    const store = browserHomeZone(storage());
+    store.save(home("a"));
+    expect(store.nextChange(1000)).toBeUndefined();
+    // Elegir la misma no gasta el cambio.
+    store.change(home("a"), 1000);
+    store.change(home("b"), 1000);
+    expect(store.load()).toEqual(home("b"));
+    expect(store.nextChange(1000 + week - 1)).toBe(1000 + week);
+    expect(() => {
+      store.change(home("c"), 1000 + week - 1);
+    }).toThrow(expect.objectContaining({ code: "E_ZONE_CHANGE_LIMIT" }) as Error);
+    expect(store.load()).toEqual(home("b"));
+    store.change(home("c"), 1000 + week);
+    expect(store.load()).toEqual(home("c"));
+  });
+
+  it("un reloj que estaba adelantado no la deja fija para siempre", () => {
+    const store = browserHomeZone(storage());
+    store.save(home("a"));
+    store.change(home("b"), 9_000_000);
+    expect(store.nextChange(1000)).toBeUndefined();
+  });
+});
+
+describe("los navegadores con permiso", () => {
+  const grant = (device: string, created_at: number, expires_at: number, label = "Web") =>
+    ({
+      kind: "device.grant",
+      created_at,
+      content: { device, expires_at, label },
+    }) as unknown as SignedEvent;
+  const revoke = (device: string, created_at: number) =>
+    ({ kind: "device.revoke", created_at, content: { device } }) as unknown as SignedEvent;
+
+  it("junta las renovaciones y quita los vencidos y los retirados", () => {
+    const events = [
+      grant("a", 10, 100),
+      grant("a", 50, 150, "Portátil"),
+      grant("b", 20, 40),
+      grant("c", 30, 200),
+      revoke("c", 30),
+      grant("d", 10, 200),
+      revoke("d", 20),
+      grant("d", 25, 200),
+    ];
+    const expected = [
+      { id: "d", label: "Web", since: 25, until: 200, grantedAt: 25 },
+      { id: "a", label: "Portátil", since: 10, until: 150, grantedAt: 50 },
+    ];
+    expect(readDevices(events, 60)).toEqual(expected);
+    expect(readDevices(events.reverse(), 60)).toEqual(expected);
   });
 });

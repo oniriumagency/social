@@ -19,6 +19,7 @@ import { isInside } from "../zone-ladder.ts";
 import type { Catalog } from "../zone-picker.tsx";
 import { zoneName } from "../zone-search.ts";
 import { Pictures } from "./picture.tsx";
+import { Options } from "./options.tsx";
 import type { Social } from "./social.tsx";
 
 const PAGE = 50;
@@ -146,12 +147,15 @@ export function Thread(props: {
     const isDeleted = signer !== undefined && (all.get(post)?.account ?? signer) === signer;
     return isDeleted || social.isRemoved(post);
   };
-  const root = isGone(rootId) ? undefined : all.get(rootId);
+  const isBlocked = (post: FeedPost | undefined) =>
+    post !== undefined && social.hiddenAs(post.account) === "blocked";
+  const first = isGone(rootId) ? undefined : all.get(rootId);
+  const root = isBlocked(first) ? undefined : first;
   const replies = [...all.values()]
-    .filter((post) => post.reply !== undefined && !isGone(post.id))
+    .filter((post) => post.reply !== undefined && !isGone(post.id) && !isBlocked(post))
     .sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1));
   // Aquello a lo que se responde puede haberse borrado mientras tanto.
-  const to = target === undefined || isGone(target.id) ? root : target;
+  const to = target === undefined || isGone(target.id) || isBlocked(target) ? root : target;
 
   const nameOf = (zoneId: string) => {
     const zone = zones.find((z) => z.id === zoneId);
@@ -176,6 +180,7 @@ export function Thread(props: {
     if (isGone(reply.to)) return t.text("thread.answersGone");
     const parent = all.get(reply.to);
     if (parent === undefined) return t.text("thread.answersMissing");
+    if (isBlocked(parent)) return t.text("thread.answersBlocked");
     return parent.account === account
       ? t.text("thread.answersYou")
       : t.text("thread.answers", { name: social.nameOf(parent.account) });
@@ -199,9 +204,25 @@ export function Thread(props: {
             setAsking(post.id);
           }
         : undefined,
+    onMore:
+      post.account === account
+        ? undefined
+        : () => {
+            setAsking(asking === post.id ? undefined : post.id);
+          },
   });
   const confirm = (post: FeedPost) =>
-    asking === post.id ? (
+    asking !== post.id ? null : post.account !== account ? (
+      <Options
+        account={post.account}
+        post={post.id}
+        social={social}
+        publisher={props.publisher}
+        onClose={() => {
+          setAsking(undefined);
+        }}
+      />
+    ) : (
       <Confirm
         busy={removing.busy}
         code={removing.code}
@@ -217,7 +238,7 @@ export function Thread(props: {
           });
         }}
       />
-    ) : null;
+    );
 
   const now = props.now() * 1000;
   const letters = countLetters(draft);
@@ -247,7 +268,15 @@ export function Thread(props: {
           {confirm(root)}
         </>
       ) : known ? (
-        <Notice>{t.text(isGone(rootId) ? "thread.gone" : "thread.missing")}</Notice>
+        <Notice>
+          {t.text(
+            first !== undefined
+              ? "thread.blocked"
+              : isGone(rootId)
+                ? "thread.gone"
+                : "thread.missing",
+          )}
+        </Notice>
       ) : null}
       <ul aria-label={t.text("thread.replies")} className="flex flex-col gap-2.5">
         {replies.map((post) => (

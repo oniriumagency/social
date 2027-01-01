@@ -21,6 +21,8 @@ export interface StoredKeys {
   sending?: Uint8Array;
   /** Inscripción con una invitación. Se borra al dar de alta la cuenta. */
   enrolled?: Enrollment;
+  /** Cuenta que dijo ser la de quien invitó. Se borra al contestar si se quiere seguir. */
+  invitedBy?: string;
   /** Invitaciones hechas desde este navegador. */
   invites?: SentInvite[];
 }

@@ -119,6 +119,8 @@ describe("feed", () => {
   const counts = { id: post.id, level: 2, replies: 1, reposts: 0, likes: 3 };
   const full = { events: [post.event], posts: [counts], authors: [""] };
   let author = "";
+  let grant = "";
+  let revoke = "";
   beforeAll(async () => {
     let kept: StoredKeys | undefined;
     const keep = (keys: StoredKeys | undefined) => {
@@ -128,8 +130,11 @@ describe("feed", () => {
     const store = { load: () => Promise.resolve(kept), add: keep, save: keep };
     const keyring = createKeyring({ store: { ...store, clear: () => keep(undefined) } });
     const pending = await keyring.create();
-    pending.confirm(pending.phrase("es"));
+    const phrase = pending.phrase("es");
+    pending.confirm(phrase);
     author = (await pending.finish({ label: "prueba", passkey: false })).account;
+    grant = (kept as StoredKeys | undefined)?.grant ?? "";
+    revoke = await keyring.revoke("0".repeat(64), 1_790_000_000, phrase);
     const content = { name: "Ana" };
     const event = { kind: "account.profile", created_at: 1_790_000_000, tags: [], content };
     full.authors = [await keyring.sign(event)];
@@ -236,6 +241,33 @@ describe("feed", () => {
     body = { ...full, reposted: [] };
     expect((await client.accountEvents(account)).events).toHaveLength(1);
     expect((await failure(client.accountEvents(author))).code).toBe("E_RESPONSE_INVALID");
+  });
+
+  it("los permisos de una cuenta: todas las páginas, y solo lo que firmó ella", async () => {
+    let bodies: unknown[] = [{ events: [grant], next: "ab" }, { events: [revoke] }];
+    const urls: (string | undefined)[] = [];
+    const client = await gateway((req, res) => {
+      urls.push(req.url);
+      const body = bodies.length > 1 ? bodies.shift() : bodies[0];
+      answer(200, JSON.stringify(body))(req, res);
+    });
+    const kinds = (await client.devices(author)).map((e) => e.kind);
+    expect(kinds).toEqual(["device.grant", "device.revoke"]);
+    const path = `/v1/accounts/${author}/devices?limit=50`;
+    expect(urls).toEqual([path, `${path.replace("limit=50", "cursor=ab&limit=50")}`]);
+    for (const bad of [
+      null,
+      {},
+      { events: [grant], next: 1 },
+      { events: full.authors },
+      // Una pasarela que nunca termina no deja una lista a medias.
+      { events: [], next: "ab" },
+    ]) {
+      bodies = [bad];
+      expect((await failure(client.devices(author))).code).toBe("E_RESPONSE_INVALID");
+    }
+    bodies = [{ events: [grant] }];
+    expect((await failure(client.devices("0".repeat(64)))).code).toBe("E_RESPONSE_INVALID");
   });
 
   it("pide una zona y entrega sus publicaciones, comprobadas", async () => {

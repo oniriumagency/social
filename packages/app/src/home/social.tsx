@@ -2,6 +2,7 @@ import { useTranslator, type PostContent, type PostCounts } from "@social/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { AccountInfo, GatewayClient, PostInfo, Surroundings } from "../client.ts";
+import type { HiddenAccount, HiddenStore } from "../hidden.ts";
 import type { FeedPost } from "../posts.ts";
 import type { Profile } from "../profiles.ts";
 import type { Publisher } from "../publish.ts";
@@ -40,6 +41,14 @@ export interface Social {
   remove: (post: FeedPost) => Promise<void>;
   /** Esta persona acaba de responder a `id`. */
   answered: (id: string) => void;
+  /** Las cuentas que esta persona silenció o bloqueó. */
+  hidden: readonly HiddenAccount[];
+  hiddenAs: (account: string) => HiddenAccount["how"] | undefined;
+  /** Silencia o bloquea, o deja de hacerlo. Bloquear también deja de seguir. */
+  hide: (account: string, how: HiddenAccount["how"] | undefined) => void;
+  /** Lo que se acaba de hacer, y cómo deshacerlo. */
+  notice: { text: string; undo: () => void } | undefined;
+  dismiss: () => void;
   /** Por qué falló el último «me gusta», republicar o seguir. */
   code: string | undefined;
   clear: () => void;
@@ -51,10 +60,11 @@ export function useSocial(props: {
   gateway: GatewayClient;
   publisher: Publisher;
   account: string;
+  hidden: HiddenStore;
   /** La cuenta ya puede firmar: antes no se le puede entregar lo suyo. */
   active: boolean;
 }): Social {
-  const { gateway, publisher, account, active } = props;
+  const { gateway, publisher, account, active, hidden: store } = props;
   const t = useTranslator();
   const [info, setInfo] = useState<ReadonlyMap<string, PostInfo>>(new Map());
   const [authors, setAuthors] = useState<ReadonlyMap<string, Profile>>(new Map());
@@ -66,6 +76,8 @@ export function useSocial(props: {
   const [followers, setFollowers] = useState<ReadonlyMap<string, number>>(new Map());
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
   const [code, setCode] = useState<string>();
+  const [hidden, setHidden] = useState(() => store.load(account));
+  const [notice, setNotice] = useState<Social["notice"]>();
   /** Lo que se está cambiando: hasta que acabe no se cambia otra vez. */
   const busy = useRef(new Set<string>());
 
@@ -162,6 +174,55 @@ export function useSocial(props: {
   const nameOf = (who: string) =>
     who === account ? t.text("post.you") : (authors.get(who)?.name ?? codeName(who));
   const isFollowing = (who: string) => follows.get(who) ?? false;
+  const toggleFollow = (who: string) => {
+    const value = !isFollowing(who);
+    const show = (following: boolean) => {
+      setFollows((now) => new Map(now).set(who, following));
+      setFollowers((now) =>
+        new Map(now).set(who, Math.max(0, (now.get(who) ?? 0) + (following ? 1 : -1))),
+      );
+    };
+    change(
+      who,
+      () => {
+        show(value);
+      },
+      () => publisher.follow(who, value),
+      () => {
+        show(!value);
+      },
+    );
+  };
+  const hiddenAs = (who: string) => hidden.find((entry) => entry.account === who)?.how;
+  /** Falso si el navegador no dejó guardarlo. */
+  const mark = (who: string, how: HiddenAccount["how"] | undefined, name: string): boolean => {
+    try {
+      setHidden(store.set(account, who, how && { how, name }));
+      return true;
+    } catch (err) {
+      setCode(codeOf(err));
+      return false;
+    }
+  };
+  const hide: Social["hide"] = (who, how) => {
+    if (who === account) return;
+    const before = hidden.find((entry) => entry.account === who);
+    const name = before?.name ?? nameOf(who);
+    setCode(undefined);
+    if (!mark(who, how, name)) return;
+    if (how === "blocked" && isFollowing(who)) toggleFollow(who);
+    setNotice({
+      text: t.text(how === undefined ? "hidden.doneShow" : `hidden.done.${how}`, { name }),
+      // Lo que no vuelve solo es el seguir.
+      undo: () => {
+        setNotice(undefined);
+        mark(who, before?.how, name);
+      },
+    });
+  };
+  const dismiss = useCallback(() => {
+    setNotice(undefined);
+  }, []);
 
   return {
     learn,
@@ -175,25 +236,12 @@ export function useSocial(props: {
     followers: (who) => followers.get(who),
     isFollowing,
     mayFollow: (who) => !knowsFollows || isFollowing(who),
-    toggleFollow: (who) => {
-      const value = !isFollowing(who);
-      const show = (following: boolean) => {
-        setFollows((now) => new Map(now).set(who, following));
-        setFollowers((now) =>
-          new Map(now).set(who, Math.max(0, (now.get(who) ?? 0) + (following ? 1 : -1))),
-        );
-      };
-      change(
-        who,
-        () => {
-          show(value);
-        },
-        () => publisher.follow(who, value),
-        () => {
-          show(!value);
-        },
-      );
-    },
+    toggleFollow,
+    hidden,
+    hiddenAs,
+    hide,
+    notice,
+    dismiss,
     load,
     nameOf,
     author: (post) => {

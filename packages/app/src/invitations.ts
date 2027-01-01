@@ -47,6 +47,9 @@ export type OpenedInvite =
 export interface Invitations {
   /** Si este navegador ya se inscribió. `sending` es que no se sabe si llegó. */
   enrollment(): Promise<"none" | "sending" | "enrolled">;
+  /** Cuenta que dice ser la de quien invitó, hasta que se conteste si se quiere seguir. */
+  inviter(): Promise<string | undefined>;
+  forgetInviter(): Promise<void>;
   /** Las que todavía se pueden usar. */
   sent(): Promise<Invitation[]>;
   prepare(signal?: AbortSignal): Promise<InviteDraft>;
@@ -142,6 +145,11 @@ export function createInvitations(options: InvitationOptions): Invitations {
       return enrolled.entry === undefined ? "enrolled" : "sending";
     },
 
+    async inviter() {
+      return (await node.store.load())?.invitedBy;
+    },
+    forgetInviter: () => node.update((keys) => withInviter(keys, undefined)),
+
     async sent() {
       const { invites = [] } = await node.loaded();
       return invites.flatMap(({ code, expiresAt, pending }) =>
@@ -195,7 +203,10 @@ export function createInvitations(options: InvitationOptions): Invitations {
           const entry = await withSecret(module, await node.loaded(), phrase, (secret) =>
             secret.enrollEntry(inviteRootKey, code, parcel, at),
           );
-          await node.update((keys) => ({ ...keys, enrolled: { at, before, entry } }));
+          await node.update((keys) => ({
+            ...withInviter(keys, info.from),
+            enrolled: { at, before, entry },
+          }));
           await enroll(module, entry, signal);
         },
       };
@@ -219,8 +230,14 @@ function current({ invites = [] }: StoredKeys, period: number, at: number): Sent
     );
 }
 
-function withoutEnrollment(keys: StoredKeys): StoredKeys {
+function withInviter(keys: StoredKeys, from: string | undefined): StoredKeys {
   const rest = { ...keys };
+  delete rest.invitedBy;
+  return from === undefined || from === keys.account ? rest : { ...rest, invitedBy: from };
+}
+
+function withoutEnrollment(keys: StoredKeys): StoredKeys {
+  const rest = withInviter(keys, undefined);
   delete rest.enrolled;
   return rest;
 }
