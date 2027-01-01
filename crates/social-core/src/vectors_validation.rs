@@ -62,7 +62,7 @@ pub const ZONE: &str = "z_3k9dq7m2x4pa";
 /// Identificador de contenido de prueba válido.
 pub const CID: &str = "b3_afurvqfaykmqtj5r2xhj5kxprhmpfwoxwoxqkhqpbdddpqhsvqfq";
 /// Número de llaves de prueba que usa el contexto (de 1 a este valor).
-pub const TEST_KEYS: u8 = 15;
+pub const TEST_KEYS: u8 = 16;
 
 fn key(n: u8) -> SigningKey {
     let mut seed = [0u8; 32];
@@ -109,6 +109,7 @@ const DEV_A_RENEWED: u8 = 12; // delegación renovada: dos device.grant sucesivo
 const DEV_A_ROOT_CAP: u8 = 13; // delegación con un tipo que un dispositivo no firma
 const ROOT_UP: u8 = 14; // nivel 1 y luego nivel 2, solapadas (D-25)
 const ROOT_DOWN: u8 = 15; // nivel 2 y luego nivel 1, solapadas (D-25)
+const DEV_OPERATOR: u8 = 16; // dispositivo del operador, que no tiene atestación
 
 const ALL_DEVICE_KINDS: [&str; 8] = [
     "auth.request",
@@ -211,6 +212,14 @@ fn context_json() -> Json {
                     ROOT_A,
                     DEV_A_ROOT_CAP,
                     &["account.rotate", "device.grant"],
+                    T0 - DAY,
+                    T0 + 30 * DAY,
+                    None,
+                ),
+                grant(
+                    OPERATOR,
+                    DEV_OPERATOR,
+                    &ALL_DEVICE_KINDS,
                     T0 - DAY,
                     T0 + 30 * DAY,
                     None,
@@ -594,6 +603,58 @@ fn valid_cases() -> Result<Vec<(&'static str, String)>, CoreError> {
             )?,
         ),
         (
+            "mod.action que deshace otra",
+            ev(OPERATOR, OPERATOR, T0, "mod.action", moderate("restore"))?,
+        ),
+        (
+            "mod.action sobre una imagen",
+            ev(
+                OPERATOR,
+                OPERATOR,
+                T0,
+                "mod.action",
+                moderate("block_media"),
+            )?,
+        ),
+        (
+            "auth.request de un operador, sin atestación",
+            ev(
+                OPERATOR,
+                DEV_OPERATOR,
+                T0,
+                "auth.request",
+                obj(vec![
+                    ("purpose", "read_reports".into()),
+                    ("nonce", EVENT_ID.into()),
+                ]),
+            )?,
+        ),
+        (
+            "device.grant de un operador, sin atestación",
+            ev(
+                OPERATOR,
+                OPERATOR,
+                T0,
+                "device.grant",
+                obj(vec![
+                    ("device", pkh(STRANGER).into()),
+                    ("caps", Json::Array(vec!["auth.request".into()])),
+                    ("expires_at", Json::Int(T0 + 90 * DAY)),
+                    ("label", "Portátil".into()),
+                ]),
+            )?,
+        ),
+        (
+            "device.revoke de un operador, sin atestación",
+            ev(
+                OPERATOR,
+                OPERATOR,
+                T0,
+                "device.revoke",
+                obj(vec![("device", pkh(DEV_OPERATOR).into())]),
+            )?,
+        ),
+        (
             "tipo desconocido firmado por la raíz: pasa la validación universal",
             ev(
                 ROOT_A,
@@ -617,6 +678,14 @@ fn valid_cases() -> Result<Vec<(&'static str, String)>, CoreError> {
             "evento posterior a la renovación de la delegación",
             ev(ROOT_A, DEV_A_RENEWED, T0, "post.create", obj(post("Hola")))?,
         ),
+    ])
+}
+
+fn moderate(action: &str) -> Json {
+    obj(vec![
+        ("target", EVENT_ID.into()),
+        ("action", action.into()),
+        ("reason_code", "spam".into()),
     ])
 }
 
@@ -846,6 +915,21 @@ fn invalid_cases() -> Result<Vec<(&'static str, String, ErrorCode)>, CoreError> 
                 ]),
             )?,
             E::SignerRole,
+        ),
+        (
+            "acción de moderación firmada por el dispositivo del operador",
+            ev(OPERATOR, DEV_OPERATOR, T0, "mod.action", moderate("hide"))?,
+            E::SignerRole,
+        ),
+        (
+            "acción de moderación desconocida",
+            ev(OPERATOR, OPERATOR, T0, "mod.action", moderate("erase"))?,
+            E::Schema,
+        ),
+        (
+            "publicación de un operador, sin atestación",
+            ev(OPERATOR, DEV_OPERATOR, T0, "post.create", obj(post("Hola")))?,
+            E::AttestationMissing,
         ),
         (
             "dispositivo sin delegación",

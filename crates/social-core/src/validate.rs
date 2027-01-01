@@ -56,6 +56,9 @@ pub trait ValidationContext {
 /// Nivel mínimo para publicar contenido con imágenes (`docs/05` §4).
 pub const MIN_LEVEL_MEDIA: u8 = 2;
 
+/// Lo que la cuenta de un operador firma sin tener nivel, además de `mod.action`.
+const OPERATOR_KINDS: [&str; 3] = ["auth.request", "device.grant", "device.revoke"];
+
 /// Analiza y valida un evento recibido: pasos 1 a 6 de `docs/06` §3 y límites del tipo,
 /// en el orden del documento (el esquema del tipo antes del id y la firma).
 ///
@@ -145,8 +148,10 @@ fn check_authority(
         }
     }
 
-    // Paso 6: atestación vigente y nivel suficiente.
-    let needs_attestation = spec.is_none_or(kinds::KindSpec::needs_attestation);
+    // Paso 6: atestación vigente y nivel suficiente. La cuenta de un operador no tiene nivel:
+    // solo se le admite lo que necesita para leer los reportes desde un dispositivo (ADR-060).
+    let needs_attestation = spec.is_none_or(kinds::KindSpec::needs_attestation)
+        && !(OPERATOR_KINDS.contains(&event.kind()) && ctx.is_operator_key(account));
     if needs_attestation {
         let att = ctx.attestation(account, created_at).filter(|a| {
             a.valid_from <= created_at && created_at < a.expires_at && (1..=3).contains(&a.level)
