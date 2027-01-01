@@ -156,6 +156,23 @@ impl AccountSecret {
         self.sign_as_root("mod.action", created_at, content)
     }
 
+    /// Permiso para descartar los reportes sobre `target`. Solo vale si esta cuenta es una
+    /// llave de operador (ADR-062).
+    ///
+    /// # Errors
+    /// Si `created_at` no es una hora válida.
+    pub fn dismiss_reports(
+        &self,
+        target: &[u8; 32],
+        created_at: i64,
+    ) -> Result<Event, AccountError> {
+        let content = BTreeMap::from([
+            ("purpose".to_owned(), "dismiss_reports".into()),
+            ("nonce".to_owned(), hex::encode(target).into()),
+        ]);
+        self.sign_as_root("auth.request", created_at, content)
+    }
+
     /// Cifra el secreto para guardarlo en este dispositivo. `lock` es lo que lo abre, por
     /// ejemplo el secreto de una passkey.
     ///

@@ -95,8 +95,7 @@ export function Decide(props: {
   return (
     <SignForm
       task={task}
-      // Descartar no firma nada con la llave principal.
-      unlock={choice?.draft === undefined ? "passkey" : desk.unlock}
+      unlock={desk.unlock}
       action={t.text("moderation.confirm")}
       disabled={choice === undefined}
       onCancel={props.onCancel}
@@ -104,7 +103,7 @@ export function Decide(props: {
         if (choice === undefined) return;
         const { draft, label } = choice;
         task.run(async () => {
-          if (draft === undefined) await moderator.dismiss(item.target);
+          if (draft === undefined) await moderator.dismiss(item.target, phrase);
           else await moderator.act({ ...draft(), reason }, phrase);
           props.onDone(t.text("moderation.done", { what: label }));
         });

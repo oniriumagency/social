@@ -78,6 +78,11 @@ export interface Keyring {
     draft: { target: string; action: ModActionKind; reason: ReportReason; at: number },
     phrase?: string,
   ): Promise<string>;
+  /**
+   * Firma el permiso para descartar los reportes sobre algo. Vale un minuto. Pide huella o PIN, o
+   * la frase, como `renew`.
+   */
+  dismissReports(target: string, at: number, phrase?: string): Promise<string>;
   /** Borra las llaves de este navegador. Sin la frase no hay vuelta atrás. */
   forget(): Promise<void>;
 }
@@ -168,6 +173,10 @@ export function createKeyring(options: KeyringOptions = {}): Keyring {
       return withRoot(await loaded(), phrase, (secret) =>
         secret.moderate(target, action, reason, at),
       );
+    },
+
+    async dismissReports(target, at, phrase) {
+      return withRoot(await loaded(), phrase, (secret) => secret.dismissReports(target, at));
     },
 
     forget: () => store.clear(),

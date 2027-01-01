@@ -73,6 +73,11 @@ export class AccountSecret {
     return call(() => this.#inner.moderate(target, action, reason, createdAt));
   }
 
+  /** Permiso de un minuto para descartar los reportes sobre `target`, igual que `moderate`. */
+  dismissReports(target: string, createdAt: number): string {
+    return call(() => this.#inner.dismissReports(target, createdAt));
+  }
+
   /** Copia cifrada, para guardar en este navegador. */
   seal(lock: Lock): Uint8Array {
     return call(() => this.#inner.seal(lock));

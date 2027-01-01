@@ -24,8 +24,8 @@ export interface Moderator {
   inForce(options?: FeedOptions, signal?: AbortSignal): Promise<ModerationPage>;
   /** Firma y publica una decisión. Pide huella o PIN, o la frase. */
   act(draft: ModDraft, phrase?: string): Promise<void>;
-  /** Borra los reportes sobre algo, sin hacer nada más. */
-  dismiss(target: string): Promise<void>;
+  /** Borra los reportes sobre algo, sin hacer nada más. Pide lo mismo que `act`. */
+  dismiss(target: string, phrase?: string): Promise<void>;
 }
 
 export interface ModeratorOptions {
@@ -56,7 +56,10 @@ export function createModerator({ gateway, keyring, ...options }: ModeratorOptio
     reports: (signal) => read(() => gateway.reports(keyring.sign, now(), signal)),
     inForce: (options, signal) =>
       read(() => gateway.moderation(keyring.sign, now(), options, signal)),
-    dismiss: (target) => read(() => gateway.dismissReports(target, keyring.sign, now())),
+
+    async dismiss(target, phrase) {
+      await gateway.dismissReports(target, await keyring.dismissReports(target, now(), phrase));
+    },
 
     async act({ target, action, reason, after = 0 }, phrase) {
       const at = Math.max(now(), Math.max(after, actedAt.get(target) ?? 0) + 1);

@@ -1731,7 +1731,7 @@
             }
           },
           {
-            "description": "Social <auth.request de un operador con purpose dismiss_reports y target en nonce>, firmado hace menos de 60 s",
+            "description": "Social <auth.request de la llave principal de un operador con purpose dismiss_reports y target en nonce>, firmado hace menos de 60 s",
             "in": "header",
             "name": "Authorization",
             "required": true,

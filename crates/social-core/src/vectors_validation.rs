@@ -630,6 +630,32 @@ fn valid_cases() -> Result<Vec<(&'static str, String)>, CoreError> {
             )?,
         ),
         (
+            "auth.request firmado por la raíz de un operador",
+            ev(
+                OPERATOR,
+                OPERATOR,
+                T0,
+                "auth.request",
+                obj(vec![
+                    ("purpose", "dismiss_reports".into()),
+                    ("nonce", EVENT_ID.into()),
+                ]),
+            )?,
+        ),
+        (
+            "auth.request firmado por la raíz de una cuenta con nivel",
+            ev(
+                ROOT_A,
+                ROOT_A,
+                T0,
+                "auth.request",
+                obj(vec![
+                    ("purpose", "read_mine".into()),
+                    ("nonce", EVENT_ID.into()),
+                ]),
+            )?,
+        ),
+        (
             "device.grant de un operador, sin atestación",
             ev(
                 OPERATOR,
@@ -885,6 +911,21 @@ fn invalid_cases() -> Result<Vec<(&'static str, String, ErrorCode)>, CoreError> 
                 ]),
             )?,
             E::SignerRole,
+        ),
+        // Que la raíz pueda firmarlo no exime del nivel a quien no es operador.
+        (
+            "auth.request firmado por la raíz de una cuenta sin nivel",
+            ev(
+                STRANGER,
+                STRANGER,
+                T0,
+                "auth.request",
+                obj(vec![
+                    ("purpose", "read_mine".into()),
+                    ("nonce", EVENT_ID.into()),
+                ]),
+            )?,
+            E::AttestationMissing,
         ),
         // Se retiró (ADR-044): es un tipo desconocido, y el registro no es una cuenta.
         (

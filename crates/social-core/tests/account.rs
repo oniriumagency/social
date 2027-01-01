@@ -89,6 +89,8 @@ fn the_root_authorizes_a_device_for_everything_a_device_may_sign() {
         secret.revoke_device(&device, NOW).unwrap().unsigned().kind,
         "device.revoke"
     );
+    let dismiss = secret.dismiss_reports(&device, NOW).unwrap();
+    assert_eq!(dismiss.unsigned().kind, "auth.request");
     let action = |action| secret.moderate(&device, action, "spam", NOW);
     assert_eq!(action("restore").unwrap().unsigned().kind, "mod.action");
     assert!(

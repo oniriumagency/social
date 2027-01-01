@@ -13,7 +13,7 @@ import { chromium } from "playwright";
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const SUITES = {
   "envelope.json": 33,
-  "validation.json": 74,
+  "validation.json": 77,
   "ids.json": 128,
   "list.json": 123,
   "account.json": 8,

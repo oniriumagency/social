@@ -1,4 +1,5 @@
 //! Permiso de una petición (`docs/06` §4 y §7): un `auth.request` firmado por un dispositivo,
+//! o por la llave principal donde se actúa,
 //! en la cabecera `Authorization: Social <evento>`.
 
 use axum::http::HeaderMap;
@@ -60,6 +61,19 @@ pub(crate) async fn operator(
     let (event, _) = permission(state, headers, purpose).await?;
     if !state.keys.operator.contains(event.account()) {
         return Err(invalid("esa cuenta no modera"));
+    }
+    Ok(event)
+}
+
+/// Lo mismo, pero firmado con la llave principal: actuar no le basta a un dispositivo (ADR-062).
+pub(crate) async fn operator_root(
+    state: &AppState,
+    headers: &HeaderMap,
+    purpose: &str,
+) -> Result<Event, ApiError> {
+    let event = operator(state, headers, purpose).await?;
+    if event.signer() != event.account() {
+        return Err(invalid("esto lo firma la llave principal"));
     }
     Ok(event)
 }
