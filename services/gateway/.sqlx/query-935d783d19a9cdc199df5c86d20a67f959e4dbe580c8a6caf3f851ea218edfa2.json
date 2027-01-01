@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT p.id, p.level,\n                  (SELECT count(*) FROM posts r WHERE r.reply_to = p.id) AS \"replies!\",\n                  (SELECT count(DISTINCT r.account) FROM reposts r WHERE r.target = p.id)\n                    AS \"reposts!\",\n                  (SELECT count(*) FROM reactions r WHERE r.target = p.id AND r.liked) AS \"likes!\"\n           FROM posts p WHERE p.id = ANY($1) ORDER BY p.id",
+  "query": "SELECT p.id, p.level,\n                  (SELECT count(*) FROM posts r WHERE r.reply_to = p.id\n                     AND NOT EXISTS (SELECT 1 FROM moderation m\n                                     WHERE m.target = r.id AND m.action = 'hide')) AS \"replies!\",\n                  (SELECT count(DISTINCT r.account) FROM reposts r WHERE r.target = p.id)\n                    AS \"reposts!\",\n                  (SELECT count(*) FROM reactions r WHERE r.target = p.id AND r.liked) AS \"likes!\"\n           FROM posts p WHERE p.id = ANY($1) ORDER BY p.id",
   "describe": {
     "columns": [
       {
@@ -57,5 +57,5 @@
       null
     ]
   },
-  "hash": "e080104ac94420e849b53fc10483353482468ac4104bbfa2713dfe3797237443"
+  "hash": "935d783d19a9cdc199df5c86d20a67f959e4dbe580c8a6caf3f851ea218edfa2"
 }

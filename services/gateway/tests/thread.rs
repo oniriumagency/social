@@ -11,12 +11,13 @@ use sqlx::PgPool;
 
 use common::world::{Gateway, about, refused, say};
 
-/// La conversación sin los contadores ni los autores, que se prueban en `accounts.rs`.
+/// La conversación sin los contadores ni los autores, que se prueban en `accounts.rs`, y sin nada moderado.
 async fn said(g: &Gateway, id: &str) -> Value {
     let mut page = g.thread(id).await;
     let fields = page.as_object_mut().unwrap();
     assert!(fields.remove("posts").is_some_and(|posts| posts.is_array()));
     assert_eq!(fields.remove("authors"), Some(json!([])));
+    assert_eq!(fields.remove("moderated"), Some(json!([])));
     page
 }
 

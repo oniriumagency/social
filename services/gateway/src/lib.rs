@@ -1,10 +1,10 @@
-//! Pasarela de Social (`docs/06` §6, F1-T01 a F1-T03, F1-T08 a F1-T10, F1-T12 y F1-T17).
+//! Pasarela de Social (`docs/06` §6, F1-T01 a F1-T03, F1-T08 a F1-T10, F1-T12, F1-T15 y F1-T17).
 //!
 //! Configuración por entorno, errores con los códigos del núcleo, trazas que redactan por
 //! tipo, `GET /v1/info`, cierre ordenado, la base de datos con sus migraciones y las
 //! particiones mensuales del feed por zona, la ingesta de eventos (`POST /v1/events`), su
 //! lectura, las conversaciones, el feed por zona con la gente activa de cada una, las cuentas
-//! con sus perfiles y seguidos, las imágenes y la descripción OpenAPI.
+//! con sus perfiles y seguidos, las imágenes, la moderación y la descripción OpenAPI.
 
 pub mod about;
 pub mod account;
@@ -19,6 +19,7 @@ pub mod info;
 pub mod ingest;
 pub mod levels;
 pub mod media;
+pub mod moderation;
 pub mod openapi;
 pub mod partitions;
 pub mod redact;

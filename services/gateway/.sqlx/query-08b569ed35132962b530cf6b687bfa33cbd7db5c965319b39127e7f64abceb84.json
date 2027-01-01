@@ -1,0 +1,81 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH waiting AS (\n             SELECT target, count(*) AS people, min(created_at) AS since\n             FROM reports GROUP BY target\n             ORDER BY people DESC, since, target LIMIT $1\n           )\n           SELECT w.target, w.people AS \"people!\", w.since AS \"since!\",\n                  e.raw AS \"post?\", a.raw AS \"profile?\",\n                  ARRAY(SELECT r.reason FROM reports r WHERE r.target = w.target) AS \"reasons!\",\n                  ARRAY(SELECT n.raw FROM reports r JOIN events n ON n.id = r.event_id\n                        WHERE r.target = w.target\n                          AND convert_from(n.raw, 'UTF8')::jsonb -> 'content' ? 'note'\n                        ORDER BY r.created_at DESC, r.event_id LIMIT $2) AS \"notes!\"\n           FROM waiting w\n             LEFT JOIN events e ON e.id = w.target AND e.kind = 'post.create'\n             LEFT JOIN profiles f ON f.account = coalesce(e.account, w.target)\n             LEFT JOIN events a ON a.id = f.event_id\n           ORDER BY w.people DESC, w.since, w.target",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "target",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "reports",
+            "name": "target"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "people!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "since!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "post?",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "events",
+            "name": "raw"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "profile?",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "events",
+            "name": "raw"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "reasons!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "notes!",
+        "type_info": "ByteaArray",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      true,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "08b569ed35132962b530cf6b687bfa33cbd7db5c965319b39127e7f64abceb84"
+}

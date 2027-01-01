@@ -46,7 +46,7 @@ impl Gateway {
         for author in [&ana, &beto] {
             sqlx::query(
                 "INSERT INTO device_grants (account, device, caps, granted_at, expires_at)
-                 VALUES ($1, $2, '{post.create,post.delete,post.repost,account.profile,reaction.set,follow.set,auth.request}', $3, $4)",
+                 VALUES ($1, $2, '{post.create,post.delete,post.repost,account.profile,reaction.set,follow.set,report.create,auth.request}', $3, $4)",
             )
             .bind(&author.account[..])
             .bind(&author.device.verifying_key().to_bytes()[..])
@@ -177,9 +177,13 @@ pub fn about(who: &Author, kind: &str, at: i64, target: &str) -> String {
 
 /// Un `auth.request` firmado.
 pub fn permission(who: &Author, purpose: &str, at: i64) -> String {
-    let nonce = "0".repeat(64);
+    permission_for(who, purpose, &"0".repeat(64), at)
+}
+
+/// Un `auth.request` firmado que dice para qué es exactamente.
+pub fn permission_for(who: &Author, purpose: &str, nonce: &str, at: i64) -> String {
     let content =
-        [("purpose", purpose), ("nonce", &nonce)].map(|(k, v)| (k.to_owned(), Json::from(v)));
+        [("purpose", purpose), ("nonce", nonce)].map(|(k, v)| (k.to_owned(), Json::from(v)));
     sign(who, "auth.request", at, content.into())
 }
 

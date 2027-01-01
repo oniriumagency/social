@@ -33,6 +33,9 @@ pub(crate) fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(crate::account::get_mine))
         .routes(routes!(crate::activity::get_open_zones))
         .routes(routes!(crate::activity::get_zone))
+        .routes(routes!(crate::moderation::get_reports))
+        .routes(routes!(crate::moderation::get_actions))
+        .routes(routes!(crate::moderation::dismiss_reports))
         .routes(routes!(crate::media::put_media, crate::media::get_media))
 }
 

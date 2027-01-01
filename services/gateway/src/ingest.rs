@@ -5,8 +5,8 @@
 //! estado, otra vez contra el estado de la base; aplica el paso 7
 //! (reloj); rechaza los tipos efímeros; guarda los bytes exactos, una sola vez por `id`,
 //! pone las publicaciones en los feeds de su zona, anota los permisos de dispositivo, las
-//! republicaciones, los perfiles, los «me gusta» y los seguidos, y borra. Los límites de
-//! frecuencia (paso 8) llegan con F1-T14.
+//! republicaciones, los perfiles, los «me gusta», los seguidos y los reportes, borra y modera.
+//! Los límites de frecuencia (paso 8) llegan con F1-T14.
 
 use axum::Json;
 use axum::body::{Body, to_bytes};
@@ -47,7 +47,7 @@ pub struct Accepted {
         (status = 201, description = "Es nuevo", body = Accepted),
         (status = 200, description = "Ya estaba, o hay uno más nuevo que lo reemplaza", body = Accepted),
         (status = 400, description = "No es válido", body = ErrorBody),
-        (status = 403, description = "Borra algo de otra cuenta", body = ErrorBody),
+        (status = 403, description = "Borra algo de otra cuenta, usa una imagen bloqueada o la cuenta está suspendida", body = ErrorBody),
         (status = 413, description = "Es demasiado grande", body = ErrorBody),
         (status = 500, description = "Fallo interno", body = ErrorBody),
         (status = 503, description = "No se pudo consultar el nivel; vale reintentar", body = ErrorBody),
@@ -109,6 +109,13 @@ pub async fn post_event(
                     "se pueden seguir {} cuentas como mucho",
                     store::MAX_FOLLOWED
                 ),
+            ));
+        }
+        Stored::Suspended => return Err(suspended()),
+        Stored::MediaBlocked => {
+            return Err(ApiError::new(
+                ApiCode::MediaBlocked,
+                "hay una imagen bloqueada por moderación",
             ));
         }
         Stored::NotAuthor => {
@@ -222,6 +229,14 @@ async fn add_level(state: &AppState, lookup: Option<Lookup>, ctx: &mut MemoryCon
             false
         }
     }
+}
+
+/// El rechazo de lo que intenta una cuenta suspendida.
+pub(crate) fn suspended() -> ApiError {
+    ApiError::new(
+        ApiCode::AccountSuspended,
+        "la cuenta está suspendida por moderación",
+    )
 }
 
 fn internal(err: &crate::DbError) -> ApiError {

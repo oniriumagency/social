@@ -117,7 +117,7 @@ async fn every_invalid_golden_vector_is_rejected_with_its_exact_code(pool: PgPoo
             checked += 1;
         }
     }
-    assert_eq!(checked, 28 + 41, "all invalid vectors were checked");
+    assert_eq!(checked, 28 + 44, "all invalid vectors were checked");
     let count: i64 = sqlx::query_scalar("SELECT count(*) FROM events")
         .fetch_one(&pool)
         .await
@@ -223,14 +223,21 @@ async fn every_valid_golden_vector_is_stored_once_with_its_exact_bytes(pool: PgP
                 .await
                 .unwrap();
         }
+        // Moderar borra los reportes de lo mismo: se quita para que su evento se pueda contar.
+        if kind == "report.create" {
+            sqlx::query("TRUNCATE reports")
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
     }
-    assert_eq!(stored, 24);
+    assert_eq!(stored, 28);
     let count: i64 = sqlx::query_scalar("SELECT count(*) FROM events WHERE raw <> $1")
         .bind(CITED)
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(count, 24, "each event is stored once");
+    assert_eq!(count, 28, "each event is stored once");
 }
 
 /// Sin delegación en la base o sin nivel en la lista, el mismo evento falla.
@@ -492,7 +499,12 @@ async fn a_valid_event_with_a_nul_character_is_stored_byte_for_byte(pool: PgPool
 #[sqlx::test]
 async fn the_delegation_that_counts_is_the_one_in_force_at_created_at(pool: PgPool) {
     let ctx = load_context(&suite("validation.json")).unwrap();
-    let (&(account, device_pk), _) = ctx.grants.iter().next().unwrap();
+    // Una cuenta con nivel: la del operador no lo tiene.
+    let &(account, device_pk) = ctx
+        .grants
+        .keys()
+        .find(|(account, _)| ctx.attestations.contains_key(account))
+        .unwrap();
     let device = key_for(device_pk);
     let caps = vec!["post.create".to_owned()];
     let day = 86_400;

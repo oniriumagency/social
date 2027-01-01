@@ -18,7 +18,7 @@ use crate::state::AppState;
 
 /// Cuántas publicaciones anteriores a la pedida se dan como mucho, además de la primera.
 pub const MAX_ANCESTORS: i32 = 6;
-/// Tamaño de las lápidas de una página como mucho.
+/// Tamaño de lo que explica los huecos de una página como mucho.
 const MAX_DELETED_BYTES: usize = 64 * 1024;
 /// Lo que puede ocupar el camino: la pedida, sus anteriores y la primera.
 const MAX_PATH_BYTES: usize = (MAX_ANCESTORS as usize + 2) * social_core::MAX_EVENT_BYTES;
@@ -38,13 +38,16 @@ pub struct ThreadQuery {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ThreadPage {
     /// El camino hasta la publicación pedida, ella incluida: la primera de la conversación y las
-    /// 6 más cercanas. Vacío en las páginas siguientes. Lo borrado no está.
+    /// 6 más cercanas. Vacío en las páginas siguientes. Lo borrado, lo oculto y lo retirado no están.
     pub path: Vec<String>,
     /// Todas las respuestas de la conversación, de la más vieja a la más nueva.
     pub replies: Vec<String>,
     /// Los `post.delete` de lo que falta en esta página: la pedida, la primera o aquello a lo
     /// que alguien responde. Demuestran que lo borró su autor.
     pub deleted: Vec<String>,
+    /// Los `mod.action` de lo que falta en esos mismos sitios porque se ocultó o se retiró, con
+    /// su motivo.
+    pub moderated: Vec<String>,
     /// Nivel y contadores de las publicaciones de `path` y `replies`.
     pub posts: Vec<PostInfo>,
     /// Los `account.profile` de sus autores. Puede faltar alguno: no tiene, o no cabía.
@@ -140,7 +143,10 @@ async fn page(
                )
                SELECT e.created_at, e.id AS post_id, e.raw AS "raw!"
                FROM path JOIN events e ON e.id = path.id
-               WHERE e.deleted_at IS NULL ORDER BY path.steps DESC"#,
+               WHERE e.deleted_at IS NULL
+                 AND NOT EXISTS (SELECT 1 FROM moderation m
+                                 WHERE m.target = e.id AND m.action = 'hide')
+               ORDER BY path.steps DESC"#,
             &id[..],
             &root,
             MAX_ANCESTORS
@@ -160,6 +166,8 @@ async fn page(
         r#"SELECT p.created_at, p.id AS post_id, e.raw AS "raw!"
            FROM posts p JOIN events e ON e.id = p.id
            WHERE p.root = $1 AND (p.created_at, p.id) > ($2, $3) AND e.deleted_at IS NULL
+             AND NOT EXISTS (SELECT 1 FROM moderation m
+                             WHERE m.target = p.id AND m.action = 'hide')
            ORDER BY p.created_at, p.id
            LIMIT $4"#,
         &root,
@@ -180,8 +188,10 @@ async fn page(
         .map(|r| r.post_id.clone())
         .collect();
     let asked = [id.to_vec(), root];
-    let deleted = sqlx::query_scalar!(
-        r#"SELECT d.raw AS "raw!" FROM events e JOIN events d ON d.id = e.deleted_by
+    let gaps = sqlx::query!(
+        r#"SELECT d.kind, d.raw AS "raw!"
+           FROM events e LEFT JOIN moderation m ON m.target = e.id AND m.action = 'hide'
+             JOIN events d ON d.id = coalesce(e.deleted_by, m.event_id)
            WHERE e.id IN (SELECT unnest($1::bytea[])
                           UNION SELECT reply_to FROM posts WHERE id = ANY($2))
            ORDER BY d.created_at, d.id"#,
@@ -194,10 +204,19 @@ async fn page(
 
     let (posts, authors) = about(pool, &shown).await?;
     let mut bytes = 0;
-    let deleted = deleted.into_iter().take_while(|raw| {
-        bytes += raw.len();
+    let gaps = gaps.into_iter().take_while(|gap| {
+        bytes += gap.raw.len();
         bytes <= MAX_DELETED_BYTES
     });
+    let (mut deleted, mut moderated) = (Vec::new(), Vec::new());
+    for gap in gaps {
+        let list = if gap.kind == "mod.action" {
+            &mut moderated
+        } else {
+            &mut deleted
+        };
+        list.push(text(gap.raw)?);
+    }
 
     let texts = |rows: Vec<Row>| -> Result<Vec<_>, DbError> {
         rows.into_iter().map(|row| text(row.raw)).collect()
@@ -205,7 +224,8 @@ async fn page(
     Ok(Some(ThreadPage {
         path: texts(path)?,
         replies: texts(replies)?,
-        deleted: deleted.map(text).collect::<Result<_, _>>()?,
+        deleted,
+        moderated,
         posts,
         authors,
         next,

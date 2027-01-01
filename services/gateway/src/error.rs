@@ -56,6 +56,10 @@ pub enum ApiCode {
     NotAuthor,
     /// La cuenta ya sigue a todas las que puede.
     FollowLimit,
+    /// La cuenta está suspendida: no puede publicar, reaccionar ni cambiar su perfil.
+    AccountSuspended,
+    /// La imagen está bloqueada por moderación.
+    MediaBlocked,
 }
 
 impl ApiCode {
@@ -83,6 +87,8 @@ impl ApiCode {
         Self::RootMismatch,
         Self::NotAuthor,
         Self::FollowLimit,
+        Self::AccountSuspended,
+        Self::MediaBlocked,
     ];
 
     /// Código estable en el cable.
@@ -107,6 +113,8 @@ impl ApiCode {
             Self::RootMismatch => "E_ROOT_MISMATCH",
             Self::NotAuthor => "E_NOT_AUTHOR",
             Self::FollowLimit => "E_FOLLOW_LIMIT",
+            Self::AccountSuspended => "E_ACCOUNT_SUSPENDED",
+            Self::MediaBlocked => "E_MEDIA_BLOCKED",
         }
     }
 
@@ -130,7 +138,7 @@ impl ApiCode {
             | Self::TargetUnknown
             | Self::RootMismatch
             | Self::FollowLimit => StatusCode::BAD_REQUEST,
-            Self::NotAuthor => StatusCode::FORBIDDEN,
+            Self::NotAuthor | Self::AccountSuspended | Self::MediaBlocked => StatusCode::FORBIDDEN,
             Self::AuthInvalid => StatusCode::UNAUTHORIZED,
             Self::LevelUnavailable | Self::MediaUnavailable | Self::MediaBusy => {
                 StatusCode::SERVICE_UNAVAILABLE

@@ -18,7 +18,7 @@ pub struct PostInfo {
     /// Nivel de la cuenta cuando la publicó.
     #[schema(minimum = 1, maximum = 3)]
     pub level: i16,
-    /// Respuestas directas.
+    /// Respuestas directas, sin las ocultas.
     pub replies: i64,
     /// Cuentas que la han republicado.
     pub reposts: i64,
@@ -35,7 +35,9 @@ pub(crate) async fn about(
     let db = |e: sqlx::Error| DbError::from_sqlx("E_DB", &e);
     let posts = sqlx::query!(
         r#"SELECT p.id, p.level,
-                  (SELECT count(*) FROM posts r WHERE r.reply_to = p.id) AS "replies!",
+                  (SELECT count(*) FROM posts r WHERE r.reply_to = p.id
+                     AND NOT EXISTS (SELECT 1 FROM moderation m
+                                     WHERE m.target = r.id AND m.action = 'hide')) AS "replies!",
                   (SELECT count(DISTINCT r.account) FROM reposts r WHERE r.target = p.id)
                     AS "reposts!",
                   (SELECT count(*) FROM reactions r WHERE r.target = p.id AND r.liked) AS "likes!"
