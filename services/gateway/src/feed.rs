@@ -227,6 +227,8 @@ async fn page(
          FROM post_zones z JOIN events e ON e.id = z.post_id
          WHERE z.zone_id = $1 AND z.created_at <= $2 AND (z.created_at, z.post_id) < ($2, $3)
            AND e.deleted_at IS NULL
+           AND NOT EXISTS (SELECT 1 FROM moderation m
+                           WHERE m.target = z.post_id AND m.action = 'hide')
          ORDER BY z.created_at DESC, z.post_id DESC
          LIMIT $4"#,
         zone,

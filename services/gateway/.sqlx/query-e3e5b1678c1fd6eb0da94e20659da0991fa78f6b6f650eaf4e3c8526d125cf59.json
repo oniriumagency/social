@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT p.created_at, p.id AS post_id, e.raw AS \"raw!\"\n           FROM posts p JOIN events e ON e.id = p.id\n           WHERE p.root = $1 AND (p.created_at, p.id) > ($2, $3) AND e.deleted_at IS NULL\n           ORDER BY p.created_at, p.id\n           LIMIT $4",
+  "query": "SELECT p.created_at, p.id AS post_id, e.raw AS \"raw!\"\n           FROM posts p JOIN events e ON e.id = p.id\n           WHERE p.root = $1 AND (p.created_at, p.id) > ($2, $3) AND e.deleted_at IS NULL\n             AND NOT EXISTS (SELECT 1 FROM moderation m\n                             WHERE m.target = p.id AND m.action = 'hide')\n           ORDER BY p.created_at, p.id\n           LIMIT $4",
   "describe": {
     "columns": [
       {
@@ -51,5 +51,5 @@
       true
     ]
   },
-  "hash": "2199c9deafeb6fdc05a76a2e23681740a3c47842a92493e428f1238a9d8d57ae"
+  "hash": "e3e5b1678c1fd6eb0da94e20659da0991fa78f6b6f650eaf4e3c8526d125cf59"
 }

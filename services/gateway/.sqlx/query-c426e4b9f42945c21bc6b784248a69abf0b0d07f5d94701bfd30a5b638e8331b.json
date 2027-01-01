@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT type FROM media m WHERE cid = $1 AND (\n           EXISTS (SELECT 1 FROM post_media p JOIN events e ON e.id = p.post_id\n                   WHERE p.cid = m.cid AND e.deleted_at IS NULL\n                     AND NOT EXISTS (SELECT 1 FROM moderation h\n                                     WHERE h.target = p.post_id AND h.action = 'hide'))\n           OR EXISTS (SELECT 1 FROM profiles f WHERE f.avatar = m.cid))\n         AND NOT EXISTS (SELECT 1 FROM moderation b WHERE b.cid = m.cid)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media",
+            "name": "type"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c426e4b9f42945c21bc6b784248a69abf0b0d07f5d94701bfd30a5b638e8331b"
+}

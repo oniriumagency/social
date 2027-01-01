@@ -35,10 +35,10 @@ La red es 100% humana, pero los humanos también abusan.
 | :-- | :-- | :-- |
 | Usuario | Silenciar y bloquear, en local (ADR-059). | F1 |
 | Usuario | Copia cifrada de esa lista entre sus dispositivos (F2-T12). | F2 |
-| Reporte | Evento `report.create` hacia el equipo de moderación. | F1 |
-| Operador | Acciones `mod.action`: ocultar, retirar, suspender cuenta. Son eventos públicos con código de motivo. | F1 |
+| Reporte | Evento `report.create` hacia el equipo de moderación. No se dice quién reportó, y se elimina al atenderlo. | F1 |
+| Operador | Acciones `mod.action`: ocultar, retirar, suspender una cuenta, bloquear una imagen y deshacer. Son eventos públicos con código de motivo, y valen en su pasarela (ADR-060). | F1 |
 | Límites | Frecuencia por cuenta (`06` §8). | F1 |
-| Media | Lista de bloqueo por hash para material ilegal conocido. | F1 |
+| Media | Lista de bloqueo por hash exacto: una copia modificada ya no se reconoce. | F1 |
 | Vigilancia por riesgo | Motor de riesgo sobre eventos públicos, más sensible con puntajes bajos (`05` §6.1). | F2 |
 | Verificación adicional | Retos de presencia al azar y retos de método ante riesgo; el puntaje sube o baja según el resultado (`05` §6.2). | F2 |
 | Apelación | Canal de apelación con plazo de respuesta. | F2 |
@@ -49,6 +49,7 @@ Puntos que requieren decisión y asesoría (`15` D-09):
 
 - **Política de contenido:** qué se retira. Mínimo: lo ilegal en las jurisdicciones donde se opera.
 - **Material de abuso sexual infantil:** obligación de detección y denuncia según la jurisdicción; en Colombia, a confirmar con el abogado, las leyes 679 de 2001 y 1336 de 2009 y el canal de denuncia nacional. El acceso a las listas de hashes oficiales exige acuerdos como organización.
+- **Conservación de pruebas:** retirar elimina el contenido. Antes de la alfa, a confirmar con el abogado qué hay que guardar o denunciar antes de retirar material ilegal grave.
 - **Sanción máxima:** temporal por diseño (`05` §12).
 
 ## 4. Borrado y derechos sobre los datos

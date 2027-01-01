@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT coalesce(root, id) AS \"root!\" FROM posts p WHERE id = $1\n           AND NOT EXISTS (SELECT 1 FROM moderation m WHERE m.target = p.id AND m.action = 'hide')\n           FOR KEY SHARE OF p",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "root!",
+        "type_info": "Bytea",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "403472d331da42b06beda1487bd011c47b7ec0b1d30f0e88c1a1aba66d3032d1"
+}

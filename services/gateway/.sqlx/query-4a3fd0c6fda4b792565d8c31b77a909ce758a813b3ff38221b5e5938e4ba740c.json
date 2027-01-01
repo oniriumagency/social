@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO reports (target, account, event_id, reason, created_at)\n         VALUES ($1, $2, $3, $4, $5)\n         ON CONFLICT (target, account) DO UPDATE SET\n           event_id = EXCLUDED.event_id, reason = EXCLUDED.reason, created_at = EXCLUDED.created_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Bytea",
+        "Bytea",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4a3fd0c6fda4b792565d8c31b77a909ce758a813b3ff38221b5e5938e4ba740c"
+}

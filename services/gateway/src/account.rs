@@ -33,6 +33,11 @@ pub struct Account {
     pub level: Option<u8>,
     /// Cuántas cuentas la siguen. No se dice cuáles.
     pub followers: i64,
+    /// El `mod.action` que la suspende, mientras dura: 180 días desde su fecha. Lo que publicó
+    /// antes sigue a la vista.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub suspended: Option<String>,
 }
 
 /// Una página de lo que publican unas cuentas, de lo más nuevo a lo más viejo.
@@ -111,8 +116,11 @@ pub async fn get_account(
         r#"SELECT (SELECT e.raw FROM profiles f JOIN events e ON e.id = f.event_id
                    WHERE f.account = $1) AS profile,
                   (SELECT count(*) FROM follows WHERE followee = $1 AND following) AS "followers!",
+                  (SELECT e.raw FROM moderation m JOIN events e ON e.id = m.event_id
+                   WHERE m.target = $1 AND m.action = 'suspend' AND m.until > $2) AS suspended,
                   EXISTS (SELECT 1 FROM events WHERE account = $1) AS "known!""#,
-        &account[..]
+        &account[..],
+        (state.clock)()
     )
     .fetch_one(&state.pool)
     .await
@@ -132,10 +140,12 @@ pub async fn get_account(
         return Err(missing());
     }
     let profile = found.profile.map(text).transpose();
+    let suspended = found.suspended.map(text).transpose();
     Ok(Json(Account {
         profile: profile.map_err(|e| failed(&e))?,
         level,
         followers: found.followers,
+        suspended: suspended.map_err(|e| failed(&e))?,
     }))
 }
 
@@ -357,10 +367,14 @@ async fn timeline(
              SELECT n.* FROM unnest($1::bytea[]) AS a (account) CROSS JOIN LATERAL (
                (SELECT p.created_at, p.id, NULL::bytea AS target FROM posts p
                 WHERE p.account = a.account AND p.root IS NULL AND (p.created_at, p.id) < ($2, $3)
+                  AND NOT EXISTS (SELECT 1 FROM moderation m
+                                  WHERE m.target = p.id AND m.action = 'hide')
                 ORDER BY p.created_at DESC, p.id DESC LIMIT $4)
                UNION ALL
                (SELECT r.created_at, r.id, r.target FROM reposts r
                 WHERE r.account = a.account AND r.created_at <= $2 AND (r.created_at, r.id) < ($2, $3)
+                  AND NOT EXISTS (SELECT 1 FROM moderation m
+                                  WHERE m.target = r.target AND m.action = 'hide')
                 ORDER BY r.created_at DESC, r.id DESC LIMIT $4)
              ) n
              ORDER BY n.created_at DESC, n.id DESC LIMIT $4

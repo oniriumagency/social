@@ -68,6 +68,11 @@ export class AccountSecret {
     return call(() => this.#inner.revokeDevice(device, createdAt));
   }
 
+  /** Acción de moderación. Solo la acepta el servidor si esta cuenta es de un operador. */
+  moderate(target: string, action: string, reason: string, createdAt: number): string {
+    return call(() => this.#inner.moderate(target, action, reason, createdAt));
+  }
+
   /** Copia cifrada, para guardar en este navegador. */
   seal(lock: Lock): Uint8Array {
     return call(() => this.#inner.seal(lock));

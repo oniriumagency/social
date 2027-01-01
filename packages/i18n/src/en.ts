@@ -40,12 +40,16 @@ export const en: Messages = {
   "devices.confirm":
     "That browser will no longer be able to post with your account. What it already posted stays. To use it again you will have to sign in with your 24 words.",
   "devices.dates": "Allowed from {since} to {until}.",
+  "devices.early":
+    "That permission was saved with a clock that was ahead. Wait a few minutes and try again.",
   "devices.none": "Only this browser can post with your account.",
   "devices.others": "Other browsers",
   "devices.remove": "Remove permission",
   "devices.removeOne": "Remove permission from {code}",
   "devices.removed": "That browser can no longer post with your account.",
   "devices.removing": "Removing…",
+  "devices.renewFirst":
+    "Your account verification is not current. Renew it first, then remove the permission.",
   "error.browser": "This browser cannot keep your key safely. Update it or try another one.",
   "error.busy": "Social is very busy right now. Try again in a moment.",
   "error.clock":
@@ -77,11 +81,14 @@ export const en: Messages = {
     "The key that was saved does not work for this. It happens with some password managers. Try again and choose this device, or continue without it.",
   "error.photoBlocked":
     "This browser protects your privacy and does not let us prepare this photo. Try another photo or another browser.",
+  "error.photoModerated": "That photo is blocked by moderation. Post without it.",
   "error.photoUnreadable": "That photo could not be opened. Try another one.",
   "error.photosOff": "Photos cannot be uploaded for now. You can post without them.",
   "error.phrase": "The words are not right. There must be 24, in the same order.",
   "error.storage":
     "The browser does not allow saving anything. It usually happens in private or incognito mode.",
+  "error.suspended":
+    "Moderation suspended your account. Until it ends you cannot post, reply, react or change your profile.",
   "error.tooLong": "The post is too long.",
   "error.unknown": "Something went wrong. Try again. Code: {code}",
   "error.untrusted":

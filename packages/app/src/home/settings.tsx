@@ -181,7 +181,14 @@ export function Devices(props: {
                   {keys?.unlock === "phrase" ? (
                     <PhraseField name="phrase" label={t.text("welcome.restore.words")} />
                   ) : null}
-                  <Failure code={removing.code} />
+                  <Failure
+                    code={removing.code}
+                    known={{
+                      E_ATTESTATION_MISSING: "devices.renewFirst",
+                      // El permiso lleva una hora adelantada: solo hay que esperar a que pase.
+                      ...(device.grantedAt > now() ? { E_CLOCK_SKEW: "devices.early" } : {}),
+                    }}
+                  />
                   <Actions>
                     <Button type="submit" disabled={removing.busy}>
                       {t.text(removing.busy ? "devices.removing" : "devices.remove")}

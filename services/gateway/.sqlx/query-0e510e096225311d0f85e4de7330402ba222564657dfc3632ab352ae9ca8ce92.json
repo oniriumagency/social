@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH newest AS (\n             SELECT n.* FROM unnest($1::bytea[]) AS a (account) CROSS JOIN LATERAL (\n               (SELECT p.created_at, p.id, NULL::bytea AS target FROM posts p\n                WHERE p.account = a.account AND p.root IS NULL AND (p.created_at, p.id) < ($2, $3)\n                  AND NOT EXISTS (SELECT 1 FROM moderation m\n                                  WHERE m.target = p.id AND m.action = 'hide')\n                ORDER BY p.created_at DESC, p.id DESC LIMIT $4)\n               UNION ALL\n               (SELECT r.created_at, r.id, r.target FROM reposts r\n                WHERE r.account = a.account AND r.created_at <= $2 AND (r.created_at, r.id) < ($2, $3)\n                  AND NOT EXISTS (SELECT 1 FROM moderation m\n                                  WHERE m.target = r.target AND m.action = 'hide')\n                ORDER BY r.created_at DESC, r.id DESC LIMIT $4)\n             ) n\n             ORDER BY n.created_at DESC, n.id DESC LIMIT $4\n           )\n           SELECT n.created_at AS \"created_at!\", n.id AS \"id!\", n.target,\n                  e.raw AS \"raw!\", t.raw AS \"reposted?\"\n           FROM newest n JOIN events e ON e.id = n.id LEFT JOIN events t ON t.id = n.target\n           WHERE e.deleted_at IS NULL AND t.deleted_at IS NULL\n           ORDER BY n.created_at DESC, n.id DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "created_at!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "id!",
+        "type_info": "Bytea",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "target",
+        "type_info": "Bytea",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "raw!",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "events",
+            "name": "raw"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "reposted?",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "events",
+            "name": "raw"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "ByteaArray",
+        "Int8",
+        "Bytea",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      true,
+      true
+    ]
+  },
+  "hash": "0e510e096225311d0f85e4de7330402ba222564657dfc3632ab352ae9ca8ce92"
+}

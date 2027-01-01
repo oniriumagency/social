@@ -1,7 +1,8 @@
 //! Almacén de la ingesta en PostgreSQL (F1-T03): el estado que la validación consulta
 //! (delegaciones) y la inserción idempotente de eventos, con la proyección de las
 //! publicaciones a los feeds de sus zonas (F1-T08), de los permisos de dispositivo (F1-T05), de
-//! las republicaciones y del borrado (F1-T09), y de los perfiles, «me gusta» y seguidos (F1-T10).
+//! las republicaciones y del borrado (F1-T09), de los perfiles, «me gusta» y seguidos (F1-T10), y
+//! de los reportes y la moderación (F1-T15).
 //!
 //! La validación del núcleo es síncrona y consulta un [`ValidationContext`]. Antes de
 //! validar, la pasarela carga de la base solo lo que ese evento puede consultar (la
@@ -12,7 +13,8 @@ use std::collections::BTreeMap;
 
 use social_core::vectors::MemoryContext;
 use social_core::{DeviceGrant, Event, Json};
-use sqlx::{PgConnection, PgPool};
+use social_media::Digest;
+use sqlx::{PgConnection, PgExecutor, PgPool};
 
 use crate::db::DbError;
 use crate::state::Keys;
@@ -98,13 +100,15 @@ pub async fn context(
     Ok(ctx)
 }
 
-/// Bytes exactos de un evento, si está, no se ha borrado y se puede enseñar a cualquiera. No lo
-/// son a quién se sigue ni qué gusta (ADR-056), ni los reportes (`docs/06` §4): el identificador
-/// se puede adivinar probando fechas.
+/// Bytes exactos de un evento, si está, no se ha borrado ni ocultado y se puede enseñar a
+/// cualquiera. No lo son a quién se sigue ni qué gusta (ADR-056), ni los reportes (`docs/06` §4):
+/// el identificador se puede adivinar probando fechas.
 pub async fn event(pool: &PgPool, id: &[u8; 32]) -> Result<Option<Vec<u8>>, DbError> {
     sqlx::query_scalar!(
         r#"SELECT raw AS "raw!" FROM events WHERE id = $1 AND deleted_at IS NULL
-             AND kind NOT IN ('follow.set', 'reaction.set', 'report.create')"#,
+             AND kind NOT IN ('follow.set', 'reaction.set', 'report.create')
+             AND NOT EXISTS (SELECT 1 FROM moderation m
+                             WHERE m.target = events.id AND m.action = 'hide')"#,
         &id[..]
     )
     .fetch_optional(pool)
@@ -131,14 +135,21 @@ pub enum Stored {
     NotAuthor,
     /// No se guardó: ya sigue a [`MAX_FOLLOWED`] cuentas.
     FollowLimit,
+    /// No se guardó: la cuenta está suspendida.
+    Suspended,
+    /// No se guardó: usa una imagen bloqueada.
+    MediaBlocked,
 }
 
 /// Cuentas que se pueden seguir a la vez: el feed de seguidos se arma al leerlo.
 pub const MAX_FOLLOWED: i64 = 2000;
+/// Segundos que dura una suspensión como mucho (`docs/05` §12).
+pub const SUSPENSION_SECS: i64 = 180 * 86_400;
 
 /// Guarda un evento validado con sus bytes exactos y lo que se deduce de él: los feeds de una
-/// publicación, el permiso que da o quita, la republicación, el borrado, el perfil, el «me gusta» o
-/// a quién se sigue. O se guarda todo o nada. `level` es el nivel de la cuenta en ese instante.
+/// publicación, el permiso que da o quita, la republicación, el borrado, el perfil, el «me gusta», a
+/// quién se sigue, el reporte o la moderación. O se guarda todo o nada. `level` es el nivel de la
+/// cuenta en ese instante.
 pub async fn insert_event(
     pool: &PgPool,
     event: &Event,
@@ -165,6 +176,9 @@ pub async fn insert_event(
     if inserted.is_none() {
         return Ok(Stored::Known);
     }
+    if speaks(event) && suspended(&mut *tx, event.account(), event.created_at()).await? {
+        return Ok(Stored::Suspended);
+    }
     let done = match event.kind() {
         "post.create" => insert_post(&mut tx, event, level).await?,
         "post.repost" => insert_repost(&mut tx, event).await?,
@@ -174,6 +188,8 @@ pub async fn insert_event(
         "account.profile" => set_profile(&mut tx, event).await?,
         "reaction.set" => set_reaction(&mut tx, event).await?,
         "follow.set" => set_follow(&mut tx, event).await?,
+        "report.create" => insert_report(&mut tx, event).await?,
+        "mod.action" => moderate(&mut tx, event).await?,
         _ => Stored::New,
     };
     if done != Stored::New {
@@ -238,6 +254,9 @@ async fn insert_post(
         if !post.media.iter().all(|cid| found.contains(cid)) {
             return Ok(Stored::MediaMissing);
         }
+        if media_blocked(&mut *tx, &post.media).await? {
+            return Ok(Stored::MediaBlocked);
+        }
         sqlx::query!(
             "INSERT INTO post_media (post_id, position, cid)
              SELECT $1, (n - 1)::smallint, cid FROM unnest($2::text[]) WITH ORDINALITY AS m (cid, n)",
@@ -269,10 +288,12 @@ async fn insert_post(
 }
 
 /// La raíz de la conversación de una publicación (ella misma, si no responde a nada), o nada si
-/// no está o se borró. Hasta que acabe la transacción, nadie la puede borrar.
+/// no está, se borró o está oculta. Hasta que acabe la transacción, nadie la puede borrar.
 async fn lock_post(tx: &mut PgConnection, id: &[u8]) -> Result<Option<Vec<u8>>, DbError> {
     sqlx::query_scalar!(
-        r#"SELECT coalesce(root, id) AS "root!" FROM posts WHERE id = $1 FOR KEY SHARE"#,
+        r#"SELECT coalesce(root, id) AS "root!" FROM posts p WHERE id = $1
+           AND NOT EXISTS (SELECT 1 FROM moderation m WHERE m.target = p.id AND m.action = 'hide')
+           FOR KEY SHARE OF p"#,
         id
     )
     .fetch_optional(&mut *tx)
@@ -324,6 +345,19 @@ async fn delete(tx: &mut PgConnection, event: &Event) -> Result<Stored, DbError>
     if found.gone {
         return Ok(Stored::TargetUnknown);
     }
+    erase(tx, &target, found.created_at, event.id()).await?;
+    Ok(Stored::New)
+}
+
+/// Elimina el contenido de una publicación o de una republicación, y todo lo proyectado. `by` es
+/// el evento que lo pide, que queda en su lugar.
+async fn erase(
+    tx: &mut PgConnection,
+    target: &[u8; 32],
+    created_at: i64,
+    by: &[u8; 32],
+) -> Result<(), DbError> {
+    let db = |e: sqlx::Error| DbError::from_sqlx("E_DB", &e);
     // Primero las imágenes, que citan la publicación.
     sqlx::query!("DELETE FROM post_media WHERE post_id = $1", &target[..])
         .execute(&mut *tx)
@@ -337,7 +371,7 @@ async fn delete(tx: &mut PgConnection, event: &Event) -> Result<Stored, DbError>
     sqlx::query!(
         "DELETE FROM post_zones
          WHERE zone_id = ANY(ARRAY(SELECT id FROM zones)) AND created_at = $1 AND post_id = $2",
-        found.created_at,
+        created_at,
         &target[..]
     )
     .execute(&mut *tx)
@@ -362,15 +396,25 @@ async fn delete(tx: &mut PgConnection, event: &Event) -> Result<Stored, DbError>
         .execute(&mut *tx)
         .await
         .map_err(db)?;
+    sqlx::query!("DELETE FROM moderation WHERE target = $1", &target[..])
+        .execute(&mut *tx)
+        .await
+        .map_err(db)?;
+    clear_reports(tx, target).await?;
+    empty(tx, target, by).await
+}
+
+/// Vacía un evento. La fila se queda para que no se pueda volver a subir.
+async fn empty(tx: &mut PgConnection, id: &[u8; 32], by: &[u8; 32]) -> Result<(), DbError> {
     sqlx::query!(
         "UPDATE events SET raw = NULL, deleted_at = now(), deleted_by = $2 WHERE id = $1",
-        &target[..],
-        &event.id()[..]
+        &id[..],
+        &by[..]
     )
     .execute(&mut *tx)
     .await
-    .map_err(db)?;
-    Ok(Stored::New)
+    .map_err(|e| DbError::from_sqlx("E_DB", &e))?;
+    Ok(())
 }
 
 /// Guarda el permiso de un `device.grant` (ADR-052).
@@ -471,6 +515,9 @@ async fn set_profile(tx: &mut PgConnection, event: &Event) -> Result<Stored, DbE
             .map_err(db)?;
         if found.is_none() {
             return Ok(Stored::MediaMissing);
+        }
+        if media_blocked(&mut *tx, &[cid.to_owned()]).await? {
+            return Ok(Stored::MediaBlocked);
         }
     }
     sqlx::query!(
@@ -578,6 +625,204 @@ async fn set_follow(tx: &mut PgConnection, event: &Event) -> Result<Stored, DbEr
     .await
     .map_err(db)?;
     replace(tx, current).await
+}
+
+/// Lo que no puede hacer una cuenta suspendida: decir algo nuevo. Sí puede borrar lo suyo, quitar
+/// un «me gusta», reportar, y dar o quitar permisos a sus dispositivos.
+fn speaks(event: &Event) -> bool {
+    match event.kind() {
+        "post.create" | "post.repost" | "account.profile" => true,
+        "reaction.set" => event.content().get("value").and_then(Json::as_str) == Some("like"),
+        _ => false,
+    }
+}
+
+/// Si `account` está suspendida en el instante `at`.
+pub(crate) async fn suspended(
+    db: impl PgExecutor<'_>,
+    account: &[u8; 32],
+    at: i64,
+) -> Result<bool, DbError> {
+    sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM moderation
+                          WHERE target = $1 AND action = 'suspend' AND until > $2) AS "yes!""#,
+        &account[..],
+        at
+    )
+    .fetch_one(db)
+    .await
+    .map_err(|e| DbError::from_sqlx("E_DB", &e))
+}
+
+/// Si alguna de estas imágenes está bloqueada.
+pub(crate) async fn media_blocked(
+    db: impl PgExecutor<'_>,
+    cids: &[String],
+) -> Result<bool, DbError> {
+    sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM moderation WHERE cid = ANY($1)) AS "yes!""#,
+        cids
+    )
+    .fetch_one(db)
+    .await
+    .map_err(|e| DbError::from_sqlx("E_DB", &e))
+}
+
+/// Anota un reporte de una publicación que se ve o de una cuenta conocida. De cada cuenta solo
+/// queda el último sobre lo mismo.
+async fn insert_report(tx: &mut PgConnection, event: &Event) -> Result<Stored, DbError> {
+    let db = |e: sqlx::Error| DbError::from_sqlx("E_DB", &e);
+    let target = key_of(event.content(), "target").ok_or_else(incomplete)?;
+    let reason = event.content().get("reason").and_then(Json::as_str);
+    let reason = reason.ok_or_else(incomplete)?;
+    if lock_post(tx, &target).await?.is_none() && !is_account(tx, &target).await? {
+        return Ok(Stored::TargetUnknown);
+    }
+    lock_account(tx, event.kind(), event.account()).await?;
+    let current = sqlx::query_as!(
+        Current,
+        "SELECT event_id, created_at FROM reports WHERE target = $1 AND account = $2",
+        &target[..],
+        &event.account()[..]
+    )
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(db)?;
+    if current.as_ref().is_some_and(|c| c.wins(event)) {
+        return Ok(Stored::Known);
+    }
+    sqlx::query!(
+        "INSERT INTO reports (target, account, event_id, reason, created_at)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (target, account) DO UPDATE SET
+           event_id = EXCLUDED.event_id, reason = EXCLUDED.reason, created_at = EXCLUDED.created_at",
+        &target[..],
+        &event.account()[..],
+        &event.id()[..],
+        reason,
+        event.created_at()
+    )
+    .execute(&mut *tx)
+    .await
+    .map_err(db)?;
+    replace(tx, current).await
+}
+
+/// Si esa llave es de una cuenta que ha escrito algo aquí.
+async fn is_account(tx: &mut PgConnection, key: &[u8; 32]) -> Result<bool, DbError> {
+    sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM events WHERE account = $1) AS "known!""#,
+        &key[..]
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|e| DbError::from_sqlx("E_DB", &e))
+}
+
+/// Borra los reportes sobre algo que ya se atendió, con sus eventos, que dicen quién reportó.
+pub(crate) async fn clear_reports(tx: &mut PgConnection, target: &[u8; 32]) -> Result<(), DbError> {
+    let db = |e: sqlx::Error| DbError::from_sqlx("E_DB", &e);
+    let events = sqlx::query_scalar!(
+        "DELETE FROM reports WHERE target = $1 RETURNING event_id",
+        &target[..]
+    )
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(db)?;
+    sqlx::query!("DELETE FROM events WHERE id = ANY($1)", &events)
+        .execute(&mut *tx)
+        .await
+        .map_err(db)?;
+    Ok(())
+}
+
+/// Aplica una acción de un operador (`docs/10` §3, ADR-060). La validación ya comprobó su llave.
+///
+/// De cada cosa vale la acción más nueva, llegue cuando llegue. Retirar no se deshace.
+async fn moderate(tx: &mut PgConnection, event: &Event) -> Result<Stored, DbError> {
+    let db = |e: sqlx::Error| DbError::from_sqlx("E_DB", &e);
+    let target = key_of(event.content(), "target").ok_or_else(incomplete)?;
+    let action = event.content().get("action").and_then(Json::as_str);
+    let action = action.ok_or_else(incomplete)?;
+    // Un candado por cosa moderada: dos acciones a la vez van una detrás de otra.
+    lock_account(tx, event.kind(), &target).await?;
+    let fits = match action {
+        "remove" => return remove(tx, &target, event).await,
+        "hide" => sqlx::query_scalar!(
+            "SELECT id FROM events WHERE id = $1 AND kind = 'post.create' AND deleted_at IS NULL
+             FOR UPDATE",
+            &target[..]
+        )
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(db)?
+        .is_some(),
+        "suspend" => is_account(tx, &target).await?,
+        // Se puede bloquear una imagen antes de que nadie la suba.
+        "block_media" => true,
+        _ => sqlx::query_scalar!(
+            r#"SELECT EXISTS (SELECT 1 FROM moderation WHERE target = $1) AS "known!""#,
+            &target[..]
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(db)?,
+    };
+    if !fits {
+        return Ok(Stored::TargetUnknown);
+    }
+    let cid = (action == "block_media").then(|| Digest::from_bytes(target).cid());
+    let until = (action == "suspend").then(|| event.created_at().saturating_add(SUSPENSION_SECS));
+    sqlx::query!(
+        "INSERT INTO moderation AS m (target, event_id, action, cid, until, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT (target) DO UPDATE SET
+           event_id = EXCLUDED.event_id, action = EXCLUDED.action, cid = EXCLUDED.cid,
+           until = EXCLUDED.until, created_at = EXCLUDED.created_at
+         WHERE (m.created_at, m.event_id) < (EXCLUDED.created_at, EXCLUDED.event_id)",
+        &target[..],
+        &event.id()[..],
+        action,
+        cid,
+        until,
+        event.created_at()
+    )
+    .execute(&mut *tx)
+    .await
+    .map_err(db)?;
+    clear_reports(tx, &target).await?;
+    Ok(Stored::New)
+}
+
+/// Elimina el contenido de una publicación o del perfil actual de una cuenta.
+async fn remove(
+    tx: &mut PgConnection,
+    target: &[u8; 32],
+    event: &Event,
+) -> Result<Stored, DbError> {
+    let db = |e: sqlx::Error| DbError::from_sqlx("E_DB", &e);
+    let Some(found) = sqlx::query!(
+        "SELECT kind, created_at FROM events
+         WHERE id = $1 AND kind IN ('post.create', 'account.profile') AND deleted_at IS NULL
+         FOR UPDATE",
+        &target[..]
+    )
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(db)?
+    else {
+        return Ok(Stored::TargetUnknown);
+    };
+    if found.kind == "post.create" {
+        erase(tx, target, found.created_at, event.id()).await?;
+    } else {
+        sqlx::query!("DELETE FROM profiles WHERE event_id = $1", &target[..])
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?;
+        empty(tx, target, event.id()).await?;
+    }
+    Ok(Stored::New)
 }
 
 /// El evento reemplazable que vale ahora.

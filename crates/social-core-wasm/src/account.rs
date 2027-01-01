@@ -122,6 +122,23 @@ impl AccountSecret {
             .map_err(|e| to_js(&e))
     }
 
+    /// `mod.action` firmado por la raíz, en JSON canónico.
+    ///
+    /// # Errors
+    /// Con el código de la regla que no se cumpla.
+    pub fn moderate(
+        &self,
+        target: &str,
+        action: &str,
+        reason_code: &str,
+        created_at: f64,
+    ) -> Result<String, JsError> {
+        self.0
+            .moderate(&key(target)?, action, reason_code, seconds(created_at)?)
+            .map(|event| event.to_json().to_canonical_string())
+            .map_err(|e| to_js(&e))
+    }
+
     /// Copia cifrada para guardar en este navegador.
     ///
     /// # Errors

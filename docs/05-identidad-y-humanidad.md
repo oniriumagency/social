@@ -341,7 +341,7 @@ En F4, cada identidad de nivel 3 crea una billetera con el ámbito `social/v1/wa
 
 ## 12. Sanciones y anonimato
 
-- Una sanción se aplica a **una cuenta**: se revoca su atestación.
+- Una sanción se aplica a **una cuenta** y en **un servidor**: la pasarela deja de aceptar lo que publique, responda o reaccione (ADR-060). Nadie puede quitarle su nivel de la lista pública, y otra pasarela puede decidir distinto. Lo que ya publicó sigue a la vista; lo que incumpla se retira pieza por pieza.
 - El nullifier de la cuenta base de esa época queda consumido.
 - **La sanción máxima efectiva dura lo que quede de época**, 180 días como mucho.
 

@@ -136,6 +136,26 @@ impl AccountSecret {
         self.sign_as_root("device.revoke", created_at, content)
     }
 
+    /// Acción de moderación sobre un evento, una cuenta o una imagen. Solo vale si esta cuenta
+    /// es una llave de operador (ADR-060).
+    ///
+    /// # Errors
+    /// Si `action`, `reason_code` o `created_at` no son válidos.
+    pub fn moderate(
+        &self,
+        target: &[u8; 32],
+        action: &str,
+        reason_code: &str,
+        created_at: i64,
+    ) -> Result<Event, AccountError> {
+        let content = BTreeMap::from([
+            ("target".to_owned(), hex::encode(target).into()),
+            ("action".to_owned(), action.into()),
+            ("reason_code".to_owned(), reason_code.into()),
+        ]);
+        self.sign_as_root("mod.action", created_at, content)
+    }
+
     /// Cifra el secreto para guardarlo en este dispositivo. `lock` es lo que lo abre, por
     /// ejemplo el secreto de una passkey.
     ///

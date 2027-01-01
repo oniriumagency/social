@@ -21,7 +21,7 @@ use axum::http::header::{
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use image::{ImageDecoder, ImageFormat, ImageReader, Limits};
-use social_core::{ErrorCode, Json};
+use social_core::ErrorCode;
 use social_media::{Digest, Format, Info, MAX_BYTES, MAX_SIDE, MediaError, check, is_cid};
 use sqlx::PgPool;
 use tokio::io::AsyncWriteExt;
@@ -35,8 +35,10 @@ use utoipa::{PartialSchema, ToSchema};
 use crate::auth;
 use crate::db::DbError;
 use crate::error::{ApiCode, ApiError, ErrorBody};
+use crate::ingest;
 use crate::partitions::now_unix;
 use crate::state::AppState;
+use crate::store;
 
 /// `purpose` del `auth.request` que autoriza una subida. Su `nonce` es la huella del archivo:
 /// el permiso no sirve para subir otro.
@@ -223,6 +225,7 @@ impl ToSchema for Binary {}
         (status = 204, description = "Guardada"),
         (status = 400, description = "No vale", body = ErrorBody),
         (status = 401, description = "El permiso no es para esto", body = ErrorBody),
+        (status = 403, description = "La imagen está bloqueada, o la cuenta, suspendida", body = ErrorBody),
         (status = 413, description = "Es demasiado grande", body = ErrorBody),
         (status = 500, description = "Fallo interno", body = ErrorBody),
         (status = 503, description = "Ahora no se puede; vale reintentar", body = ErrorBody),
@@ -258,6 +261,13 @@ pub async fn put_media(
             "el cid no es el de este archivo",
         ));
     }
+    let blocked = store::media_blocked(&state.pool, std::slice::from_ref(&cid));
+    if blocked.await.map_err(|e| lookup_failed(&e))? {
+        return Err(ApiError::new(
+            ApiCode::MediaBlocked,
+            "la imagen está bloqueada por moderación",
+        ));
+    }
     let info = check(&bytes)?;
     if !media.decodes(&bytes).await.map_err(|e| failed(&e))? {
         return Err(MediaError::Corrupt.into());
@@ -276,14 +286,11 @@ async fn authorize(state: &AppState, headers: &HeaderMap) -> Result<[u8; 32], Ap
             "subir imágenes exige nivel 2",
         ));
     }
-    let mut nonce = [0; 32];
-    event
-        .content()
-        .get("nonce")
-        .and_then(Json::as_str)
-        .and_then(|nonce_hex| hex::decode_to_slice(nonce_hex, &mut nonce).ok())
-        .ok_or_else(|| auth::invalid("falta la huella"))?;
-    Ok(nonce)
+    let suspended = store::suspended(&state.pool, event.account(), event.created_at());
+    if suspended.await.map_err(|e| lookup_failed(&e))? {
+        return Err(ingest::suspended());
+    }
+    auth::nonce(&event).ok_or_else(|| auth::invalid("falta la huella"))
 }
 
 /// Anota la imagen y escribe el archivo. La fila queda bloqueada hasta el final: ni otra
@@ -323,7 +330,7 @@ async fn save(
     params(("cid" = String, Path, description = "Identificador de contenido (docs/06 §7)")),
     responses(
         (status = 200, description = "La imagen", body = Binary, content_type = "image/*"),
-        (status = 404, description = "No está, o nadie la ha publicado", body = ErrorBody),
+        (status = 404, description = "No está, nadie la ha publicado o está bloqueada", body = ErrorBody),
         (status = 500, description = "Fallo interno", body = ErrorBody),
     )
 )]
@@ -339,8 +346,11 @@ pub async fn get_media(
     let kind = sqlx::query_scalar!(
         "SELECT type FROM media m WHERE cid = $1 AND (
            EXISTS (SELECT 1 FROM post_media p JOIN events e ON e.id = p.post_id
-                   WHERE p.cid = m.cid AND e.deleted_at IS NULL)
-           OR EXISTS (SELECT 1 FROM profiles f WHERE f.avatar = m.cid))",
+                   WHERE p.cid = m.cid AND e.deleted_at IS NULL
+                     AND NOT EXISTS (SELECT 1 FROM moderation h
+                                     WHERE h.target = p.post_id AND h.action = 'hide'))
+           OR EXISTS (SELECT 1 FROM profiles f WHERE f.avatar = m.cid))
+         AND NOT EXISTS (SELECT 1 FROM moderation b WHERE b.cid = m.cid)",
         cid
     )
     .fetch_optional(&state.pool)
@@ -444,7 +454,10 @@ fn failed(err: &io::Error) -> ApiError {
 }
 
 fn db_failed(err: &sqlx::Error) -> ApiError {
-    let err = DbError::from_sqlx("E_DB", err);
+    lookup_failed(&DbError::from_sqlx("E_DB", err))
+}
+
+fn lookup_failed(err: &DbError) -> ApiError {
     tracing::error!(code = err.code, error = %err.detail, "image lookup failed");
     ApiError::internal()
 }

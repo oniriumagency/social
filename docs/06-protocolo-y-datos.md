@@ -65,7 +65,7 @@ La identidad pública de una cuenta es la llave pública raíz. Para mostrarla s
 3. `id` distinto del calculado.
 4. `sig` inválida para `signer`.
 5. `signer` distinto de `account` y sin `device.grant` vigente y no revocado que cubra `kind` en `created_at`.
-6. `account` sin nivel en la lista pública en `created_at` (§11.6), salvo en los tipos que firman el registro o un operador, o con un nivel insuficiente para ese `kind` o ese contenido. Si hay varias entradas vigentes en `created_at`, cuenta la de `valid_from` mayor, aunque su nivel sea menor; si empatan, la de nivel más bajo (D-25, ADR-027).
+6. `account` sin nivel en la lista pública en `created_at` (§11.6), salvo en los tipos que firman el registro o un operador, y en `device.grant`, `device.revoke` y `auth.request` de la cuenta de un operador (ADR-060), o con un nivel insuficiente para ese `kind` o ese contenido. Si hay varias entradas vigentes en `created_at`, cuenta la de `valid_from` mayor, aunque su nivel sea menor; si empatan, la de nivel más bajo (D-25, ADR-027).
 7. Solo en la ingesta: `created_at` a más de 10 minutos del reloj del servidor.
 8. Límites del tipo (§4) o de frecuencia (§8).
 
@@ -87,7 +87,7 @@ Los puntos 1 a 6 son **validación universal**: cliente, pasarela, indexador y n
 | `reaction.set` | Dispositivo | `target`, `value` (`like` o vacío) | Reemplazable por par cuenta-objetivo. |
 | `follow.set` | Dispositivo | `target_account`, `value` (booleano) | Reemplazable. |
 | `report.create` | Dispositivo | `target`, `reason`, `note` (≤ 500) | No se propaga a otros usuarios. `target` es el `id` de una publicación o la llave de una cuenta; `reason`, un código de ADR-059. |
-| `mod.action` | Operador | `target`, `action`, `reason_code` | Público y auditable. |
+| `mod.action` | Operador | `target`, `action` (`hide`, `remove`, `suspend`, `block_media`, `restore`), `reason_code` | Público y auditable. Solo obliga a la pasarela que reconoce a ese operador. |
 
 Reglas:
 
@@ -96,10 +96,12 @@ Reglas:
 - **Orden con varios fallos.** Dentro del esquema del tipo se comprueban los campos en el orden de la tabla (cada uno: presencia, tipo, formato y límite), después los campos desconocidos y al final las reglas entre campos (plazos, `reply_to` con `root`, texto o imágenes). El primer fallo da el código; los vectores incluyen casos de fallo doble.
 - **Quién firma (paso 5).** «Raíz» exige `signer == account`; «Dispositivo» exige un dispositivo delegado distinto de la raíz; «Raíz o dispositivo» acepta los dos; «Raíz antigua, o registro» acepta solo la raíz o una llave del registro, nunca un dispositivo; «Registro» y «Operador» exigen `signer == account` y una llave publicada del registro o de un operador, y no necesitan atestación de cuenta. `account.rotate` firmado por el registro es la rotación de recuperación. Un tipo desconocido lo puede firmar la raíz o un dispositivo cuya delegación lo cubra. Solo los papeles «Dispositivo» y «Raíz o dispositivo» consultan delegaciones. La delegación que cuenta es la vigente en `created_at`: la del `device.grant` más reciente anterior o igual a ese instante, de modo que renovar una delegación no invalida los eventos firmados con la anterior. Un `device.revoke` alcanza a todas las delegaciones de ese dispositivo con `created_at` anterior o igual al suyo; una posterior lo autoriza de nuevo. De dos `device.grant` del mismo dispositivo y el mismo segundo vale solo lo común: los tipos que dan los dos y la caducidad más temprana (ADR-052). Errores: `E_SIGNER_ROLE`, `E_DELEGATION_MISSING`, `E_DELEGATION_REVOKED` (evento con `created_at` igual o posterior a la revocación), `E_DELEGATION_EXPIRED`, `E_DELEGATION_SCOPE`.
 - **Nivel (paso 6).** `E_ATTESTATION_MISSING` si la cuenta no tiene nivel en `created_at`: el código conserva el nombre que tenía antes de la lista; `E_LEVEL_INSUFFICIENT` si el nivel no alcanza para el contenido (nivel 1: sin imágenes ni avatar, `05` §4).
+- **Moderación** (ADR-060). `hide` y `remove` llevan en `target` el `id` de una publicación; `remove` admite también el del `account.profile` vigente. `suspend` lleva la llave de una cuenta. `block_media` lleva los 32 bytes de la huella BLAKE3 de la imagen, los mismos de su `cid`. `restore` deshace `hide`, `suspend` o `block_media`; `remove` no se deshace. Del mismo `target` vale la acción de `created_at` mayor y, si empatan, la de `id` mayor. `reason_code` usa los códigos de los reportes (ADR-059).
+- **Operador.** Su cuenta no tiene nivel. Firma `mod.action` con la raíz. Un dispositivo suyo solo puede firmar `auth.request`, para leer lo reportado: nunca una acción ni una publicación.
 - `account.attest` existió hasta F1-T29 y se retiró (ADR-044). Es un tipo desconocido más: nadie debe sacar de él un nivel.
 - Los vectores dorados de `spec/vectors/validation.json` incluyen un caso por cada regla de rechazo.
 - Los esquemas JSON de `spec/schemas/` se generan desde la misma tabla que usa la validación (`pnpm spec:gen`); lo que JSON Schema no puede expresar (grafemas, NFC, reglas entre campos) va en las claves `x-max-graphemes`, `x-nfc` y `x-rules`.
-- **Reemplazables.** De `account.profile` vale uno por cuenta; de `reaction.set`, uno por cuenta y publicación; de `follow.set`, uno por par de cuentas. Vale el de `created_at` mayor y, si empatan, el de `id` mayor. La pasarela borra el evento reemplazado, y uno anterior que llega tarde se acepta sin guardarse (ADR-056).
+- **Reemplazables.** De `account.profile` vale uno por cuenta; de `reaction.set`, uno por cuenta y publicación; de `follow.set`, uno por par de cuentas; de `report.create`, uno por cuenta y cosa reportada. Vale el de `created_at` mayor y, si empatan, el de `id` mayor. La pasarela borra el evento reemplazado, y uno anterior que llega tarde se acepta sin guardarse (ADR-056).
 - No hay edición en la versión 1. Corregir es borrar y volver a publicar.
 - Un evento de tipo desconocido se guarda y se reenvía si pasa la validación universal, pero no se proyecta.
 - Añadir un tipo o un campo exige ADR, actualizar este documento, los esquemas en `spec/` y los vectores dorados.
@@ -111,6 +113,12 @@ Reglas:
 3. Las imágenes que ninguna otra publicación use dejan de servirse en el acto, y el archivo se borra un día después de subirse, o en la limpieza siguiente si ya pasó. En los nodos se borra su clave de contenido (`08` §5).
 4. Borrar una publicación quita sus republicaciones y sus «me gusta». Borrar una republicación la deshace.
 5. Los nodos y terceros que cumplan el protocolo DEBEN respetar las lápidas. No se puede garantizar el borrado en copias de terceros que no cumplan; la interfaz lo dice con claridad.
+
+### 5.1. Ocultar y retirar
+
+1. **Ocultar** deja de servir una publicación en los feeds, las conversaciones, las cuentas y por su `id`. Tampoco se sirven sus imágenes, si nadie más las usa. No se le puede responder, reaccionar ni republicar. Su autor la puede borrar.
+2. **Retirar** elimina el contenido igual que un borrado (puntos 1, 3 y 4), con el `mod.action` en lugar de la lápida.
+3. En el hueco de una conversación se entrega el `mod.action`, con su motivo: se distingue de lo que borró el autor.
 
 ## 6. API de la pasarela (v1)
 
@@ -134,6 +142,9 @@ Sin sesiones ni cookies. Toda escritura es un evento firmado. Las lecturas de co
 | `GET /v1/zones/packs/{catalog}/{celda_h3}.bin` | Paquete de catálogo (estático, por CDN). |
 | `PUT /v1/media/{cid}` | Sube una imagen; se revisa antes de guardarla (§7). |
 | `GET /v1/media/{cid}` | Una imagen que usa alguna publicación o perfil. |
+| `GET /v1/moderation/reports` | Lo reportado sin atender. Solo para operadores. |
+| `DELETE /v1/moderation/reports/{target}` | Descarta los reportes sobre algo. Solo para operadores. |
+| `GET /v1/moderation/actions?cursor=&limit=` | Lo oculto, suspendido y bloqueado ahora. Solo para operadores. |
 | `GET /v1/stream` (WebSocket) | Suscripción a zonas e hilos. |
 | `GET /v1/info` | Versión de protocolo, llaves del registro, límites, versión de catálogo. |
 
@@ -149,6 +160,9 @@ Sin sesiones ni cookies. Toda escritura es un evento firmado. Las lecturas de co
 - **Lecturas privadas** (F1-T10). Llevan `Authorization: Social <evento>`, un `auth.request` del dispositivo firmado hace 60 segundos como mucho. Cada ruta tiene su propio `purpose`: `read_following` para `/v1/following`, `read_following_feed` para `/v1/feed/following` y `read_mine` para `/v1/mine`. Un permiso para una no abre otra. Aquí `nonce` no significa nada, y la app manda ceros. La cuenta es la que firma: no se puede preguntar por otra. `/v1/mine` lo da todo de una vez, sin preguntar por publicaciones concretas, para no decir qué se está leyendo (ADR-057). La etiqueta (`label`) de un `device.grant` es pública: la enseña `/v1/accounts/{pk}/devices`.
 - **`E_FOLLOW_LIMIT`** (400): la cuenta ya sigue a 2000. `E_TARGET_UNKNOWN` también se da al reaccionar a lo que no está, y `E_MEDIA_MISSING`, a un perfil con una imagen que no se ha subido.
 - **Códigos de respuestas, republicaciones y borrado** (F1-T09): `E_TARGET_UNKNOWN` (400): aquello a lo que se responde, se republica o se borra no está, ya se borró o no es de un tipo que lo admita. `E_ROOT_MISMATCH` (400): `root` no es la primera publicación de la conversación de `reply_to`. `E_NOT_AUTHOR` (403): el `post.delete` es de otra cuenta. `quote` no se comprueba: lo citado puede no estar.
+- **Moderación** (F1-T15, ADR-060). Un operador actúa publicando un `mod.action`, y lee con un `auth.request` de un dispositivo suyo, con un `purpose` por ruta: `read_reports`, `read_moderation` y `dismiss_reports`; este último lleva en `nonce` el `target` que descarta. `/v1/moderation/reports` da hasta 50 cosas, primero lo que más personas reportaron: la publicación o la cuenta, el perfil de su autor, cuántas personas, cuántas por motivo, las notas y desde cuándo espera. **Nunca dice quién reportó.** `waiting` es el total. Al actuar sobre algo, al descartarlo o si su autor lo borra, sus reportes se eliminan, también de `events`.
+- `thread` da en `moderated` los `mod.action` de los huecos, en los mismos sitios que `deleted`. `GET /v1/accounts/{pk}` da en `suspended` el `mod.action` que la suspende, mientras dura.
+- **Códigos de moderación:** `E_ACCOUNT_SUSPENDED` (403): la cuenta está suspendida y no puede publicar, responder, republicar, dar «me gusta», cambiar su perfil ni subir imágenes. Sí puede borrar lo suyo, quitar un «me gusta», seguir, reportar y gestionar sus dispositivos. `E_MEDIA_BLOCKED` (403): la imagen está bloqueada. Actuar sobre lo que no está da `E_TARGET_UNKNOWN`.
 - **`GET /v1/info`** devuelve `gateway_version`, `protocol_versions` (las versiones que acepta), `registry_keys` (las de `SOCIAL_REGISTRY_KEYS`; vacía si no hay), `limits` (`max_event_bytes`, `max_tags`) y `catalog_version` (ausente hasta el catálogo v0, F1-T06).
 - **`GET /v1/feed`** (F1-T08) devuelve `events`, una lista de textos, y `next`, el cursor de la página siguiente, ausente en la última. Cada texto son los bytes exactos de un evento, para que el cliente compruebe la firma sin volver a serializarlo. Solo trae publicaciones raíz sin borrar, de la más nueva a la más vieja. `limit` va de 1 a 50 (30 por omisión), y una página se corta antes si pasa de 256 KiB. Una zona que no está en el catálogo da `E_NOT_FOUND`.
 - **`GET /v1/zones/open`** devuelve `zones`, los identificadores de todas las zonas abiertas. No se puede preguntar por una sola.
@@ -191,7 +205,7 @@ Por IP se limita solo en memoria, con un hash con sal que rota cada hora. Nunca 
 
 Esquema orientativo. Las migraciones reales viven en `services/gateway/migrations` (F1-T02) y añaden comprobaciones de longitud de identificadores (32 bytes) y de rango. La tabla `challenges` y la columna `accounts.trust_score` llegan con F2-T24, en una migración nueva (I-14).
 
-El esquema de abajo ya incluye los cambios de F1-T03 (ADR-026): `events.raw` es `bytea` con los bytes exactos recibidos, porque `jsonb` reordena claves y espacios y rechaza `\u0000`, que el protocolo admite; `device_grants` guarda el historial, con `granted_at` en la clave, porque cuenta la delegación vigente en `created_at` (§4); y `attestations` guarda el historial de atestaciones, solo con el nivel (I-5). También incluye `posts.level` y su índice por fecha (F1-T08, ADR-051), las tablas `media` y `post_media` (F1-T12, ADR-053), y `profiles`, `reactions` y los cambios de `follows` (F1-T10, ADR-056). La tabla `accounts` no se usa. Si dos atestaciones se solapan, cuenta la de `valid_from` mayor (§3, paso 6; ADR-027).
+El esquema de abajo ya incluye los cambios de F1-T03 (ADR-026): `events.raw` es `bytea` con los bytes exactos recibidos, porque `jsonb` reordena claves y espacios y rechaza `\u0000`, que el protocolo admite; `device_grants` guarda el historial, con `granted_at` en la clave, porque cuenta la delegación vigente en `created_at` (§4); y `attestations` guarda el historial de atestaciones, solo con el nivel (I-5). También incluye `posts.level` y su índice por fecha (F1-T08, ADR-051), las tablas `media` y `post_media` (F1-T12, ADR-053), `profiles`, `reactions` y los cambios de `follows` (F1-T10, ADR-056), y `moderation` y `reports` (F1-T15, ADR-060). La tabla `accounts` no se usa. Si dos atestaciones se solapan, cuenta la de `valid_from` mayor (§3, paso 6; ADR-027).
 
 ```sql
 CREATE TABLE events (
@@ -304,6 +318,21 @@ CREATE TABLE follows (                   -- following es falso si se dejó de se
   PRIMARY KEY (follower, followee)
 );
 CREATE INDEX follows_followee_idx ON follows (followee) WHERE following;
+
+CREATE TABLE moderation (                -- la última acción sobre cada cosa; lo retirado no está aquí
+  target bytea PRIMARY KEY, event_id bytea NOT NULL UNIQUE REFERENCES events(id),
+  action text NOT NULL,                  -- hide | suspend | block_media | restore
+  cid text,                              -- solo en block_media
+  until bigint,                          -- solo en suspend: 180 días desde created_at
+  created_at bigint NOT NULL
+);
+
+CREATE TABLE reports (                   -- solo lo que espera a un operador
+  target bytea NOT NULL, account bytea NOT NULL,
+  event_id bytea NOT NULL UNIQUE REFERENCES events(id),
+  reason text NOT NULL, created_at bigint NOT NULL,
+  PRIMARY KEY (target, account)
+);
 
 CREATE TABLE zones (
   id text PRIMARY KEY, level smallint NOT NULL, parent_id text,

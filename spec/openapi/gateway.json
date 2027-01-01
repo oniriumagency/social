@@ -32,6 +32,10 @@
           "profile": {
             "description": "Su `account.profile`, como texto con sus bytes exactos. Ausente si no ha escrito ninguno.",
             "type": "string"
+          },
+          "suspended": {
+            "description": "El `mod.action` que la suspende, mientras dura: 180 días desde su fecha. Lo que publicó\nantes sigue a la vista.",
+            "type": "string"
           }
         },
         "required": [
@@ -141,7 +145,9 @@
           "E_TARGET_UNKNOWN",
           "E_ROOT_MISMATCH",
           "E_NOT_AUTHOR",
-          "E_FOLLOW_LIMIT"
+          "E_FOLLOW_LIMIT",
+          "E_ACCOUNT_SUSPENDED",
+          "E_MEDIA_BLOCKED"
         ],
         "type": "string"
       },
@@ -212,6 +218,23 @@
         },
         "required": [
           "accounts"
+        ],
+        "type": "object"
+      },
+      "InForce": {
+        "description": "Algo oculto, suspendido o bloqueado, que se puede deshacer.",
+        "properties": {
+          "action": {
+            "description": "El `mod.action`, como texto con sus bytes exactos.",
+            "type": "string"
+          },
+          "post": {
+            "description": "La publicación oculta. Ausente si es una cuenta o una imagen.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
         ],
         "type": "object"
       },
@@ -298,6 +321,26 @@
         ],
         "type": "object"
       },
+      "ModerationPage": {
+        "description": "Una página de acciones que valen ahora.",
+        "properties": {
+          "actions": {
+            "description": "De la más nueva a la más vieja.",
+            "items": {
+              "$ref": "#/components/schemas/InForce"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "Con qué pedir la página siguiente. Ausente si no hay más.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actions"
+        ],
+        "type": "object"
+      },
       "OpenZones": {
         "description": "Las zonas en las que se puede publicar.",
         "properties": {
@@ -334,7 +377,7 @@
             "type": "integer"
           },
           "replies": {
-            "description": "Respuestas directas.",
+            "description": "Respuestas directas, sin las ocultas.",
             "format": "int64",
             "type": "integer"
           },
@@ -350,6 +393,81 @@
           "replies",
           "reposts",
           "likes"
+        ],
+        "type": "object"
+      },
+      "Reported": {
+        "description": "Una publicación o una cuenta reportada.",
+        "properties": {
+          "notes": {
+            "description": "Lo que escribieron las más recientes, hasta 20.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "people": {
+            "description": "Cuántas cuentas distintas la han reportado.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "post": {
+            "description": "Si es una publicación, su evento como texto con sus bytes exactos.",
+            "type": "string"
+          },
+          "profile": {
+            "description": "El `account.profile` de su autor, o de la cuenta reportada. Ausente si no tiene.",
+            "type": "string"
+          },
+          "reasons": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "description": "Cuántas por cada motivo.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "since": {
+            "description": "Cuándo llegó el reporte más viejo, en segundos Unix.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "target": {
+            "description": "La publicación o la cuenta, en hexadecimal.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target",
+          "people",
+          "reasons",
+          "notes",
+          "since"
+        ],
+        "type": "object"
+      },
+      "Reports": {
+        "description": "Lo reportado que espera a un operador.",
+        "properties": {
+          "items": {
+            "description": "Lo que más personas han reportado primero y, si empatan, lo que más lleva esperando.",
+            "items": {
+              "$ref": "#/components/schemas/Reported"
+            },
+            "type": "array"
+          },
+          "waiting": {
+            "description": "Cuántas cosas esperan en total.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "waiting"
         ],
         "type": "object"
       },
@@ -388,12 +506,19 @@
             },
             "type": "array"
           },
+          "moderated": {
+            "description": "Los `mod.action` de lo que falta en esos mismos sitios porque se ocultó o se retiró, con\nsu motivo.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "next": {
             "description": "Con qué pedir la página siguiente. Ausente si no hay más.",
             "type": "string"
           },
           "path": {
-            "description": "El camino hasta la publicación pedida, ella incluida: la primera de la conversación y las\n6 más cercanas. Vacío en las páginas siguientes. Lo borrado no está.",
+            "description": "El camino hasta la publicación pedida, ella incluida: la primera de la conversación y las\n6 más cercanas. Vacío en las páginas siguientes. Lo borrado, lo oculto y lo retirado no están.",
             "items": {
               "type": "string"
             },
@@ -418,6 +543,7 @@
           "path",
           "replies",
           "deleted",
+          "moderated",
           "posts",
           "authors"
         ],
@@ -811,7 +937,7 @@
                 }
               }
             },
-            "description": "Borra algo de otra cuenta"
+            "description": "Borra algo de otra cuenta, usa una imagen bloqueada o la cuenta está suspendida"
           },
           "413": {
             "content": {
@@ -1266,7 +1392,7 @@
                 }
               }
             },
-            "description": "No está, o nadie la ha publicado"
+            "description": "No está, nadie la ha publicado o está bloqueada"
           },
           "500": {
             "content": {
@@ -1337,6 +1463,16 @@
               }
             },
             "description": "El permiso no es para esto"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "La imagen está bloqueada, o la cuenta, suspendida"
           },
           "413": {
             "content": {
@@ -1440,6 +1576,216 @@
           }
         },
         "summary": "Lo que quien lo pide ha hecho con las publicaciones de otros. Nadie más puede leer lo que le\ngusta."
+      }
+    },
+    "/v1/moderation/actions": {
+      "get": {
+        "operationId": "get_actions",
+        "parameters": [
+          {
+            "description": "`next` de la página anterior. Sin él, empieza por lo más nuevo.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Elementos por página, de 1 a 50. Por omisión, 30.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "maximum": 50,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Social <auth.request de un operador con purpose read_moderation>, firmado hace menos de 60 s",
+            "in": "header",
+            "name": "Authorization",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModerationPage"
+                }
+              }
+            },
+            "description": "Una página"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "La petición no se entiende"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Falta el permiso, o no es de un operador"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fallo interno"
+          }
+        },
+        "summary": "Lo oculto, suspendido y bloqueado ahora. Solo para operadores."
+      }
+    },
+    "/v1/moderation/reports": {
+      "get": {
+        "operationId": "get_reports",
+        "parameters": [
+          {
+            "description": "Social <auth.request de un operador con purpose read_reports>, firmado hace menos de 60 s",
+            "in": "header",
+            "name": "Authorization",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Reports"
+                }
+              }
+            },
+            "description": "Lo que espera"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "El permiso no es válido"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Falta el permiso, o no es de un operador"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fallo interno"
+          }
+        },
+        "summary": "Lo reportado sin atender. Solo para operadores."
+      }
+    },
+    "/v1/moderation/reports/{target}": {
+      "delete": {
+        "operationId": "dismiss_reports",
+        "parameters": [
+          {
+            "description": "La publicación o la cuenta, en hexadecimal",
+            "in": "path",
+            "name": "target",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Social <auth.request de un operador con purpose dismiss_reports y target en nonce>, firmado hace menos de 60 s",
+            "in": "header",
+            "name": "Authorization",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Descartados"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "El permiso no es válido"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Falta el permiso, no es de un operador o es para otra cosa"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No es un identificador"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fallo interno"
+          }
+        },
+        "summary": "Descarta los reportes sobre una publicación o una cuenta: se borran sin hacer nada más.\nRepetirlo no hace nada. Solo para operadores."
       }
     },
     "/v1/zones/open": {

@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO moderation AS m (target, event_id, action, cid, until, created_at)\n         VALUES ($1, $2, $3, $4, $5, $6)\n         ON CONFLICT (target) DO UPDATE SET\n           event_id = EXCLUDED.event_id, action = EXCLUDED.action, cid = EXCLUDED.cid,\n           until = EXCLUDED.until, created_at = EXCLUDED.created_at\n         WHERE (m.created_at, m.event_id) < (EXCLUDED.created_at, EXCLUDED.event_id)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Bytea",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cdbe471245e32fa2402be550975678a6d799d8c7dee87ea517ddf88872a60bf7"
+}

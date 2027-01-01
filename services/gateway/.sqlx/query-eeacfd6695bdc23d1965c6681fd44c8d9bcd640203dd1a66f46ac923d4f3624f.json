@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT z.created_at, z.post_id, e.raw AS \"raw!\"\n         FROM post_zones z JOIN events e ON e.id = z.post_id\n         WHERE z.zone_id = $1 AND z.created_at <= $2 AND (z.created_at, z.post_id) < ($2, $3)\n           AND e.deleted_at IS NULL\n         ORDER BY z.created_at DESC, z.post_id DESC\n         LIMIT $4",
+  "query": "SELECT z.created_at, z.post_id, e.raw AS \"raw!\"\n         FROM post_zones z JOIN events e ON e.id = z.post_id\n         WHERE z.zone_id = $1 AND z.created_at <= $2 AND (z.created_at, z.post_id) < ($2, $3)\n           AND e.deleted_at IS NULL\n           AND NOT EXISTS (SELECT 1 FROM moderation m\n                           WHERE m.target = z.post_id AND m.action = 'hide')\n         ORDER BY z.created_at DESC, z.post_id DESC\n         LIMIT $4",
   "describe": {
     "columns": [
       {
@@ -51,5 +51,5 @@
       true
     ]
   },
-  "hash": "ab764e64acac0b901bb7b158ea5f4b1e1a559183be9ff81b4bb3dc25145bb92d"
+  "hash": "eeacfd6695bdc23d1965c6681fd44c8d9bcd640203dd1a66f46ac923d4f3624f"
 }

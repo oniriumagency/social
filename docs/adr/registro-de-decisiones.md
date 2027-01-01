@@ -1050,7 +1050,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 
 ## ADR-059. Silenciar, bloquear, reportar y cuidar la cuenta desde la app
 
-- **Fecha y estado.** 2026-12-31. Propuesta: se acepta al fusionar. Dónde se guarda a quién se silencia o bloquea lo decide el responsable; aquí está escrita la opción recomendada. Tarea relacionada: F1-T21, parte 3.
+- **Fecha y estado.** 2026-12-31. Se aceptó al fusionar el PR #67. El responsable decidió ese día que a quién se silencia o bloquea se guarda solo en el navegador. Tarea relacionada: F1-T21, parte 3.
 - **Contexto.** `10` §3 pide silenciar y bloquear «en local y sincronizado entre sus dispositivos» ya en F1. No hay un evento para eso, y uno público diría a todos a quién bloquea cada quien. Una copia que el servidor no pueda leer pide diseñar su cifrado, cambiar el protocolo y añadir una tabla. Tampoco estaban escritos los motivos de `report.create`, ni quién hace cumplir el límite de la zona fija.
 - **Decisión.**
   1. **La lista de silenciados y bloqueados se queda en el navegador.** El servidor no la recibe. La copia cifrada entre dispositivos pasa a F2-T12, con la entrada desde otro equipo.
@@ -1063,8 +1063,31 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 - **Descartado.** Guardar los bloqueos en el servidor sin cifrar: quien lo maneje sabría a quién bloquea cada quien. Impedir que la cuenta bloqueada responda: exigiría hacer público el bloqueo.
 - **Consecuencias.**
   - En otro navegador, o si se borran sus datos, hay que silenciar y bloquear de nuevo.
+  - La lista está sin cifrar en `localStorage`: la puede ver quien use el mismo navegador.
   - «Deshacer» un bloqueo no vuelve a seguir a la cuenta.
   - Quien siga a quien le invitó justo después de crear la cuenta sí se lo deja ver a la pasarela. Es su elección.
   - Una pasarela puede esconder un dispositivo de la lista, y la app no lo nota.
   - Los reportes se guardan, pero la cola para revisarlos es F1-T15, y el límite de 20 al día, F1-T14. Las dos van antes de la alfa.
 - **Invariantes y amenazas.** I-3: la frase se usa para firmar y no se guarda. I-5: la app no manda a la pasarela quién invitó. I-8: la app solo pide firmas al núcleo. I-9: los permisos recibidos se comprueban antes de enseñarse.
+
+## ADR-060. Moderación: quién actúa, qué puede hacer y qué queda a la vista
+
+- **Fecha y estado.** 2027-01-01. El responsable aprobó ese día el plan, con la migración y el cambio de protocolo, y decidió que lo ya publicado por una cuenta suspendida sigue a la vista. Los detalles se aceptan al fusionar. Tarea relacionada: F1-T15, parte 1.
+- **Contexto.** La gente ya puede reportar (ADR-059), pero nadie podía leer los reportes ni actuar. `mod.action` tenía ocultar, retirar y suspender, sin forma de deshacer ni de bloquear una imagen. Un operador no tiene nivel, así que ningún dispositivo suyo podía pedir una lectura privada. Y `05` §12 decía que sancionar revoca la atestación, cosa que nadie puede hacer desde que la lista no tiene firmante (ADR-028).
+- **Decisión.**
+  1. **Modera una llave aparte.** Cada operador tiene una cuenta que no es la suya personal, sin nivel, en `SOCIAL_OPERATOR_KEYS`. Cada acción la firma la raíz, con passkey o con las 24 palabras. Un dispositivo solo sirve para leer la cola.
+  2. **Dos acciones nuevas:** `restore` deshace, y `block_media` bloquea una imagen por su huella exacta. Para que el operador pueda leer, `device.grant`, `device.revoke` y `auth.request` de su cuenta no exigen nivel. Nada más: no puede publicar.
+  3. **Ocultar** se puede deshacer. **Retirar** elimina el contenido y no se deshace; vale también para un perfil ofensivo.
+  4. **Suspender** impide decir algo nuevo durante 180 días, o hasta que se levante. Lo ya publicado sigue a la vista. La cuenta puede borrar lo suyo, seguir, reportar y gestionar sus dispositivos.
+  5. **Queda a la vista.** En el hueco va el `mod.action` firmado con su motivo, y en la cuenta suspendida, el suyo.
+  6. **No se dice quién reportó,** ni al operador. Los reportes se eliminan al actuar, al descartarlos o si el autor borra lo suyo. Descartar no es público.
+  7. **Vale en esta pasarela.** Otra puede no reconocer a este operador. Nadie quita un nivel de la lista.
+- **Descartado.** Ocultar todo lo de una cuenta suspendida: el responsable prefirió retirar lo malo una por una. Que un dispositivo firme acciones: bastaría robar una sesión para borrar contenido. Reconocer imágenes parecidas: exige otra biblioteca y acuerdos para usar las listas oficiales.
+- **Consecuencias.**
+  - Una nota escrita por quien reporta puede delatarlo. La app no lo puede evitar.
+  - El operador no ve las imágenes de lo que ya ocultó o bloqueó: dejan de servirse para todos.
+  - Una imagen bloqueada que alguna publicación usa se queda en el disco, sin servirse. Cuánto tiempo depende de la consulta al abogado (`10` §3).
+  - Quien maneja la base de datos sí puede ver quién reportó mientras el reporte espera.
+  - Si roban la llave de un operador, se quita de `SOCIAL_OPERATOR_KEYS` y se reinicia la pasarela. Lo que retiró no vuelve.
+  - Quedan fuera las apelaciones (F2-T19), el límite de reportes (F1-T14) y el panel (parte 2). La política de contenido (D-09) tiene que estar antes de G1.
+- **Invariantes y amenazas.** I-4 e I-5: la cuenta del operador no se relaciona con la personal en ninguna tabla. I-8: firmar sigue en el núcleo. I-9: cada acción se valida entera, como todo evento. I-12: no aplica. AD-3: es la respuesta a un usuario abusivo verificado.

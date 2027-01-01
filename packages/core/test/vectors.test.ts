@@ -9,7 +9,7 @@ beforeAll(loadCoreInNode);
 describe("vectores dorados en WASM (Node)", () => {
   for (const [file, expected] of [
     ["envelope.json", 33],
-    ["validation.json", 66],
+    ["validation.json", 74],
     ["ids.json", 128],
     ["list.json", 123],
     ["account.json", 8],

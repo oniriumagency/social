@@ -260,10 +260,13 @@ pub const KINDS: &[KindSpec] = &[
         signer: SignerRole::Operator,
         fields: &[
             req("target", F::Hex32),
-            req("action", F::Enum(&["hide", "remove", "suspend"])),
+            req(
+                "action",
+                F::Enum(&["hide", "remove", "suspend", "block_media", "restore"]),
+            ),
             req("reason_code", F::Code),
         ],
-        rules: "Público y auditable.",
+        rules: "Público y auditable. target es un evento, una cuenta (suspend) o los 32 bytes de un cid (block_media). restore deshace lo anterior, salvo remove.",
     },
 ];
 

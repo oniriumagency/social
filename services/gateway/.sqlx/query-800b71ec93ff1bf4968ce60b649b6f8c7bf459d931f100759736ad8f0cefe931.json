@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT raw AS \"raw!\" FROM events WHERE id = $1 AND deleted_at IS NULL\n             AND kind NOT IN ('follow.set', 'reaction.set', 'report.create')",
+  "query": "SELECT raw AS \"raw!\" FROM events WHERE id = $1 AND deleted_at IS NULL\n             AND kind NOT IN ('follow.set', 'reaction.set', 'report.create')\n             AND NOT EXISTS (SELECT 1 FROM moderation m\n                             WHERE m.target = events.id AND m.action = 'hide')",
   "describe": {
     "columns": [
       {
@@ -24,5 +24,5 @@
       true
     ]
   },
-  "hash": "9f32ddf68d7eba06205eb95285fe7d1b9c766a505bfe1daab82edf1db5e19e52"
+  "hash": "800b71ec93ff1bf4968ce60b649b6f8c7bf459d931f100759736ad8f0cefe931"
 }
