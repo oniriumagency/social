@@ -78,6 +78,8 @@ pub async fn refresh(pool: &PgPool, now: i64) -> Result<bool, DbError> {
     .await
     .map_err(db)?;
     if !mine || !due {
+        // Sin esperar, el turno seguiría ocupado un momento más.
+        tx.rollback().await.map_err(db)?;
         return Ok(false);
     }
     sqlx::query!(

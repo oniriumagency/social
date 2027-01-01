@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./home": "./src/home/index.tsx",
+    "./moderation": "./src/moderation/index.tsx",
     "./styles.css": "./src/styles.css",
     "./welcome": "./src/welcome/index.tsx"
   },
@@ -15,7 +16,7 @@
     "build": "openapi-typescript ../../spec/openapi/gateway.json --output src/generated/gateway.ts",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "test:browser": "node test/browser-keyring.mjs && node test/browser-list.mjs && node test/browser-invite.mjs && node test/browser-zones.mjs && node test/browser-images.mjs && node test/browser-welcome.mjs && node test/browser-home.mjs"
+    "test:browser": "node test/browser-keyring.mjs && node test/browser-list.mjs && node test/browser-invite.mjs && node test/browser-zones.mjs && node test/browser-images.mjs && node test/browser-welcome.mjs && node test/browser-home.mjs && node test/browser-moderation.mjs"
   },
   "dependencies": {
     "@social/core": "workspace:*",

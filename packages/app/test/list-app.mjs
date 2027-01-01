@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
 const packages = fileURLToPath(new URL("../../", import.meta.url));
-const FILE = /^\/(app|core)\/src\/(generated\/)?[a-z_]+\.(ts|js|wasm)$/;
+const FILE = /^\/(app|core)\/src\/(generated\/)?[a-z_-]+\.(ts|js|wasm)$/;
 
 const page = `<!doctype html><meta charset="utf-8"><title>lista</title>
 <script type="importmap">{"imports":{

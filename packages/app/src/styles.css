@@ -2,4 +2,5 @@
 @import "@social/ui/styles.css";
 @source "./welcome";
 @source "./home";
+@source "./moderation";
 @source "./zone-picker.tsx";

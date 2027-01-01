@@ -290,15 +290,25 @@ async fn insert_post(
 /// La raíz de la conversación de una publicación (ella misma, si no responde a nada), o nada si
 /// no está, se borró o está oculta. Hasta que acabe la transacción, nadie la puede borrar.
 async fn lock_post(tx: &mut PgConnection, id: &[u8]) -> Result<Option<Vec<u8>>, DbError> {
-    sqlx::query_scalar!(
-        r#"SELECT coalesce(root, id) AS "root!" FROM posts p WHERE id = $1
-           AND NOT EXISTS (SELECT 1 FROM moderation m WHERE m.target = p.id AND m.action = 'hide')
-           FOR KEY SHARE OF p"#,
+    let db = |e: sqlx::Error| DbError::from_sqlx("E_DB", &e);
+    let root = sqlx::query_scalar!(
+        r#"SELECT coalesce(root, id) AS "root!" FROM posts WHERE id = $1 FOR KEY SHARE"#,
         id
     )
     .fetch_optional(&mut *tx)
     .await
-    .map_err(|e| DbError::from_sqlx("E_DB", &e))
+    .map_err(db)?;
+    // En otra consulta: si hubo que esperar a que alguien la ocultara, esta ya lo ve.
+    let is_hidden = sqlx::query_scalar!(
+        r#"SELECT EXISTS (
+             SELECT 1 FROM moderation WHERE target = $1 AND action = 'hide'
+           ) AS "hidden!""#,
+        id
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(db)?;
+    Ok(root.filter(|_| !is_hidden))
 }
 
 /// Anota una republicación. Solo se republican publicaciones, no otras republicaciones.
@@ -748,15 +758,12 @@ async fn moderate(tx: &mut PgConnection, event: &Event) -> Result<Stored, DbErro
     lock_account(tx, event.kind(), &target).await?;
     let fits = match action {
         "remove" => return remove(tx, &target, event).await,
-        "hide" => sqlx::query_scalar!(
-            "SELECT id FROM events WHERE id = $1 AND kind = 'post.create' AND deleted_at IS NULL
-             FOR UPDATE",
-            &target[..]
-        )
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(db)?
-        .is_some(),
+        // Espera a los reportes y respuestas que ya la estaban mirando (`lock_post`).
+        "hide" => sqlx::query_scalar!("SELECT id FROM posts WHERE id = $1 FOR UPDATE", &target[..])
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(db)?
+            .is_some(),
         "suspend" => is_account(tx, &target).await?,
         // Se puede bloquear una imagen antes de que nadie la suba.
         "block_media" => true,

@@ -84,6 +84,8 @@ const gateway = {
 };
 /** Lápidas por publicación, «me gusta», republicaciones y perfiles. */
 const graves = new Map();
+/** Los `mod.action` de lo que falta, y de las cuentas suspendidas. */
+const moderated = new Map();
 const likes = new Map();
 const reposts = new Map();
 /** Republicaciones de otras personas. */
@@ -115,10 +117,12 @@ const around = (page) => ({
 function threadOf(id, cursor) {
   const path = [];
   const deleted = [...gateway.forged];
+  const taken = gateway.taken === undefined ? [] : [gateway.taken];
   for (let at = id; at !== undefined;) {
     const event = find(at);
     if (event === undefined) {
       if (graves.has(at)) deleted.push(graves.get(at));
+      if (moderated.has(at)) taken.push(moderated.get(at));
       break;
     }
     path.unshift(event);
@@ -132,6 +136,7 @@ function threadOf(id, cursor) {
     path: cursor === 0 ? path : [],
     replies: page.filter((e) => !path.includes(e)),
     deleted,
+    moderated: taken,
     ...around(page),
     ...(cursor + 50 < all.length ? { next: String(cursor + 50) } : {}),
   };
@@ -229,7 +234,8 @@ async function serve(req, res) {
     if (what !== undefined) return json(res, 200, timeline([who], url));
     const profile = profiles.get(who);
     const followers = follows.has(who) ? 8 : 7;
-    return json(res, 200, { level: 2, followers, ...(profile === undefined ? {} : { profile }) });
+    const suspended = moderated.get(who);
+    return json(res, 200, { level: 2, followers, profile, suspended });
   }
   if (url.pathname === "/v1/events") {
     const chunks = [];
@@ -862,6 +868,46 @@ try {
     reason: "impersonation",
   });
   console.log("✔ reportar una publicación y una cuenta");
+
+  // Lo que quitó la moderación: queda el hueco, con su motivo.
+  const operator = AccountSecret.generate();
+  const act = (target, action, reason) =>
+    moderated.set(target, operator.moderate(target, action, reason, start));
+  const taken = await say(eva, "Esto se va a quitar", 18);
+  await say(ana, "Sigue aquí la respuesta", 17, reply(taken, taken));
+  events.splice(events.indexOf(find(taken)), 1);
+  for (const [action, words] of [
+    ["hide", "Oculta por moderación. Motivo: Es una estafa."],
+    ["remove", "Retirada por moderación. Motivo: Es una estafa."],
+  ]) {
+    act(taken, action, "scam");
+    await goTo(`#p/${taken}`);
+    await page.getByText(words).waitFor();
+    await answers.getByText("Sigue aquí la respuesta").waitFor();
+    await screen("Conversación");
+    // Al abrir la app otra vez, no como estaba.
+    await at({ zone: suba.id });
+  }
+  // Una publicación que sí llega no se tapa porque la pasarela diga que la quitó alguien.
+  gateway.taken = operator.moderate(kept, "remove", "spam", start);
+  await goTo(`#p/${kept}`);
+  await main.getByText("Buenos días a todos").first().waitFor();
+  assert.equal(await visible("Retirada por moderación").count(), 0);
+  gateway.taken = undefined;
+  // Una cuenta suspendida.
+  act(evaId, "suspend", "spam");
+  await goTo(`#c/${evaId}`);
+  await page.getByText(/^Moderación suspendió esta cuenta hasta el .*Motivo: Publicidad/).waitFor();
+  await list.getByText("Compren mis cosas").waitFor();
+  await screen(eva8);
+  const me = sentOf("account.profile").at(-1).account;
+  act(me, "suspend", "other");
+  await goTo("#cuenta");
+  await page.getByText(/^Moderación suspendió tu cuenta hasta el/).waitFor();
+  await screen("Lucía");
+  moderated.delete(me);
+  operator.free();
+  console.log("✔ lo que quitó la moderación, y las cuentas suspendidas");
 
   // Cambiar de zona, una vez cada 7 días.
   await goTo("#ajustes");

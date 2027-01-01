@@ -121,6 +121,8 @@ describe("feed", () => {
   let author = "";
   let grant = "";
   let revoke = "";
+  let hide = "";
+  let suspend = "";
   beforeAll(async () => {
     let kept: StoredKeys | undefined;
     const keep = (keys: StoredKeys | undefined) => {
@@ -135,6 +137,9 @@ describe("feed", () => {
     author = (await pending.finish({ label: "prueba", passkey: false })).account;
     grant = (kept as StoredKeys | undefined)?.grant ?? "";
     revoke = await keyring.revoke("0".repeat(64), 1_790_000_000, phrase);
+    const draft = { reason: "scam", at: 1_790_000_000 } as const;
+    hide = await keyring.moderate({ ...draft, target: post.id, action: "hide" }, phrase);
+    suspend = await keyring.moderate({ ...draft, target: author, action: "suspend" }, phrase);
     const content = { name: "Ana" };
     const event = { kind: "account.profile", created_at: 1_790_000_000, tags: [], content };
     full.authors = [await keyring.sign(event)];
@@ -148,12 +153,20 @@ describe("feed", () => {
       answer(200, JSON.stringify(body))(req, res);
     });
     const { posts, authors } = full;
-    const thread = { path: [post.event], replies: [], deleted: [], posts, authors };
+    const none = { replies: [], deleted: [], moderated: [] };
+    const thread = { path: [post.event], ...none, posts, authors };
     body = thread;
     const page = await client.thread("ab/c", { limit: 5 });
     expect(page.path).toEqual([JSON.parse(post.event)]);
     expect(urls).toEqual(["/v1/events/ab%2Fc/thread?limit=5"]);
+    body = { ...thread, moderated: [hide] };
+    expect((await client.thread("a")).moderated).toMatchObject([
+      { target: post.id, action: "hide", reason: "scam", createdAt: 1_790_000_000 },
+    ]);
     for (const bad of [
+      { ...thread, moderated: undefined },
+      { ...thread, moderated: [post.event] },
+      { ...thread, moderated: [hide.replace('"scam"', '"spam"')] },
       { ...thread, path: undefined },
       { ...thread, replies: full.authors },
       { ...thread, deleted: [post.event] },
@@ -226,9 +239,15 @@ describe("feed", () => {
     expect((await failure(client.account("0".repeat(64)))).code).toBe("E_RESPONSE_INVALID");
     body = { followers: 0 };
     expect(await client.account(author)).toEqual({ followers: 0 });
+    body = { followers: 0, suspended: suspend };
+    expect((await client.account(author)).suspended).toMatchObject({ reason: "scam" });
+    // La suspensión de otra cuenta, u otra acción, no vale.
+    expect((await failure(client.account("0".repeat(64)))).code).toBe("E_RESPONSE_INVALID");
     for (const bad of [
       null,
       {},
+      { followers: 0, suspended: hide },
+      { followers: 0, suspended: 1 },
       { followers: -1 },
       { followers: 0, level: 4 },
       { followers: 0, profile: 1 },
@@ -241,6 +260,67 @@ describe("feed", () => {
     body = { ...full, reposted: [] };
     expect((await client.accountEvents(account)).events).toHaveLength(1);
     expect((await failure(client.accountEvents(author))).code).toBe("E_RESPONSE_INVALID");
+  });
+
+  it("los reportes se leen y se descartan con su permiso, y cada cosa es la que dice", async () => {
+    let body: unknown;
+    const urls: unknown[] = [];
+    const client = await gateway((req, res) => {
+      urls.push([req.method, req.url]);
+      answer(200, JSON.stringify(body))(req, res);
+    });
+    const asked: unknown[] = [];
+    const sign = (event: { content: Record<string, unknown> }) => {
+      asked.push(event.content);
+      return Promise.resolve("firmado");
+    };
+    const about = { people: 3, reasons: { spam: 1, scam: 2, nuevo: 1 }, notes: ["Ojo"], since: 5 };
+    const item = { ...about, target: post.id, post: post.event };
+    const person = { ...about, target: author, profile: full.authors[0] };
+    body = { items: [item, person], waiting: 7 };
+    const { items, waiting } = await client.reports(sign, 1);
+    expect(waiting).toBe(7);
+    const { account } = JSON.parse(post.event) as { account: string };
+    expect(items[0]).toMatchObject({ account, post: { id: post.id }, people: 3, notes: ["Ojo"] });
+    expect(items[0]?.reasons).toEqual([
+      { reason: "scam", people: 2 },
+      { reason: "spam", people: 1 },
+    ]);
+    const { id } = JSON.parse(full.authors[0] ?? "") as { id: string };
+    expect(items[1]).toMatchObject({ account: author, profile: { name: "Ana", id } });
+    for (const bad of [
+      null,
+      { items: [] },
+      { items: [null], waiting: 1 },
+      { items: [{ ...item, target: author }], waiting: 1 },
+      { items: [{ ...item, target: "a" }], waiting: 1 },
+      { items: [{ ...item, profile: full.authors[0] }], waiting: 1 },
+      { items: [{ ...item, notes: [1] }], waiting: 1 },
+    ]) {
+      body = bad;
+      expect((await failure(client.reports(sign, 1))).code).toBe("E_RESPONSE_INVALID");
+    }
+
+    body = { actions: [{ action: hide, post: post.event }, { action: suspend }], next: "ab" };
+    const page = await client.moderation(sign, 1, { limit: 5 });
+    expect(page.next).toBe("ab");
+    expect(page.actions).toMatchObject([
+      { action: { action: "hide" }, post: { id: post.id } },
+      { action: { action: "suspend", target: author } },
+    ]);
+    for (const bad of [
+      {},
+      { actions: [hide] },
+      { actions: [{ action: suspend, post: post.event }] },
+    ]) {
+      body = bad;
+      expect((await failure(client.moderation(sign, 1))).code).toBe("E_RESPONSE_INVALID");
+    }
+
+    asked.length = urls.length = 0;
+    await client.dismissReports(post.id, sign, 1);
+    expect(asked).toEqual([{ purpose: "dismiss_reports", nonce: post.id }]);
+    expect(urls).toEqual([["DELETE", `/v1/moderation/reports/${post.id}`]]);
   });
 
   it("los permisos de una cuenta: todas las páginas, y solo lo que firmó ella", async () => {

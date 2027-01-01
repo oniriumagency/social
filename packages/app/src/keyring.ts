@@ -12,6 +12,7 @@ import type { Draft, PhraseLanguage } from "@social/core";
 import { KeyringError } from "./errors.ts";
 import { browserKeyStore } from "./keystore.ts";
 import type { KeyStore, StoredKeys } from "./keystore.ts";
+import type { ModActionKind, ReportReason } from "./mod-actions.ts";
 
 /** Lo que la interfaz puede saber de las llaves. Todo es público. */
 export interface KeyringStatus {
@@ -69,6 +70,14 @@ export interface Keyring {
    * o la frase, como `renew`.
    */
   revoke(device: string, at: number, phrase?: string): Promise<string>;
+  /**
+   * Firma una decisión de moderación (`mod.action`). Solo vale si esta cuenta es de quien modera.
+   * Pide huella o PIN, o la frase, como `renew`.
+   */
+  moderate(
+    draft: { target: string; action: ModActionKind; reason: ReportReason; at: number },
+    phrase?: string,
+  ): Promise<string>;
   /** Borra las llaves de este navegador. Sin la frase no hay vuelta atrás. */
   forget(): Promise<void>;
 }
@@ -153,6 +162,12 @@ export function createKeyring(options: KeyringOptions = {}): Keyring {
 
     async revoke(device, at, phrase) {
       return withRoot(await loaded(), phrase, (secret) => secret.revokeDevice(device, at));
+    },
+
+    async moderate({ target, action, reason, at }, phrase) {
+      return withRoot(await loaded(), phrase, (secret) =>
+        secret.moderate(target, action, reason, at),
+      );
     },
 
     forget: () => store.clear(),

@@ -12,9 +12,13 @@ export type {
   GatewayClient,
   GatewayOptions,
   Info,
+  InForce,
   Mine,
+  ModerationPage,
   PostInfo,
   Published,
+  Reported,
+  ReportQueue,
   Surroundings,
   ThreadPage,
   TimelinePage,
@@ -29,14 +33,11 @@ export type { FeedPost } from "./posts.ts";
 export { readProfile } from "./profiles.ts";
 export type { Profile } from "./profiles.ts";
 export { createPublisher } from "./publish.ts";
-export type {
-  PostDraft,
-  ProfileDraft,
-  Publisher,
-  PublisherOptions,
-  Report,
-  ReportReason,
-} from "./publish.ts";
+export type { PostDraft, ProfileDraft, Publisher, PublisherOptions, Report } from "./publish.ts";
+export { createModerator } from "./moderator.ts";
+export type { ModDraft, Moderator, ModeratorOptions } from "./moderator.ts";
+export { readModAction } from "./mod-actions.ts";
+export type { ModAction, ModActionKind, ReportReason } from "./mod-actions.ts";
 export { createKeyring } from "./keyring.ts";
 export type {
   Keyring,
@@ -45,6 +46,7 @@ export type {
   PendingAccount,
   SetupOptions,
 } from "./keyring.ts";
+export { browserKeyStore } from "./keystore.ts";
 export type { Enrollment, KeyStore, SentInvite, StoredKeys } from "./keystore.ts";
 export { createInvitations } from "./invitations.ts";
 export type {

@@ -5,7 +5,7 @@
 - **Fase actual:** F1 — Core social (alfa cerrada por invitación). G0 aprobada el 2026-12-11 (`G0-informe.md`).
 - **Siguiente compuerta:** G1
 - **País del piloto:** Colombia. Ciudad: Bogotá (D-01, confirmada el 2026-11-24)
-- **Última actualización:** 2027-01-01 (F1-T15, parte 1, en revisión)
+- **Última actualización:** 2027-01-01 (F1-T15, parte 2, en revisión)
 
 ## Estados
 
@@ -66,7 +66,7 @@
 | F1-T12 | Media v0 | hecha | Claude Code | [#60](https://github.com/oniriumagency/social/pull/60) (ADR-053) | 2026-12-30 |
 | F1-T13 | Tiempo real | pendiente | | | |
 | F1-T14 | Límites de frecuencia | pendiente | | | |
-| F1-T15 | Moderación v0 | en curso (parte 1, el servidor y el protocolo, en revisión; falta la 2: el panel y los avisos en la app) | Claude Code | `tarea/F1-T15-moderacion` (ADR-060) | 2027-01-01 |
+| F1-T15 | Moderación v0 | en revisión (parte 2, el panel y los avisos en la app; la 1, el servidor, hecha) | Claude Code | PR #68 (ADR-060), `tarea/F1-T15-panel` (ADR-061) | 2027-01-01 |
 | F1-T16 | Sistema de diseño | hecha | Claude Code | [#56](https://github.com/oniriumagency/social/pull/56) (ADR-049) | 2026-12-29 |
 | F1-T17 | Cliente de API y estado | hecha | Claude Code | [PR 44](https://github.com/oniriumagency/social/pull/44) | 2026-12-26 |
 | F1-T18 | Gestión de llaves en el cliente | hecha | Claude Code | [PR 45](https://github.com/oniriumagency/social/pull/45) | 2026-12-26 |

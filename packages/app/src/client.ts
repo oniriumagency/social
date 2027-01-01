@@ -8,6 +8,9 @@ import type { components, paths } from "./generated/gateway.ts";
 import { createHttp, isRecord, parseJson } from "./http.ts";
 import type { PreparedImage } from "./images.ts";
 import type { Keyring } from "./keyring.ts";
+import { readModAction, REPORT_REASONS } from "./mod-actions.ts";
+import type { ModAction, ReportReason } from "./mod-actions.ts";
+import { readPost, type FeedPost } from "./posts.ts";
 import { readProfile, type Profile } from "./profiles.ts";
 
 /** Datos de la pasarela. */
@@ -38,6 +41,8 @@ export interface ThreadPage extends Surroundings {
   replies: SignedEvent[];
   /** Los `post.delete` de lo que falta. */
   deleted: SignedEvent[];
+  /** Lo que falta porque se ocultó o se retiró, y por qué. */
+  moderated: ModAction[];
   next?: string;
 }
 
@@ -55,6 +60,47 @@ export interface AccountInfo {
   /** Falta si hoy no tiene ninguno vigente. */
   level: 1 | 2 | 3 | undefined;
   followers: number;
+  /** La suspensión que tiene ahora, si tiene. */
+  suspended: ModAction | undefined;
+}
+
+/** Algo que la gente reportó. Nunca dice quién. */
+export interface Reported {
+  /** La publicación o la cuenta. */
+  target: string;
+  /** La cuenta reportada, o la de quien publicó. */
+  account: string;
+  /** Falta si lo reportado es la cuenta. */
+  post: FeedPost | undefined;
+  /** El perfil de esa cuenta, y el `id` de su evento, que es lo que se retira. */
+  profile: (Profile & { id: string }) | undefined;
+  /** Cuántas cuentas distintas lo reportaron. */
+  people: number;
+  /** Cuántas por cada motivo, de más a menos. */
+  reasons: readonly { reason: ReportReason; people: number }[];
+  /** Lo que contaron las más recientes. */
+  notes: readonly string[];
+  /** Cuándo llegó el reporte más viejo, en segundos. */
+  since: number;
+}
+
+/** Lo que espera a quien modera. */
+export interface ReportQueue {
+  items: readonly Reported[];
+  /** Cuántas cosas esperan en total: puede haber más de las que vienen. */
+  waiting: number;
+}
+
+/** Algo oculto, suspendido o bloqueado, que se puede deshacer. */
+export interface InForce {
+  action: ModAction;
+  /** La publicación oculta. */
+  post: FeedPost | undefined;
+}
+
+export interface ModerationPage {
+  actions: readonly InForce[];
+  next?: string;
 }
 
 /** Lo que publican y republican unas cuentas, de lo más nuevo a lo más viejo. */
@@ -127,6 +173,17 @@ export interface GatewayClient {
     options?: FeedOptions,
     signal?: AbortSignal,
   ): Promise<TimelinePage>;
+  /** Lo reportado. Solo para quien modera; el permiso se firma como en `mine`. */
+  reports(sign: Keyring["sign"], at: number, signal?: AbortSignal): Promise<ReportQueue>;
+  /** Lo que la moderación mantiene oculto, suspendido o bloqueado. Solo para quien modera. */
+  moderation(
+    sign: Keyring["sign"],
+    at: number,
+    options?: FeedOptions,
+    signal?: AbortSignal,
+  ): Promise<ModerationPage>;
+  /** Borra los reportes sobre algo. Solo para quien modera. */
+  dismissReports(target: string, sign: Keyring["sign"], at: number): Promise<void>;
   /**
    * Todas las zonas en las que se puede publicar sin destacar (`docs/07` R5). Es lo que
    * `createZoneFinder` pide en `crowded`: van juntas para no decir cuál interesa.
@@ -164,6 +221,13 @@ export function createGatewayClient(options: GatewayOptions): GatewayClient {
     maxResponseBytes: MAX_IMAGE_BYTES,
   });
 
+  /** La cabecera con el permiso de una petición. */
+  async function permit(sign: Keyring["sign"], at: number, purpose: string, nonce: string) {
+    const content = { purpose, nonce };
+    const permission = await sign({ kind: "auth.request", created_at: at, tags: [], content });
+    return { authorization: `Social ${permission}` };
+  }
+
   /** Lee algo que solo se le entrega a la propia cuenta. */
   async function readOwn(
     path: string,
@@ -172,14 +236,8 @@ export function createGatewayClient(options: GatewayOptions): GatewayClient {
     at: number,
     signal?: AbortSignal,
   ): Promise<unknown> {
-    const permission = await sign({
-      kind: "auth.request",
-      created_at: at,
-      tags: [],
-      // Lo que ata el permiso es `purpose`: aquí el `nonce` no significa nada.
-      content: { purpose, nonce: "0".repeat(64) },
-    });
-    const headers = { authorization: `Social ${permission}` };
+    // Lo que ata el permiso es `purpose`: aquí el `nonce` no significa nada.
+    const headers = await permit(sign, at, purpose, "0".repeat(64));
     return parseJson((await call(path, { headers }, signal)).bytes);
   }
 
@@ -220,12 +278,14 @@ export function createGatewayClient(options: GatewayOptions): GatewayClient {
       const answer = await call(`${url}?${pageQuery(options).toString()}`, {}, signal);
       const page = parseJson(answer.bytes);
       if (!isPage(page)) throw invalidResponse();
-      const { path: above, replies, deleted } = page;
-      if (!isStrings(above) || !isStrings(replies) || !isStrings(deleted)) throw invalidResponse();
+      const { path: above, replies, deleted, moderated } = page;
+      if (!isStrings(above) || !isStrings(replies)) throw invalidResponse();
+      if (!isStrings(deleted) || !isStrings(moderated)) throw invalidResponse();
       return {
         path: await receiveAll(above, ["post.create"]),
         replies: await receiveAll(replies, ["post.create"]),
         deleted: await receiveAll(deleted, ["post.delete"]),
+        moderated: await Promise.all(moderated.map(receiveModAction)),
         ...(await surroundings(page)),
         ...nextOf(page),
       };
@@ -236,15 +296,16 @@ export function createGatewayClient(options: GatewayOptions): GatewayClient {
       const url = path.replace("{account}", encodeURIComponent(id));
       const about = parseJson((await call(url, {}, signal)).bytes);
       if (!isRecord(about)) throw invalidResponse();
-      const { profile, level, followers } = about;
+      const { profile, level, followers, suspended: raw } = about;
       if (level !== undefined && !isLevel(level)) throw invalidResponse();
       if (!isCount(followers)) throw invalidResponse();
-      if (profile === undefined) return { profile, level, followers };
-      if (typeof profile !== "string") throw invalidResponse();
-      const [event] = await receiveAll([profile], ["account.profile"]);
-      // El perfil auténtico de otra cuenta también es un engaño.
-      if (event?.account !== id) throw invalidResponse();
-      return { profile: readProfile(event), level, followers };
+      const suspended = raw === undefined ? undefined : await receiveModAction(raw);
+      if (suspended !== undefined && (suspended.action !== "suspend" || suspended.target !== id)) {
+        throw invalidResponse();
+      }
+      if (profile === undefined) return { profile, level, followers, suspended };
+      const event = await receiveProfile(profile, id);
+      return { profile: readProfile(event), level, followers, suspended };
     },
 
     async accountEvents(id, options = {}, signal) {
@@ -308,6 +369,35 @@ export function createGatewayClient(options: GatewayOptions): GatewayClient {
       };
     },
 
+    async reports(sign, at, signal) {
+      const path: keyof paths = "/v1/moderation/reports";
+      const queue = await readOwn(path, "read_reports", sign, at, signal);
+      if (!isRecord(queue) || !Array.isArray(queue["items"])) throw invalidResponse();
+      const { items, waiting } = queue;
+      if (!isCount(waiting)) throw invalidResponse();
+      return { waiting, items: await Promise.all(items.map(receiveReported)) };
+    },
+
+    async moderation(sign, at, options = {}, signal) {
+      const path: keyof paths = "/v1/moderation/actions";
+      const url = `${path}?${pageQuery(options).toString()}`;
+      const page = await readOwn(url, "read_moderation", sign, at, signal);
+      if (!isRecord(page) || !Array.isArray(page["actions"])) throw invalidResponse();
+      const { actions, next } = page;
+      if (next !== undefined && typeof next !== "string") throw invalidResponse();
+      return {
+        actions: await Promise.all(actions.map(receiveInForce)),
+        ...(next === undefined ? {} : { next }),
+      };
+    },
+
+    async dismissReports(target, sign, at) {
+      const path: keyof paths = "/v1/moderation/reports/{target}";
+      const url = path.replace("{target}", encodeURIComponent(target));
+      const headers = await permit(sign, at, "dismiss_reports", target);
+      await call(url, { method: "DELETE", headers });
+    },
+
     async openZones(signal) {
       const path: keyof paths = "/v1/zones/open";
       const open = parseJson((await call(path, {}, signal)).bytes);
@@ -328,14 +418,9 @@ export function createGatewayClient(options: GatewayOptions): GatewayClient {
     },
 
     async uploadImage({ cid, digest, bytes }, sign, signal) {
-      const permission = await sign({
-        kind: "auth.request",
-        created_at: Math.floor(Date.now() / 1000),
-        tags: [],
-        content: { purpose: "media_upload", nonce: digest },
-      });
+      const at = Math.floor(Date.now() / 1000);
       const headers = {
-        authorization: `Social ${permission}`,
+        ...(await permit(sign, at, "media_upload", digest)),
         "content-type": "application/octet-stream",
       };
       await images.call(mediaPath(cid), { method: "PUT", headers, body: bytes }, signal);
@@ -405,6 +490,65 @@ async function receiveAll(
   const received = await Promise.all(events.map((e) => receiveEvent(encoder.encode(e))));
   if (received.some((e) => !kinds.includes(e.kind))) throw invalidResponse();
   return received;
+}
+
+async function receiveOne(event: unknown, kind: string): Promise<SignedEvent> {
+  const [received] = typeof event === "string" ? await receiveAll([event], [kind]) : [];
+  if (received === undefined) throw invalidResponse();
+  return received;
+}
+
+async function receiveModAction(event: unknown): Promise<ModAction> {
+  const action = readModAction(await receiveOne(event, "mod.action"));
+  if (action === undefined) throw invalidResponse();
+  return action;
+}
+
+/** El perfil de `account`: el auténtico de otra cuenta también es un engaño. */
+async function receiveProfile(event: unknown, account: string): Promise<SignedEvent> {
+  const received = await receiveOne(event, "account.profile");
+  if (received.account !== account) throw invalidResponse();
+  return received;
+}
+
+/** Una publicación, que tiene que ser la que se dice. */
+async function receivePost(event: unknown, id: string): Promise<FeedPost> {
+  const post = readPost(await receiveOne(event, "post.create"));
+  if (post?.id !== id) throw invalidResponse();
+  return post;
+}
+
+async function receiveReported(value: unknown): Promise<Reported> {
+  if (!isRecord(value)) throw invalidResponse();
+  const { target, people, reasons, notes, since } = value;
+  if (typeof target !== "string" || !/^[0-9a-f]{64}$/.test(target)) throw invalidResponse();
+  if (!isCount(people) || !isCount(since) || !isStrings(notes)) throw invalidResponse();
+  if (!isRecord(reasons)) throw invalidResponse();
+  const post = value["post"] === undefined ? undefined : await receivePost(value["post"], target);
+  const account = post?.account ?? target;
+  const written =
+    value["profile"] === undefined ? undefined : await receiveProfile(value["profile"], account);
+  const profile = written && readProfile(written);
+  return {
+    target,
+    account,
+    post,
+    profile: written && profile && { ...profile, id: written.id },
+    people,
+    reasons: REPORT_REASONS.flatMap((reason) => {
+      const count = reasons[reason];
+      return isCount(count) && count > 0 ? [{ reason, people: count }] : [];
+    }).sort((a, b) => b.people - a.people),
+    notes,
+    since,
+  };
+}
+
+async function receiveInForce(value: unknown): Promise<InForce> {
+  if (!isRecord(value)) throw invalidResponse();
+  const action = await receiveModAction(value["action"]);
+  const { post } = value;
+  return { action, post: post === undefined ? undefined : await receivePost(post, action.target) };
 }
 
 async function surroundings({ posts, authors }: Page): Promise<Surroundings> {

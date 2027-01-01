@@ -36,7 +36,7 @@ La red es 100% humana, pero los humanos también abusan.
 | Usuario | Silenciar y bloquear, en local (ADR-059). | F1 |
 | Usuario | Copia cifrada de esa lista entre sus dispositivos (F2-T12). | F2 |
 | Reporte | Evento `report.create` hacia el equipo de moderación. No se dice quién reportó, y se elimina al atenderlo. | F1 |
-| Operador | Acciones `mod.action`: ocultar, retirar, suspender una cuenta, bloquear una imagen y deshacer. Son eventos públicos con código de motivo, y valen en su pasarela (ADR-060). | F1 |
+| Operador | Acciones `mod.action`: ocultar, retirar, suspender una cuenta, bloquear una imagen y deshacer. Son eventos públicos con código de motivo, y valen en su pasarela (ADR-060). Se decide en el panel de `/moderar`, y la app explica el hueco con su motivo (ADR-061). | F1 |
 | Límites | Frecuencia por cuenta (`06` §8). | F1 |
 | Media | Lista de bloqueo por hash exacto: una copia modificada ya no se reconoce. | F1 |
 | Vigilancia por riesgo | Motor de riesgo sobre eventos públicos, más sensible con puntajes bajos (`05` §6.1). | F2 |

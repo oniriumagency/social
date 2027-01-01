@@ -1,13 +1,8 @@
 import { Button, IconButton, TextArea, useTranslator } from "@social/ui";
 import { useEffect, useRef, useState } from "react";
 
-import {
-  countLetters,
-  MAX_NOTE,
-  REPORT_REASONS,
-  type Publisher,
-  type ReportReason,
-} from "../publish.ts";
+import { REPORT_REASONS, type ReportReason } from "../mod-actions.ts";
+import { countLetters, MAX_NOTE, type Publisher } from "../publish.ts";
 import { Failure, useTask } from "../welcome/parts.tsx";
 import type { Social } from "./social.tsx";
 
