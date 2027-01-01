@@ -38,12 +38,16 @@ export const es = {
   "devices.confirm":
     "Ese navegador dejará de poder publicar con tu cuenta. Lo que ya publicó se queda. Para volver a usarlo tendrás que entrar otra vez con tus 24 palabras.",
   "devices.dates": "Con permiso desde el {since} hasta el {until}.",
+  "devices.early":
+    "Ese permiso se guardó con la hora adelantada. Espera unos minutos y vuelve a intentarlo.",
   "devices.none": "Solo este navegador puede publicar con tu cuenta.",
   "devices.others": "Otros navegadores",
   "devices.remove": "Quitar el permiso",
   "devices.removeOne": "Quitar el permiso a {code}",
   "devices.removed": "Ese navegador ya no puede publicar con tu cuenta.",
   "devices.removing": "Quitando…",
+  "devices.renewFirst":
+    "La verificación de tu cuenta no está vigente. Renuévala primero y después quita el permiso.",
   "error.browser":
     "Este navegador no puede guardar tu llave de forma segura. Actualízalo o prueba con otro.",
   "error.busy": "Social está muy ocupado ahora mismo. Reintenta en un momento.",
@@ -73,10 +77,13 @@ export const es = {
     "La clave que se guardó no sirve para esto. Pasa con algunos gestores de contraseñas. Reintenta y elige este equipo, o sigue sin eso.",
   "error.photoBlocked":
     "Este navegador protege tu privacidad y no deja preparar esta foto. Prueba con otra o con otro navegador.",
+  "error.photoModerated": "Esa foto está bloqueada por moderación. Publica sin ella.",
   "error.photoUnreadable": "No se pudo abrir esa foto. Prueba con otra.",
   "error.photosOff": "Por ahora no se pueden subir fotos. Puedes publicar sin ellas.",
   "error.phrase": "Las palabras no están bien. Tienen que ser 24, en el mismo orden.",
   "error.storage": "El navegador no deja guardar nada. Suele pasar en modo privado o de incógnito.",
+  "error.suspended":
+    "Moderación suspendió tu cuenta. Mientras dure no puedes publicar, responder, reaccionar ni cambiar tu perfil.",
   "error.tooLong": "La publicación es demasiado larga.",
   "error.unknown": "Algo salió mal. Vuelve a intentarlo. Código: {code}",
   "error.untrusted":

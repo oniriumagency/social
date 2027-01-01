@@ -240,6 +240,9 @@ async function serve(req, res) {
     if (gateway.early && event.kind === "account.profile") {
       return json(res, 400, { error: { code: "E_CLOCK_SKEW" } });
     }
+    if (event.kind === "device.revoke" && gateway.revoking !== undefined) {
+      return json(res, 400, { error: { code: gateway.revoking } });
+    }
     if (event.kind === gateway.refuse) return json(res, 503, { error: { code: "E_UNAVAILABLE" } });
     if (!apply(event, text)) return json(res, 422, { error: { code: "E_TARGET_UNKNOWN" } });
     const known = events.includes(text);
@@ -899,6 +902,16 @@ try {
   await page.getByRole("alert").filter({ hasText: "Esas palabras son de otra cuenta" }).waitFor();
   assert.equal(await phrase.inputValue(), "", "las palabras se quedaron escritas");
   await screen("Navegadores con permiso", { arriving: false });
+  for (const [code, said] of [
+    ["E_CLOCK_SKEW", "con la hora adelantada"],
+    ["E_ATTESTATION_MISSING", "Renuévala primero"],
+  ]) {
+    gateway.revoking = code;
+    await phrase.fill(words);
+    await press("Quitar el permiso");
+    await page.getByRole("alert").filter({ hasText: said }).waitFor();
+  }
+  gateway.revoking = undefined;
   await phrase.fill(words);
   await press("Quitar el permiso");
   await page.getByText("Ese navegador ya no puede publicar").waitFor();
