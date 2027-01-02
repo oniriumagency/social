@@ -17,7 +17,9 @@ import type { Profile as Written } from "../profiles.ts";
 import { countLetters, MAX_BIO, MAX_NAME, type Publisher } from "../publish.ts";
 import { codeOf } from "../welcome/errors.ts";
 import { Actions, Failure, Notice, Step, useTask } from "../welcome/parts.tsx";
+import { publicAccountPath } from "../public/index.tsx";
 import { Avatar } from "./avatar.tsx";
+import { CopyLink } from "./copy-link.tsx";
 import { Options } from "./options.tsx";
 import { HREFS } from "./places.ts";
 import type { Social } from "./social.tsx";
@@ -177,6 +179,7 @@ export function Profile(props: {
           </p>
           <p className="pt-1 text-muted">{t.text("profile.codeHint")}</p>
         </details>
+        <CopyLink path={publicAccountPath(account)} />
         {known.state !== "ready" || known.suspended === undefined ? null : (
           <Notice>
             {t.text(own ? "profile.suspendedOwn" : "profile.suspended", {

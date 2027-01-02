@@ -18,7 +18,8 @@ export function ladder(zones: readonly Zone[], id: string): Zone[] {
 
 /** `id` es `outer` o está dentro. */
 export function isInside(zones: readonly Zone[], id: string, outer: string): boolean {
-  return ladder(zones, id).some((zone) => zone.id === outer);
+  // También si es de un mapa más nuevo y aquí no se conoce.
+  return id === outer || ladder(zones, id).some((zone) => zone.id === outer);
 }
 
 /**

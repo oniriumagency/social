@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import "@social/app/styles.css";
 
+import { requestLocale } from "../reading.ts";
 import { NONCE_HEADER } from "../security.ts";
 
 export const metadata: Metadata = {
@@ -18,7 +19,7 @@ export default async function Layout(props: { children: ReactNode }) {
   const nonce = (await headers()).get(NONCE_HEADER) ?? undefined;
   return (
     // `theme.js` cambia estos atributos antes de que React arranque.
-    <html lang="es" suppressHydrationWarning>
+    <html lang={await requestLocale()} suppressHydrationWarning>
       <head>
         {/* Bloquea a propósito: así la página se pinta ya con el color escogido (ADR-049). Es un
             archivo y no un script en línea por la CSP (`docs/10` §2). */}

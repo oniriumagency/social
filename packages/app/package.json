@@ -9,6 +9,8 @@
     ".": "./src/index.ts",
     "./home": "./src/home/index.tsx",
     "./moderation": "./src/moderation/index.tsx",
+    "./public": "./src/public/index.tsx",
+    "./public/read": "./src/public/read.ts",
     "./styles.css": "./src/styles.css",
     "./welcome": "./src/welcome/index.tsx"
   },

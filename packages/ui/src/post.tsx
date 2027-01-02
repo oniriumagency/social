@@ -39,7 +39,12 @@ function Byline({
 }) {
   const t = useTranslator();
   const ago = t.ago(post.createdAt, now);
-  const time = <time dateTime={new Date(post.createdAt).toISOString()}>{ago}</time>;
+  // Un día escrito en el servidor puede no ser el mismo en la hora de quien lee.
+  const time = (
+    <time dateTime={new Date(post.createdAt).toISOString()} suppressHydrationWarning>
+      {ago}
+    </time>
+  );
   const name = (
     <>
       {post.author.picture}
@@ -70,6 +75,7 @@ function Byline({
             <a
               href={href}
               aria-label={t.text("post.open", { ago })}
+              suppressHydrationWarning
               className="after:absolute after:inset-0"
             >
               {time}

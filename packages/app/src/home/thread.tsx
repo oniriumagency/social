@@ -19,6 +19,8 @@ import { Failure, Notice, useTask } from "../welcome/parts.tsx";
 import { isInside } from "../zone-ladder.ts";
 import type { Catalog } from "../zone-picker.tsx";
 import { zoneName } from "../zone-search.ts";
+import { publicThreadPath } from "../public/index.tsx";
+import { CopyLink } from "./copy-link.tsx";
 import { Pictures } from "./picture.tsx";
 import { Options } from "./options.tsx";
 import type { Social } from "./social.tsx";
@@ -275,6 +277,7 @@ export function Thread(props: {
             actions={actionsOf(root)}
           />
           {confirm(root)}
+          <CopyLink path={publicThreadPath(rootId)} />
         </>
       ) : known ? (
         <Notice>

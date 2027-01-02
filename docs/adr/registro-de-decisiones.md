@@ -1171,7 +1171,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 
 ## ADR-065. La app comprueba el permiso y el nivel con lo que trae cada página
 
-- **Fecha y estado.** 2027-01-02. El responsable aprobó ese día el plan. Se acepta al fusionar. Tarea relacionada: F1-T22, parte 2. Completa ADR-057 y ADR-058.
+- **Fecha y estado.** 2027-01-02. El responsable aprobó ese día el plan. Se aceptó al fusionar el PR #73. Tarea relacionada: F1-T22, parte 2. Completa ADR-057 y ADR-058.
 - **Contexto.** La app comprobaba la firma de cada evento, pero le creía a la pasarela que ese dispositivo tenía permiso de la cuenta y qué nivel tenía la persona. I-9 pide que el cliente no confíe en el servidor.
 - **Decisión.**
   1. **Cada página trae los comprobantes** (`proofs`): los `device.grant` que usaron los firmantes y las entradas de la lista pública que dan el nivel, con la firma de los testigos.
@@ -1187,3 +1187,21 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
   - Sin la lista, tampoco se puede leer. Antes solo no se podía publicar.
   - El panel de moderación, `/v1/events/{id}` y las acciones de moderación siguen comprobando solo la firma.
 - **Invariantes y amenazas.** I-5: la entrada lleva el corte y el código de la cuenta, que ya son públicos en la lista; no lleva compromisos ni métodos. I-8: todo lo comprueba el núcleo. I-9: cumple en la app lo que ya cumplía la pasarela.
+
+## ADR-066. Páginas públicas que arma el servidor
+
+- **Fecha y estado.** 2027-01-02. Propuesta; se acepta al fusionar. Tarea relacionada: F1-T22, parte 3.
+- **Contexto.** `01` dice que leer es libre, y el plan pide páginas públicas armadas en el servidor. Hasta ahora, sin cuenta solo se veía la bienvenida.
+- **Decisión.**
+  1. **`/p/{id}` enseña una conversación y `/u/{cuenta}`, un perfil con lo que publica.** Son de solo lectura y funcionan sin JavaScript. Un botón abre lo mismo en la app.
+  2. **El servidor de la web comprueba lo mismo que la app** (ADR-065), con el mismo cliente y el mismo núcleo. Lo que no se demuestra no sale.
+  3. **Las fotos pasan por `/foto/{cid}`,** que las compara con su identificador antes de entregarlas. El navegador las guarda cinco minutos, para que lo borrado deje de verse pronto.
+  4. **Fuera de los buscadores** (`noindex`): sus copias seguirían ahí después de borrar. Se puede cambiar más adelante.
+  5. **La app copia el enlace** de una conversación o de un perfil.
+  6. **El servidor pasa a la pasarela la dirección de quien pide** (`X-Forwarded-For`), para que leer por aquí tenga el mismo límite de frecuencia (ADR-063). Solo lo hace con `SOCIAL_WEB_BEHIND_PROXY=true`, es decir, con un intermediario propio delante: sin él, la dirección la inventaría quien pide. No la guarda ni la escribe.
+- **Descartado.** Una versión de la app que funcione sin cuenta: descarga todo para leer un enlace y no sirve sin JavaScript. Enseñar los feeds de zona sin cuenta: no hace falta para compartir un enlace; se decide después de la alfa.
+- **Consecuencias.**
+  - Quien lee así confía en el servidor de la web: el navegador no comprueba nada. Para no confiar, está la app.
+  - El límite por dirección solo funciona si la pasarela tiene el equipo de la web en `SOCIAL_TRUSTED_PROXIES`, y si delante de la web hay un intermediario que escriba bien la cabecera. Mientras tanto, las páginas públicas no tienen tope por dirección. F1-T27 configura los dos.
+  - Hasta F1-T34 solo abren en el mismo equipo, como el resto de la web.
+- **Invariantes y amenazas.** I-4: la dirección solo pasa en memoria. I-6 y ADR-064: misma política de contenido. I-9: nada se enseña sin comprobar.

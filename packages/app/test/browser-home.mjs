@@ -815,6 +815,10 @@ try {
   await answers.getByText("Le contesto a Eva").waitFor();
   assert.equal(await visible("Respuesta de Eva").count(), 0);
   await page.getByText("Responde a alguien que bloqueaste").waitFor();
+  await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
+  await press("Copiar enlace");
+  await page.getByText("Enlace copiado.").waitFor();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), `${origin}/p/${kept}`);
   await goTo(`#p/${rude}`);
   await page.getByText("Bloqueaste a quien publicó esto").waitFor();
   assert.equal(await main.locator("visible=true").getByRole("textbox").count(), 0);
