@@ -14,6 +14,8 @@ const OLD: i64 = 30;
 pub struct Health {
     /// La lista responde: el administrador puede leer su base de datos.
     pub list: bool,
+    /// Pudo borrar las invitaciones vencidas la última vez que tocaba.
+    pub clean: bool,
     /// El portero está vivo.
     pub door: bool,
     /// Escucha, o no se le pidió.
@@ -31,6 +33,7 @@ impl Health {
             [
                 ("at", Json::Int(now)),
                 ("list", Json::Bool(self.list)),
+                ("clean", Json::Bool(self.clean)),
                 ("door", Json::Bool(self.door)),
                 ("listening", Json::Bool(self.listening)),
                 ("nodes", Json::Int(nodes)),
@@ -54,6 +57,7 @@ impl Health {
         }
         Some(Self {
             list: flag("list")?,
+            clean: flag("clean")?,
             door: flag("door")?,
             listening: flag("listening")?,
             nodes: usize::try_from(fields.get("nodes")?.as_int()?).ok()?,
@@ -63,14 +67,14 @@ impl Health {
 
     /// Las dos mitades funcionan. Estar solo o poniéndose al día no es un fallo.
     pub const fn works(self) -> bool {
-        self.list && self.door && self.listening
+        self.list && self.clean && self.door && self.listening
     }
 
     pub fn describe(self) -> String {
-        let list = if self.list {
-            "funciona"
-        } else {
-            "FALLA: no responde su base de datos"
+        let list = match (self.list, self.clean) {
+            (false, _) => "FALLA: no responde su base de datos",
+            (true, false) => "FALLA: no puede borrar las invitaciones vencidas",
+            (true, true) => "funciona",
         };
         let door = match (self.door, self.listening) {
             (false, _) => "FALLA: se cerró o no arranca. Se vuelve a abrir solo",
@@ -95,6 +99,7 @@ mod tests {
     fn it_says_which_half_fails() {
         let good = Health {
             list: true,
+            clean: true,
             door: true,
             listening: true,
             nodes: 2,
@@ -115,5 +120,11 @@ mod tests {
         .describe();
         assert!(text.lines().next().unwrap().contains("FALLA"));
         assert!(text.lines().nth(1).unwrap().contains("funciona"));
+        let stuck = Health {
+            clean: false,
+            ..good
+        };
+        let text = stuck.describe();
+        assert!(!stuck.works() && text.lines().next().unwrap().contains("invitaciones"));
     }
 }

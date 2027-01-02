@@ -1,8 +1,9 @@
 //! El nivel de una cuenta, para la pasarela de este mismo equipo (`docs/06` §11.9).
 //!
 //! Los dos servicios no comparten base de datos ni código (I-5). La pasarela pregunta por
-//! una llave de cuenta y un instante, y recibe solo un nivel, que ya es público: nunca
-//! compromisos, códigos ni métodos.
+//! una llave de cuenta y un instante, y recibe el nivel y, si las pide, las entradas de la lista
+//! que lo demuestran, para que la app no tenga que creerle (ADR-065). Todo eso ya es público.
+//! Nunca recibe compromisos ni métodos.
 //!
 //! Otro programa del equipo podría ocupar el puerto mientras este servicio está apagado.
 //! Por eso cada arranque crea dos claves de un solo uso y las deja, con el puerto, en un
@@ -105,10 +106,20 @@ async fn answer(
         let mut account = [0u8; 32];
         tokio::time::timeout(IDLE, stream.read_exact(&mut account)).await??;
         let at = tokio::time::timeout(IDLE, stream.read_i64()).await??;
-        let level = level(registry, node, &account, at)
+        let with_proof = tokio::time::timeout(IDLE, stream.read_u8()).await?? != 0;
+        let (level, proof) = level(registry, node, &account, at, with_proof)
             .await
-            .unwrap_or(UNAVAILABLE);
-        stream.write_all(&[level]).await?;
+            .unwrap_or((UNAVAILABLE, Vec::new()));
+        let mut said = vec![level];
+        if with_proof {
+            let len = |n: usize| u32::try_from(n).map_err(io::Error::other);
+            said.extend(len(proof.len())?.to_be_bytes());
+            for entry in &proof {
+                said.extend(len(entry.len())?.to_be_bytes());
+                said.extend(entry);
+            }
+        }
+        stream.write_all(&said).await?;
     }
 }
 
@@ -119,10 +130,16 @@ async fn level(
     node: &CurrentNode,
     account: &[u8; 32],
     at: i64,
-) -> Result<u8, RegistryError> {
+    with_proof: bool,
+) -> Result<(u8, Vec<Vec<u8>>), RegistryError> {
     let fresh = node.borrow().as_ref().is_some_and(|node| node.is_fresh());
     if !fresh && !registry.is_only_witness().await? {
-        return Ok(UNAVAILABLE);
+        return Ok((UNAVAILABLE, Vec::new()));
     }
-    Ok(registry.level(account, at).await?.unwrap_or(NONE))
+    if with_proof {
+        let found = registry.level_proof(account, at).await?;
+        return Ok(found.unwrap_or((NONE, Vec::new())));
+    }
+    let level = registry.level(account, at).await?;
+    Ok((level.unwrap_or(NONE), Vec::new()))
 }

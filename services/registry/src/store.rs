@@ -196,14 +196,14 @@ pub async fn is_cancelled(conn: &mut PgConnection, rotate: &Id) -> Result<bool, 
 pub async fn rotations_of(
     conn: &mut PgConnection,
     account: &Id,
-) -> Result<Vec<RotationRecord>, RegistryError> {
+) -> Result<Vec<(Id, RotationRecord)>, RegistryError> {
     let mut out = Vec::new();
     let mut seen = vec![*account];
     let mut pending = vec![*account];
     while let Some(key) = pending.pop() {
         // Hacia atrás desde `account`; de ella misma interesan también los que la retiran.
         let rows = sqlx::query(
-            "SELECT account, new_account, effective_at FROM rotations r
+            "SELECT entry_id, account, new_account, effective_at FROM rotations r
              WHERE (new_account = $1 OR ($2 AND account = $1))
                AND NOT EXISTS (SELECT 1 FROM rotation_cancels c WHERE c.rotate_id = r.entry_id)
              ORDER BY entry_id",
@@ -215,11 +215,12 @@ pub async fn rotations_of(
         for row in rows {
             let from = id32(row.try_get("account")?)?;
             let new_account = id32(row.try_get("new_account")?)?;
-            out.push(RotationRecord {
+            let record = RotationRecord {
                 account: from,
                 new_account,
                 effective_at: row.try_get("effective_at")?,
-            });
+            };
+            out.push((id32(row.try_get("entry_id")?)?, record));
             if new_account == key && !seen.contains(&from) {
                 seen.push(from);
                 pending.push(from);
@@ -233,10 +234,10 @@ pub async fn rotations_of(
 pub async fn account_records(
     conn: &mut PgConnection,
     accounts: &[Id],
-) -> Result<Vec<AccountRecord>, RegistryError> {
+) -> Result<Vec<(Id, AccountRecord)>, RegistryError> {
     let keys: Vec<Vec<u8>> = accounts.iter().map(|a| a.to_vec()).collect();
     sqlx::query(
-        "SELECT account, level, valid_from, level_until, valid_until FROM account_entries
+        "SELECT entry_id, account, level, valid_from, level_until, valid_until FROM account_entries
          WHERE account = ANY($1)",
     )
     .bind(keys)
@@ -244,14 +245,15 @@ pub async fn account_records(
     .await?
     .iter()
     .map(|row| {
-        Ok(AccountRecord {
+        let record = AccountRecord {
             account: id32(row.try_get("account")?)?,
             level: u8::try_from(row.try_get::<i16, _>("level")?)
                 .map_err(|_| RegistryError::Corrupt("nivel"))?,
             valid_from: row.try_get("valid_from")?,
             level_until: row.try_get("level_until")?,
             valid_until: row.try_get("valid_until")?,
-        })
+        };
+        Ok((id32(row.try_get("entry_id")?)?, record))
     })
     .collect()
 }

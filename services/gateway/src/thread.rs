@@ -14,6 +14,7 @@ use crate::about::{PostInfo, about};
 use crate::db::DbError;
 use crate::error::{ApiCode, ApiError, ErrorBody};
 use crate::feed::{Cursor, DEFAULT_LIMIT, MAX_LIMIT, MAX_PAGE_BYTES, Row, cut, text};
+use crate::proofs::{Proofs, proofs};
 use crate::state::AppState;
 
 /// Cuántas publicaciones anteriores a la pedida se dan como mucho, además de la primera.
@@ -52,6 +53,8 @@ pub struct ThreadPage {
     pub posts: Vec<PostInfo>,
     /// Los `account.profile` de sus autores. Puede faltar alguno: no tiene, o no cabía.
     pub authors: Vec<String>,
+    /// Con qué comprobar quién firma `path`, `replies`, `deleted` y `authors`, y con qué nivel.
+    pub proofs: Proofs,
     /// Con qué pedir la página siguiente. Ausente si no hay más.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
@@ -71,6 +74,7 @@ pub struct ThreadPage {
         (status = 400, description = "La petición no se entiende", body = ErrorBody),
         (status = 404, description = "No es de ninguna publicación", body = ErrorBody),
         (status = 500, description = "Fallo interno", body = ErrorBody),
+        (status = 503, description = "No se pudo consultar el nivel; vale reintentar", body = ErrorBody),
     )
 )]
 pub async fn get_thread(
@@ -93,23 +97,25 @@ pub async fn get_thread(
     };
     let mut key = [0; 32];
     hex::decode_to_slice(&id, &mut key).map_err(|_| missing())?;
-    page(&state.pool, &key, after, limit)
+    let (mut page, ids) = page(&state.pool, &key, after, limit)
         .await
         .map_err(|err| {
             tracing::error!(code = err.code, error = %err.detail, "thread lookup failed");
             ApiError::internal()
         })?
-        .map(Json)
-        .ok_or_else(missing)
+        .ok_or_else(missing)?;
+    page.proofs = proofs(&state, &ids).await?;
+    Ok(Json(page))
 }
 
-/// Una página, o `None` si `id` no es de una publicación.
+/// Una página, todavía sin comprobantes, y los eventos que lleva. `None` si `id` no es de una
+/// publicación.
 async fn page(
     pool: &PgPool,
     id: &[u8; 32],
     after: Option<Cursor>,
     limit: u8,
-) -> Result<Option<ThreadPage>, DbError> {
+) -> Result<Option<(ThreadPage, Vec<Vec<u8>>)>, DbError> {
     let db = |e: sqlx::Error| DbError::from_sqlx("E_DB", &e);
     // De una respuesta borrada ya no se sabe en qué conversación estaba: se da su lápida. Si lo
     // borrado era la primera, sus respuestas siguen aquí.
@@ -189,7 +195,7 @@ async fn page(
         .collect();
     let asked = [id.to_vec(), root];
     let gaps = sqlx::query!(
-        r#"SELECT d.kind, d.raw AS "raw!"
+        r#"SELECT d.id, d.kind, d.raw AS "raw!"
            FROM events e LEFT JOIN moderation m ON m.target = e.id AND m.action = 'hide'
              JOIN events d ON d.id = coalesce(e.deleted_by, m.event_id)
            WHERE e.id IN (SELECT unnest($1::bytea[])
@@ -208,11 +214,13 @@ async fn page(
         bytes += gap.raw.len();
         bytes <= MAX_DELETED_BYTES
     });
+    let mut signed = shown;
     let (mut deleted, mut moderated) = (Vec::new(), Vec::new());
     for gap in gaps {
         let list = if gap.kind == "mod.action" {
             &mut moderated
         } else {
+            signed.push(gap.id);
             &mut deleted
         };
         list.push(text(gap.raw)?);
@@ -221,15 +229,17 @@ async fn page(
     let texts = |rows: Vec<Row>| -> Result<Vec<_>, DbError> {
         rows.into_iter().map(|row| text(row.raw)).collect()
     };
-    Ok(Some(ThreadPage {
+    let page = ThreadPage {
         path: texts(path)?,
         replies: texts(replies)?,
         deleted,
         moderated,
         posts,
         authors,
+        proofs: Proofs::default(),
         next,
-    }))
+    };
+    Ok(Some((page, signed)))
 }
 
 // Con el camino más largo todavía cabe una respuesta: si no, la conversación se quedaría parada.

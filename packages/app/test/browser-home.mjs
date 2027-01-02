@@ -16,6 +16,7 @@ import { createServer } from "vite";
 import { AccountSecret, initCore, verifyEnvelope } from "../../core/src/index.ts";
 import { createKeyring } from "../src/keyring.ts";
 import { fakeNode } from "./list-app.mjs";
+import { person as invent, proofsOf } from "./people.ts";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const zonesUrl = new URL("../../../data/zones/", import.meta.url);
@@ -43,19 +44,13 @@ for (const { name } of files) {
   node.packs.set(`/v1/zones/packs/${catalog}/${name}`, await readFile(new URL(name, zonesUrl)));
 }
 
-/** Una persona inventada, con sus llaves en la memoria de esta prueba. */
+/** Los comprobantes de todos los que publican, y los de los navegadores de la página. */
+const proofs = proofsOf();
+/** Alguien que ya está en la lista. */
 async function person() {
-  let keys;
-  const store = {
-    load: async () => keys,
-    add: async (k) => void (keys = k),
-    save: async (k) => void (keys = k),
-    clear: async () => void (keys = undefined),
-  };
-  const keyring = createKeyring({ store });
-  const pending = await keyring.create();
-  pending.confirm(pending.phrase("es"));
-  await pending.finish({ label: "prueba", passkey: false });
+  const { keyring, grant, entry } = await invent();
+  proofs.grants.push(grant);
+  proofs.entries.push(entry);
   return keyring;
 }
 const start = Math.floor(Date.now() / 1000);
@@ -105,13 +100,13 @@ const around = (page) => ({
     const { id } = parse(e);
     return {
       id,
-      level: 2,
       replies: answersTo(id).length,
       reposts: [...reposts.values()].filter((r) => r.target === id).length,
       likes: [...likes.values()].filter((l) => l === id).length,
     };
   }),
   authors: [...new Set(page.map((e) => parse(e).account))].flatMap((a) => profiles.get(a) ?? []),
+  proofs,
 });
 
 function threadOf(id, cursor) {
@@ -235,14 +230,19 @@ async function serve(req, res) {
     const profile = profiles.get(who);
     const followers = follows.has(who) ? 8 : 7;
     const suspended = moderated.get(who);
-    return json(res, 200, { level: 2, followers, profile, suspended });
+    return json(res, 200, { followers, profile, suspended, proofs });
   }
-  if (url.pathname === "/v1/events") {
+  if (url.pathname === "/v1/events" || url.pathname === "/v1/prueba") {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
     const text = Buffer.concat(chunks).toString();
+    if (url.pathname === "/v1/prueba") {
+      proofs.entries.push(text);
+      return json(res, 200, {});
+    }
     const event = JSON.parse(verifyEnvelope(text));
     gateway.received.push(event);
+    if (event.kind === "device.grant") proofs.grants.push(text);
     if (gateway.early && event.kind === "account.profile") {
       return json(res, 400, { error: { code: "E_CLOCK_SKEW" } });
     }

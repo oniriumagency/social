@@ -1152,7 +1152,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 
 ## ADR-064. La web solo ejecuta lo suyo
 
-- **Fecha y estado.** 2027-01-02. Propuesta; se acepta al fusionar. Tarea relacionada: F1-T22, parte 1.
+- **Fecha y estado.** 2027-01-02. Se aceptó al fusionar el PR #72. Tarea relacionada: F1-T22, parte 1.
 - **Contexto.** `10` §2 pide una política de contenido (CSP) estricta y cabeceras de aislamiento. Next mete scripts en línea en cada página, distintos en cada una, y una política sin `unsafe-inline` los rechaza si no se identifican. Un script colado puede firmar mientras la página esté abierta (ADR-040).
 - **Decisión.**
   1. **Cada respuesta lleva un valor al azar y solo se ejecutan los scripts que lo traen** (`nonce`, con `strict-dynamic`). Lo pone `apps/web/proxy.ts`; si falla, la página no se sirve.
@@ -1168,3 +1168,22 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
   - HSTS no incluye los subdominios ni la lista de precarga: se decide con el dominio, en F1-T27.
   - Quien sirve la web puede cambiarla entera. Eso no lo arregla ninguna cabecera; sí la app de escritorio (F1-T23).
 - **Invariantes y amenazas.** I-6: una prueba intenta cargar y enviar a otro servidor y comprueba que nada llega. I-8: la aleatoriedad sale del núcleo.
+
+## ADR-065. La app comprueba el permiso y el nivel con lo que trae cada página
+
+- **Fecha y estado.** 2027-01-02. El responsable aprobó ese día el plan. Se acepta al fusionar. Tarea relacionada: F1-T22, parte 2. Completa ADR-057 y ADR-058.
+- **Contexto.** La app comprobaba la firma de cada evento, pero le creía a la pasarela que ese dispositivo tenía permiso de la cuenta y qué nivel tenía la persona. I-9 pide que el cliente no confíe en el servidor.
+- **Decisión.**
+  1. **Cada página trae los comprobantes** (`proofs`): los `device.grant` que usaron los firmantes y las entradas de la lista pública que dan el nivel, con la firma de los testigos.
+  2. **Las entradas van sin la prueba de pertenencia,** que pesa unos 400 KB cada una. El identificador no la cubre, así que las firmas siguen valiendo. La prueba ya la revisaron los testigos, que es en quien confía la app.
+  3. **La validación es la misma que la de la pasarela** (`social_core::Evidence`), y la hace el núcleo WASM. El nivel que se enseña sale de ahí, no del que dice la pasarela.
+  4. **Lo que no se demuestra no se enseña,** y el resto de la página sigue. Una firma falsa, en cambio, invalida la respuesta entera: no puede ser un descuido.
+  5. **La pasarela pide los comprobantes al servicio de la lista en cada página** y no los guarda. Si el servicio no contesta, responde `E_LEVEL_UNAVAILABLE`: la página parecería vacía.
+- **Descartado.** Que la app consulte cada cuenta por separado: más peticiones, y dicen de quién se está leyendo. Mandar la entrada completa: 20 MB por página. Guardar las entradas en la base de la pasarela: otra copia de la lista que mantener al día.
+- **Consecuencias.**
+  - Los comprobantes demuestran lo que afirman, no que no falte algo. Una pasarela deshonesta puede callarse que un permiso se quitó o que una llave se cambió, o mandar una entrada anterior que siga vigente.
+  - Mientras haya un solo testigo, y lo lleve quien lleva el servidor, la protección es pequeña. Crece con cada testigo de otra persona.
+  - La app solo conoce el primer grupo de testigos: cambiarlo exige actualizarla.
+  - Sin la lista, tampoco se puede leer. Antes solo no se podía publicar.
+  - El panel de moderación, `/v1/events/{id}` y las acciones de moderación siguen comprobando solo la firma.
+- **Invariantes y amenazas.** I-5: la entrada lleva el corte y el código de la cuenta, que ya son públicos en la lista; no lleva compromisos ni métodos. I-8: todo lo comprueba el núcleo. I-9: cumple en la app lo que ya cumplía la pasarela.

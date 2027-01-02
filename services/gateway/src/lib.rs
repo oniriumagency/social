@@ -23,6 +23,7 @@ pub mod media;
 pub mod moderation;
 pub mod openapi;
 pub mod partitions;
+pub mod proofs;
 pub mod redact;
 pub mod server;
 pub mod state;

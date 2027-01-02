@@ -74,4 +74,6 @@ function build(name, features) {
 build("social_core", []);
 // El módulo de alta, con el sistema de pruebas (ADR-043). Va aparte porque pesa unos 2 MB más.
 build("social_membership", ["membership"]);
+// Solo para las pruebas de la app: no lo exporta ningún paquete.
+build("social_testing", ["testing"]);
 console.log(`build-wasm: listo en ${outDir}`);

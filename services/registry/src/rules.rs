@@ -173,7 +173,11 @@ async fn lineage(
     account: &Id,
     now: i64,
 ) -> Result<Vec<Id>, RegistryError> {
-    let rotations = store::rotations_of(conn, account).await?;
+    let rotations: Vec<RotationRecord> = store::rotations_of(conn, account)
+        .await?
+        .into_iter()
+        .map(|(_, r)| r)
+        .collect();
     let retired = |r: &RotationRecord| r.account == *account && r.effective_at <= now;
     let waiting = |r: &RotationRecord| r.new_account == *account && r.effective_at > now;
     if rotations.iter().any(|r| retired(r) || waiting(r)) {

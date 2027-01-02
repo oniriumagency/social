@@ -8,8 +8,9 @@ declare const verified: unique symbol;
  * Evento recibido con el identificador y la firma ya comprobados por el núcleo. Solo lo
  * crea `receiveEvent`, así que nada sin comprobar puede llegar a la interfaz.
  *
- * No dice todavía que el firmante tuviera permiso de la cuenta ni qué nivel tenía (pasos 5
- * y 6 de `docs/06` §3), ni que `content` cumpla el esquema de su tipo.
+ * No dice que el firmante tuviera permiso de la cuenta ni qué nivel tenía (pasos 5 y 6 de
+ * `docs/06` §3), ni que `content` cumpla el esquema de su tipo. Eso lo comprueba el cliente en
+ * todo lo que trae comprobantes: el feed, las conversaciones, las cuentas y sus perfiles.
  */
 export interface SignedEvent {
   readonly [verified]: true;

@@ -11,6 +11,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use health::Health;
@@ -270,12 +271,16 @@ async fn import_invites(lookup: Lookup<'_>, dir: &Path) -> Result<(), Failure> {
 }
 
 /// Borra las invitaciones vencidas mientras el nodo está encendido.
-async fn clean(list: &Registry) {
+async fn clean(list: &Registry, cleaned: &AtomicBool) {
     let mut every = tokio::time::interval(CLEAN_EVERY);
     loop {
         every.tick().await;
-        // Si la base de datos falla, se intenta en la vuelta siguiente.
-        let _ = list.drop_old_parcels(now()).await;
+        // Si falla, se intenta en la vuelta siguiente, y mientras tanto `status` lo dice.
+        let result = list.drop_old_parcels(now()).await;
+        cleaned.store(result.is_ok(), Ordering::Relaxed);
+        if let Err(e) = result {
+            eprintln!("{}: no se borraron las invitaciones vencidas", e.code());
+        }
     }
 }
 
@@ -297,12 +302,13 @@ async fn serve(lookup: Lookup<'_>) -> Result<(), Failure> {
         None => None,
     };
     let (current, node) = watch::channel(None);
+    let cleaned = AtomicBool::new(true);
     say("Nodo encendido. Para ver cómo está: social-node status")?;
     let result = tokio::select! {
         result = serve_levels(Arc::clone(&list), node.clone(), &levels) => result,
         result = open_entrance(entrance, Arc::clone(&list), node) => result,
-        () = clean(&list) => Ok(()),
-        () = keep_open(&list, &net, &key, &health, &current) => Ok(()),
+        () = clean(&list, &cleaned) => Ok(()),
+        () = keep_open(&list, &net, &key, (&health, &cleaned), &current) => Ok(()),
         () = stop_signal() => Ok(()),
     };
     // Apagado desde ya, sin esperar a que caduque.
@@ -331,7 +337,7 @@ async fn keep_open(
     list: &Arc<Registry>,
     net: &Net,
     key: &SigningKey,
-    file: &Path,
+    (file, cleaned): (&Path, &AtomicBool),
     current: &watch::Sender<Option<Arc<Node>>>,
 ) {
     let mut wait = FIRST_WAIT;
@@ -354,6 +360,7 @@ async fn keep_open(
                     let status = node.status();
                     let health = Health {
                         list: list.witnesses().await.is_ok(),
+                        clean: cleaned.load(Ordering::Relaxed),
                         door: status.door,
                         listening: status.listening || net.listen.is_empty(),
                         nodes: status.nodes,
@@ -377,6 +384,7 @@ async fn keep_open(
         while Instant::now() < again {
             let health = Health {
                 list: list.witnesses().await.is_ok(),
+                clean: cleaned.load(Ordering::Relaxed),
                 ..Health::default()
             };
             note(file, health, &mut last);

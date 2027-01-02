@@ -11,6 +11,7 @@ use utoipa::{IntoParams, ToSchema};
 use crate::about::{PostInfo, about};
 use crate::db::DbError;
 use crate::error::{ApiCode, ApiError, ErrorBody};
+use crate::proofs::{Proofs, proofs};
 use crate::state::AppState;
 
 /// Publicaciones por página si no se pide otra cosa.
@@ -139,7 +140,7 @@ pub(crate) fn text(raw: Vec<u8>) -> Result<String, DbError> {
     String::from_utf8(raw).map_err(|_| unreadable())
 }
 
-fn unreadable() -> DbError {
+pub(crate) fn unreadable() -> DbError {
     DbError {
         code: "E_DB",
         detail: "un evento guardado no se puede leer".to_owned(),
@@ -168,6 +169,8 @@ pub struct FeedPage {
     pub posts: Vec<PostInfo>,
     /// Los `account.profile` de sus autores. Puede faltar alguno: no tiene, o no cabía.
     pub authors: Vec<String>,
+    /// Con qué comprobar quién firma todo lo anterior y con qué nivel.
+    pub proofs: Proofs,
     /// Con qué pedir la página siguiente. Ausente si no hay más.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
@@ -184,6 +187,7 @@ pub struct FeedPage {
         (status = 400, description = "La petición no se entiende", body = ErrorBody),
         (status = 404, description = "La zona no está en el catálogo", body = ErrorBody),
         (status = 500, description = "Fallo interno", body = ErrorBody),
+        (status = 503, description = "No se pudo consultar el nivel; vale reintentar", body = ErrorBody),
     )
 )]
 pub async fn get_feed(
@@ -201,23 +205,24 @@ pub async fn get_feed(
         None => Cursor::START,
         Some(text) => Cursor::decode(text).ok_or_else(|| invalid("cursor no es de una página"))?,
     };
-    page(&state.pool, &query.zone, after, limit)
+    let (mut page, ids) = page(&state.pool, &query.zone, after, limit)
         .await
         .map_err(|err| {
             tracing::error!(code = err.code, error = %err.detail, "feed lookup failed");
             ApiError::internal()
         })?
-        .map(Json)
-        .ok_or_else(|| ApiError::new(ApiCode::NotFound, "zone not found"))
+        .ok_or_else(|| ApiError::new(ApiCode::NotFound, "zone not found"))?;
+    page.proofs = proofs(&state, &ids).await?;
+    Ok(Json(page))
 }
 
-/// Una página, o `None` si la zona no existe.
+/// Una página, todavía sin comprobantes, y los eventos que lleva. `None` si la zona no existe.
 async fn page(
     pool: &PgPool,
     zone: &str,
     after: Cursor,
     limit: u8,
-) -> Result<Option<FeedPage>, DbError> {
+) -> Result<Option<(FeedPage, Vec<Vec<u8>>)>, DbError> {
     let db = |e: sqlx::Error| DbError::from_sqlx("E_DB", &e);
     // `created_at <=` repite parte de la comparación de pares, pero es lo que deja saltarse los
     // meses posteriores al cursor. Se pide una de más para saber si hay otra página.
@@ -259,12 +264,14 @@ async fn page(
         .into_iter()
         .map(|row| text(row.raw))
         .collect::<Result<_, _>>()?;
-    Ok(Some(FeedPage {
+    let page = FeedPage {
         events,
         posts,
         authors,
+        proofs: Proofs::default(),
         next,
-    }))
+    };
+    Ok(Some((page, ids)))
 }
 
 // Un evento y el que republica caben siempre en una página: si no, el feed se quedaría parado.

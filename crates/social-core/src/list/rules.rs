@@ -266,6 +266,18 @@ pub fn level_at(
     entries: &[AccountRecord],
     rotations: &[RotationRecord],
 ) -> Option<u8> {
+    deciding_entry(account, at, entries, rotations).map(|(_, level)| level)
+}
+
+/// Como [`level_at`], y además la posición en `entries` de la entrada que da el nivel. Esa
+/// entrada y las rotaciones que ya surtieron efecto bastan para demostrarlo.
+#[must_use]
+pub fn deciding_entry(
+    account: &[u8; 32],
+    at: i64,
+    entries: &[AccountRecord],
+    rotations: &[RotationRecord],
+) -> Option<(usize, u8)> {
     let effective = |r: &&RotationRecord| r.effective_at <= at;
     if rotations
         .iter()
@@ -295,14 +307,15 @@ pub fn level_at(
     }
     entries
         .iter()
-        .filter(|e| keys.contains(&e.account) && e.valid_from <= at && at < e.valid_until)
-        .map(|e| {
+        .enumerate()
+        .filter(|(_, e)| keys.contains(&e.account) && e.valid_from <= at && at < e.valid_until)
+        .map(|(i, e)| {
             let level = match e.level_until {
                 Some(until) if at < until => e.level,
                 _ => 1,
             };
-            (e.valid_from, std::cmp::Reverse(level))
+            (e.valid_from, std::cmp::Reverse(level), i)
         })
         .max()
-        .map(|(_, std::cmp::Reverse(level))| level)
+        .map(|(_, std::cmp::Reverse(level), i)| (i, level))
 }

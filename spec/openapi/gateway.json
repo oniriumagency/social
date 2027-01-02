@@ -33,13 +33,18 @@
             "description": "Su `account.profile`, como texto con sus bytes exactos. Ausente si no ha escrito ninguno.",
             "type": "string"
           },
+          "proofs": {
+            "$ref": "#/components/schemas/Proofs",
+            "description": "Con qué comprobar quién firma el perfil y el nivel de ahora."
+          },
           "suspended": {
             "description": "El `mod.action` que la suspende, mientras dura: 180 días desde su fecha. Lo que publicó\nantes sigue a la vista.",
             "type": "string"
           }
         },
         "required": [
-          "followers"
+          "followers",
+          "proofs"
         ],
         "type": "object"
       },
@@ -197,12 +202,17 @@
               "$ref": "#/components/schemas/PostInfo"
             },
             "type": "array"
+          },
+          "proofs": {
+            "$ref": "#/components/schemas/Proofs",
+            "description": "Con qué comprobar quién firma todo lo anterior y con qué nivel."
           }
         },
         "required": [
           "events",
           "posts",
-          "authors"
+          "authors",
+          "proofs"
         ],
         "type": "object"
       },
@@ -397,6 +407,30 @@
         ],
         "type": "object"
       },
+      "Proofs": {
+        "description": "Lo que hace falta para comprobar quién firma unos eventos y con qué nivel. Cada uno va como\ntexto con sus bytes exactos.",
+        "properties": {
+          "entries": {
+            "description": "Las entradas de la lista pública que dan el nivel de sus cuentas en ese instante\n(`account` y `rotate`), confirmadas por los testigos y sin la prueba de pertenencia.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "grants": {
+            "description": "Los `device.grant` de los dispositivos que los firmaron.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "grants",
+          "entries"
+        ],
+        "type": "object"
+      },
       "Reported": {
         "description": "Una publicación o una cuenta reportada.",
         "properties": {
@@ -532,6 +566,10 @@
             },
             "type": "array"
           },
+          "proofs": {
+            "$ref": "#/components/schemas/Proofs",
+            "description": "Con qué comprobar quién firma `path`, `replies`, `deleted` y `authors`, y con qué nivel."
+          },
           "replies": {
             "description": "Todas las respuestas de la conversación, de la más vieja a la más nueva.",
             "items": {
@@ -546,7 +584,8 @@
           "deleted",
           "moderated",
           "posts",
-          "authors"
+          "authors",
+          "proofs"
         ],
         "type": "object"
       },
@@ -578,6 +617,10 @@
             },
             "type": "array"
           },
+          "proofs": {
+            "$ref": "#/components/schemas/Proofs",
+            "description": "Con qué comprobar quién firma todo lo anterior y con qué nivel."
+          },
           "reposted": {
             "description": "Las publicaciones que citan esas republicaciones.",
             "items": {
@@ -590,7 +633,8 @@
           "events",
           "reposted",
           "posts",
-          "authors"
+          "authors",
+          "proofs"
         ],
         "type": "object"
       },
@@ -880,6 +924,16 @@
               }
             },
             "description": "Fallo interno"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No se pudo consultar el nivel; vale reintentar"
           }
         },
         "summary": "Lo que publica y republica una cuenta, sin sus respuestas. Vacío si no hay nada."
@@ -1108,6 +1162,16 @@
               }
             },
             "description": "Fallo interno"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No se pudo consultar el nivel; vale reintentar"
           }
         },
         "summary": "La conversación de una publicación."
@@ -1188,6 +1252,16 @@
               }
             },
             "description": "Fallo interno"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No se pudo consultar el nivel; vale reintentar"
           }
         },
         "summary": "Publicaciones de una zona, de la más nueva a la más vieja, sin las respuestas."

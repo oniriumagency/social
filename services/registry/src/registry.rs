@@ -4,10 +4,10 @@ use std::sync::Arc;
 
 use social_core::list::{
     Body, CUT_REFRESH, Entry, Group, ListContext, RotationRecord, WitnessSet, check_entry,
-    check_reception, check_witness_set_replacement, confirmed_digest, last_mark, level_at,
+    check_reception, check_witness_set_replacement, confirmed_digest, deciding_entry, last_mark,
     witness_message,
 };
-use social_core::{ErrorCode, Json};
+use social_core::{ErrorCode, Json, without_proof};
 use social_crypto::{SigningKey, sha256};
 use sqlx::postgres::PgConnection;
 use sqlx::{PgPool, Row};
@@ -414,14 +414,33 @@ impl Registry {
     pub async fn level(&self, account: &[u8; 32], at: i64) -> Result<Option<u8>, RegistryError> {
         let mut conn = self.pool.acquire().await?;
         let mut tx = store::snapshot(&mut conn).await?;
-        let rotations = store::rotations_of(&mut tx, account).await?;
-        let mut keys: Vec<Id> = rotations
-            .iter()
-            .map(|r: &RotationRecord| r.account)
-            .collect();
-        keys.push(*account);
-        let entries = store::account_records(&mut tx, &keys).await?;
-        Ok(level_at(account, at, &entries, &rotations))
+        let found = level_and_ids(&mut tx, account, at).await?;
+        Ok(found.map(|(level, _)| level))
+    }
+
+    /// El nivel de una cuenta en un instante y las entradas confirmadas que lo demuestran a
+    /// quien no tiene la lista: la que lo da y las rotaciones que ya surtieron efecto. Van sin
+    /// su prueba, que no hace falta para comprobar las firmas de los testigos (ADR-065).
+    ///
+    /// # Errors
+    /// Un fallo de la base de datos.
+    pub async fn level_proof(
+        &self,
+        account: &[u8; 32],
+        at: i64,
+    ) -> Result<Option<(u8, Vec<Vec<u8>>)>, RegistryError> {
+        let mut conn = self.pool.acquire().await?;
+        let mut tx = store::snapshot(&mut conn).await?;
+        let Some((level, ids)) = level_and_ids(&mut tx, account, at).await? else {
+            return Ok(None);
+        };
+        let mut proof = Vec::with_capacity(ids.len());
+        for id in &ids {
+            let raw = store::raw_entry(&mut tx, id).await?;
+            let raw = raw.ok_or(RegistryError::Corrupt("entrada"))?;
+            proof.push(without_proof(&raw).map_err(|_| RegistryError::Corrupt("entrada"))?);
+        }
+        Ok(Some((level, proof)))
     }
 
     /// Identificadores de todo lo confirmado, en orden y sin los cambios de testigos. Dos
@@ -659,4 +678,28 @@ fn with_confirmation(
         ]),
     );
     Ok(Json::Object(entry).to_canonical_vec())
+}
+
+/// El nivel de una cuenta y los identificadores de las entradas que lo demuestran.
+async fn level_and_ids(
+    conn: &mut PgConnection,
+    account: &Id,
+    at: i64,
+) -> Result<Option<(u8, Vec<Id>)>, RegistryError> {
+    let (mut ids, rotations): (Vec<Id>, Vec<RotationRecord>) = store::rotations_of(conn, account)
+        .await?
+        .into_iter()
+        .filter(|(_, r)| r.effective_at <= at)
+        .unzip();
+    let mut keys: Vec<Id> = rotations.iter().map(|r| r.account).collect();
+    keys.push(*account);
+    let (entry_ids, entries): (Vec<Id>, Vec<_>) = store::account_records(conn, &keys)
+        .await?
+        .into_iter()
+        .unzip();
+    let Some((entry, level)) = deciding_entry(account, at, &entries, &rotations) else {
+        return Ok(None);
+    };
+    ids.extend(entry_ids.get(entry));
+    Ok(Some((level, ids)))
 }
