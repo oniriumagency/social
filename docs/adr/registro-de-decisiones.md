@@ -1152,7 +1152,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 
 ## ADR-064. La web solo ejecuta lo suyo
 
-- **Fecha y estado.** 2027-01-02. Propuesta; se acepta al fusionar. Tarea relacionada: F1-T22, parte 1.
+- **Fecha y estado.** 2027-01-02. Se aceptó al fusionar el PR #72. Tarea relacionada: F1-T22, parte 1.
 - **Contexto.** `10` §2 pide una política de contenido (CSP) estricta y cabeceras de aislamiento. Next mete scripts en línea en cada página, distintos en cada una, y una política sin `unsafe-inline` los rechaza si no se identifican. Un script colado puede firmar mientras la página esté abierta (ADR-040).
 - **Decisión.**
   1. **Cada respuesta lleva un valor al azar y solo se ejecutan los scripts que lo traen** (`nonce`, con `strict-dynamic`). Lo pone `apps/web/proxy.ts`; si falla, la página no se sirve.
