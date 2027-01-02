@@ -90,6 +90,7 @@ export const en: Messages = {
   "error.suspended":
     "Moderation suspended your account. Until it ends you cannot post, reply, react or change your profile.",
   "error.tooLong": "The post is too long.",
+  "error.tooMany": "You reached the limit for doing this for now. Try again later.",
   "error.unknown": "Something went wrong. Try again. Code: {code}",
   "error.untrusted":
     "The server answered something that cannot be verified, so we did not use it. Try later.",

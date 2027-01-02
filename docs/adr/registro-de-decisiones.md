@@ -85,6 +85,10 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 | 057 | La conversación se lee por fecha, y la app pide lo propio de una vez para no decir qué está leyendo |
 | 058 | El perfil enseña el código de la cuenta, el feed de seguidos solo admite a quien se sigue, y volver atrás deja cada pantalla como estaba |
 | 059 | A quién se silencia o bloquea se guarda en el navegador; los permisos los quita la llave raíz; y los límites de la zona fija los pone la app |
+| 060 | Moderación: quién actúa, qué puede hacer y qué queda a la vista |
+| 061 | El panel de moderación y lo que la app explica |
+| 062 | Descartar reportes se firma con la llave raíz |
+| 063 | Los límites de frecuencia se cuentan en memoria |
 
 ---
 
@@ -1114,7 +1118,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 
 ## ADR-062. Descartar reportes se firma con la llave raíz
 
-- **Fecha y estado.** 2027-01-01. El responsable aprobó ese día el cambio de protocolo. Los detalles se aceptan al fusionar. Tarea relacionada: F1-T15, parte 3. Completa ADR-060.
+- **Fecha y estado.** 2027-01-01. El responsable aprobó ese día el cambio de protocolo. Aceptada al fusionar el PR #70. Tarea relacionada: F1-T15, parte 3. Completa ADR-060.
 - **Contexto.** El plan de moderación dice que cada decisión pide huella, PIN o las 24 palabras. Descartar borra reportes y no es público, así que no se publica un evento: se pide con un `auth.request`, que solo podía firmar un dispositivo.
 - **Decisión.**
   1. **`auth.request` lo puede firmar también la raíz.** Las demás reglas no cambian: dura 60 segundos, no se guarda ni se reenvía, y quien no es operador sigue necesitando nivel.
@@ -1123,3 +1127,24 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 - **Descartado.** Un evento público de descarte: diría que alguien fue reportado sin razón. Un tipo nuevo de evento solo para esto: más protocolo para lo mismo.
 - **Consecuencias.** Un permiso de raíz vale también donde basta un dispositivo: la raíz ya puede más que él. Dentro de sus 60 segundos el permiso se puede repetir, y solo volvería a descartar los reportes sobre lo mismo.
 - **Invariantes y amenazas.** I-3: la frase se borra al firmar. I-8: la firma sigue en el núcleo. I-9: el permiso se valida entero, como todo evento.
+
+## ADR-063. Los límites de frecuencia se cuentan en memoria
+
+- **Fecha y estado.** 2027-01-02. Propuesta; se acepta al fusionar. Tarea relacionada: F1-T14.
+- **Contexto.** `06` §8 fija cuántas veces puede hacer cada cuenta cada cosa, y que por IP solo se cuenta en memoria. Faltaba decidir dónde se cuentan las cuentas, qué gasta y qué pasa detrás de un intermediario o de Tor.
+- **Decisión.**
+  1. **Las cuentas también se cuentan en memoria,** en ventanas que se deslizan. Una tabla guardaría cuándo hizo cada quien cada cosa, también lo que después borró o lo que no se enseña, como los «me gusta» y a quién sigue.
+  2. **Solo gasta lo que se guarda.** Se cuenta antes de guardar y se devuelve si se rechaza: dos a la vez no pasan del tope. Las imágenes gastan en cuanto se abren, valgan o no, porque abrirlas es lo que cuesta.
+  3. **Republicar gasta como publicar,** porque llega a los mismos feeds. Se añaden topes para el perfil (20 al día) y para los permisos de dispositivo (30 al día). Quitar un permiso se cuenta aparte: darlos nunca puede impedir quitar uno.
+  4. **Borrar y moderar no tienen tope.** Cada cosa se borra una vez, y moderar no puede esperar.
+  5. **El tope por IP es alto** (3000 peticiones por minuto, 300 de escritura): los operadores móviles ponen a mucha gente detrás de la misma dirección. La sal y lo contado cambian cada minuto, más de lo que pedía `06` §8 (cada hora).
+  6. **`X-Forwarded-For` solo se cree de los intermediarios configurados,** y cuenta la última dirección que no es de uno de ellos. Si se creyera siempre, cualquiera podría saltarse el tope o gastárselo a otra persona.
+  7. **Lo que llega desde el propio equipo sin esa cabecera no tiene tope por IP.** Por ahí entra Tor, y un tope común dejaría que una persona bloqueara a todas.
+- **Descartado.** Contar los eventos ya guardados en `events`: lo reemplazado y los reportes atendidos ya no están, y la fecha la pone quien firma. Un intermediario externo que limite: no conoce las cuentas.
+- **Consecuencias.**
+  - Al reiniciar la pasarela, las cuentas empiezan de cero. Quien abusa no puede provocarlo.
+  - Con varias pasarelas, cada una cuenta lo suyo. Hoy solo hay una; se revisa antes de F3.
+  - Si el intermediario no está en `SOCIAL_TRUSTED_PROXIES` y no corre en el mismo equipo, todo su tráfico cuenta como de una sola dirección. F1-T27 lo configura.
+  - Por Tor solo protegen los topes por cuenta. Lo que llega sin cuenta válida se revisa en F1-T34.
+  - La reducción por puntaje bajo llega con el puntaje (F2).
+- **Invariantes y amenazas.** I-4: la dirección solo está en memoria, como huella con sal durante un minuto, en un sitio aparte de las cuentas; una prueba busca la dirección en las trazas y en todas las tablas. I-8: la sal y la huella salen de `social-crypto`. A-41: un humano verificado también puede hacer spam.

@@ -11,6 +11,7 @@ use serde_json::Value;
 use social_core::Json;
 use social_core::vectors::T0;
 use social_crypto::SigningKey;
+use social_gateway::limits::{Limiter, Limits};
 use social_gateway::{AppState, Keys};
 use sqlx::PgPool;
 
@@ -70,7 +71,13 @@ fn revoke(root: &SigningKey, of: &SigningKey, at: i64) -> Vec<u8> {
 async fn gateway(pool: &PgPool) -> AppState {
     load_zones(pool).await;
     let levels = list_service(THEIRS, |_, _| 2).await;
-    AppState::new(pool.clone(), Keys::default()).with_levels(Some(levels))
+    AppState::new(pool.clone(), Keys::default())
+        .with_levels(Some(levels))
+        // Prueban cada orden posible: son más permisos de los que nadie da en un día.
+        .with_limiter(Limiter::new(
+            Limits::parse("devices_day=10000").unwrap(),
+            Vec::new(),
+        ))
 }
 
 /// Envía un evento con el reloj del servidor en `now`.
@@ -279,4 +286,18 @@ async fn an_event_is_not_stored_without_its_permission(pool: PgPool) {
         .unwrap();
     accepted(&state, T0, event).await;
     assert_eq!(rows(&pool).await.len(), 1);
+}
+
+#[sqlx::test]
+async fn giving_permissions_never_stops_taking_one_away(pool: PgPool) {
+    let state = gateway(&pool).await.with_limiter(Limiter::new(
+        Limits::parse("devices_day=1").unwrap(),
+        Vec::new(),
+    ));
+    let (root, device) = (test_key(1), test_key(2));
+    let give = |at| grant(&root, &device, &["post.create"], at, T0 + DAY);
+    accepted(&state, T0, give(T0)).await;
+    let (status, body) = send(&state, T0, give(T0 + 1)).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
+    accepted(&state, T0, revoke(&root, &device, T0 + 2)).await;
 }

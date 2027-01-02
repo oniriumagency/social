@@ -1,9 +1,11 @@
 //! Configuración por variables de entorno.
 
 use std::fmt;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 use std::time::Duration;
+
+use crate::limits::Limits;
 
 /// Dirección de escucha (`SOCIAL_GATEWAY_BIND`). Por defecto, solo local.
 pub const ENV_BIND: &str = "SOCIAL_GATEWAY_BIND";
@@ -26,6 +28,12 @@ pub const ENV_REGISTRY_LEVELS: &str = "SOCIAL_REGISTRY_LEVELS";
 /// Carpeta donde se guardan las imágenes (`SOCIAL_MEDIA_DIR`). Vacía, la pasarela no las
 /// acepta (`E_MEDIA_UNAVAILABLE`).
 pub const ENV_MEDIA_DIR: &str = "SOCIAL_MEDIA_DIR";
+/// Límites de frecuencia que cambian (`SOCIAL_LIMITS`), como `posts_hour=30,reports_day=20`.
+/// Los nombres son los campos de [`Limits`].
+pub const ENV_LIMITS: &str = "SOCIAL_LIMITS";
+/// Direcciones de los intermediarios que ponen `X-Forwarded-For`, separadas por comas
+/// (`SOCIAL_TRUSTED_PROXIES`). De cualquier otro, esa cabecera no se cree.
+pub const ENV_TRUSTED_PROXIES: &str = "SOCIAL_TRUSTED_PROXIES";
 /// Máximo de llaves por lista.
 const MAX_KEYS: usize = 16;
 
@@ -62,6 +70,10 @@ pub struct Config {
     pub registry_levels: Option<PathBuf>,
     /// Carpeta de las imágenes.
     pub media_dir: Option<PathBuf>,
+    /// Límites de frecuencia.
+    pub limits: Limits,
+    /// Intermediarios de confianza.
+    pub trusted_proxies: Vec<IpAddr>,
 }
 
 /// Error de configuración, con un código estable.
@@ -152,6 +164,26 @@ impl Config {
         let registry_levels = path(ENV_REGISTRY_LEVELS, "la ruta completa de un archivo")?;
         let media_dir = path(ENV_MEDIA_DIR, "la ruta completa de una carpeta")?;
 
+        let limits = get(ENV_LIMITS)
+            .map_or_else(|| Some(Limits::default()), |v| Limits::parse(&v))
+            .ok_or(ConfigError {
+                var: ENV_LIMITS,
+                expected: "una lista como «posts_hour=30,reports_day=20», con los nombres de docs/06 §8 y números de 1 a 100000",
+            })?;
+        let trusted_proxies = get(ENV_TRUSTED_PROXIES)
+            .map_or_else(
+                || Ok(Vec::new()),
+                |v| {
+                    v.split(',')
+                        .map(|ip| ip.trim().parse::<IpAddr>().map(|ip| ip.to_canonical()))
+                        .collect()
+                },
+            )
+            .map_err(|_| ConfigError {
+                var: ENV_TRUSTED_PROXIES,
+                expected: "una lista de direcciones IP separadas por comas",
+            })?;
+
         Ok(Self {
             bind,
             log_filter,
@@ -161,6 +193,8 @@ impl Config {
             operator_keys,
             registry_levels,
             media_dir,
+            limits,
+            trusted_proxies,
         })
     }
 }

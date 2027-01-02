@@ -18,6 +18,7 @@ use serde_json::Value;
 use social_core::vectors::{T0, ZONE, load_context};
 use social_core::{Json, UnsignedEvent};
 use social_crypto::SigningKey;
+use social_gateway::limits::{Limiter, Limits};
 use social_gateway::media::{self, Media, ORPHAN_SECS, PURPOSE};
 use social_gateway::{AppState, Keys, app};
 use social_media::{Digest, MAX_BYTES, clean};
@@ -369,6 +370,25 @@ async fn uploads_beyond_the_limit_are_told_to_retry(pool: PgPool) {
     assert_eq!(answer, refused(401, "E_AUTH_INVALID"));
     assert_eq!(gateway.upload(&bytes).await, refused(503, "E_MEDIA_BUSY"));
     drop(taken);
+    assert_eq!(gateway.upload(&bytes).await, DONE);
+}
+
+#[sqlx::test]
+async fn an_account_uploads_only_so_many_a_day(pool: PgPool) {
+    let mut gateway = Gateway::new(&pool, "daily", 2).await;
+    let limits = Limits::parse("uploads_day=2").unwrap();
+    gateway.state = gateway
+        .state
+        .clone()
+        .with_limiter(Limiter::new(limits, Vec::new()));
+    let bytes = picture(1, ImageFormat::Png);
+    // Lo que no vale también cuenta: abrirlo es lo que cuesta.
+    let broken = gateway.upload(b"no es una imagen").await;
+    assert_eq!(broken, refused(400, "E_MEDIA_FORMAT"));
+    assert_eq!(gateway.upload(&bytes).await, DONE);
+    let again = gateway.upload(&picture(2, ImageFormat::Png)).await;
+    assert_eq!(again, refused(429, "E_RATE_LIMITED"));
+    gateway.clock.store(T0 + DAY, Ordering::Relaxed);
     assert_eq!(gateway.upload(&bytes).await, DONE);
 }
 

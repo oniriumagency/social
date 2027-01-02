@@ -47,6 +47,7 @@ const MESSAGES: Readonly<Record<string, MessageKey>> = {
   E_ACCOUNT_SUSPENDED: "error.suspended",
   E_MEDIA_BLOCKED: "error.photoModerated",
   E_FOLLOW_LIMIT: "error.followLimit",
+  E_RATE_LIMITED: "error.tooMany",
   E_TARGET_UNKNOWN: "error.gone",
   E_NOT_FOUND: "error.gone",
 };

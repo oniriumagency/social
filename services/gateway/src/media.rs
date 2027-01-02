@@ -36,6 +36,7 @@ use crate::auth;
 use crate::db::DbError;
 use crate::error::{ApiCode, ApiError, ErrorBody};
 use crate::ingest;
+use crate::limits::Action;
 use crate::partitions::now_unix;
 use crate::state::AppState;
 use crate::store;
@@ -227,6 +228,7 @@ impl ToSchema for Binary {}
         (status = 401, description = "El permiso no es para esto", body = ErrorBody),
         (status = 403, description = "La imagen está bloqueada, o la cuenta, suspendida", body = ErrorBody),
         (status = 413, description = "Es demasiado grande", body = ErrorBody),
+        (status = 429, description = "Demasiadas subidas; `Retry-After` dice cuánto esperar", body = ErrorBody),
         (status = 500, description = "Fallo interno", body = ErrorBody),
         (status = 503, description = "Ahora no se puede; vale reintentar", body = ErrorBody),
     )
@@ -244,7 +246,9 @@ pub async fn put_media(
         ));
     };
     // Primero el permiso: sin él no se lee el archivo.
-    let allowed = authorize(&state, &headers).await?;
+    let (account, allowed) = authorize(&state, &headers).await?;
+    let now = (state.clock)();
+    state.limiter.check(&account, Action::Upload, None, now)?;
     let busy = |_| ApiError::new(ApiCode::MediaBusy, "hay demasiadas subidas: reintenta");
     let _place = media.uploads.try_acquire().map_err(busy)?;
     let bytes = tokio::time::timeout(UPLOAD_TIMEOUT, to_bytes(body, MAX_BYTES))
@@ -268,6 +272,8 @@ pub async fn put_media(
             "la imagen está bloqueada por moderación",
         ));
     }
+    // Cuenta aunque no valga: abrirla es lo que más cuesta.
+    state.limiter.take(&account, Action::Upload, None, now)?;
     let info = check(&bytes)?;
     if !media.decodes(&bytes).await.map_err(|e| failed(&e))? {
         return Err(MediaError::Corrupt.into());
@@ -277,8 +283,11 @@ pub async fn put_media(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// La huella que autoriza el `auth.request` de la cabecera.
-async fn authorize(state: &AppState, headers: &HeaderMap) -> Result<[u8; 32], ApiError> {
+/// Quién sube y la huella que autoriza el `auth.request` de la cabecera.
+async fn authorize(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<([u8; 32], [u8; 32]), ApiError> {
     let (event, level) = auth::permission(state, headers, PURPOSE).await?;
     if level.is_none_or(|level| level < MIN_LEVEL) {
         return Err(ApiError::new(
@@ -290,7 +299,8 @@ async fn authorize(state: &AppState, headers: &HeaderMap) -> Result<[u8; 32], Ap
     if suspended.await.map_err(|e| lookup_failed(&e))? {
         return Err(ingest::suspended());
     }
-    auth::nonce(&event).ok_or_else(|| auth::invalid("falta la huella"))
+    let digest = auth::nonce(&event).ok_or_else(|| auth::invalid("falta la huella"))?;
+    Ok((*event.account(), digest))
 }
 
 /// Anota la imagen y escribe el archivo. La fila queda bloqueada hasta el final: ni otra

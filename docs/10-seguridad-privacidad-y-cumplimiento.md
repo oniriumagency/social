@@ -74,7 +74,7 @@ Puntos que requieren decisión y asesoría (`15` D-09):
 ## 5. Registros, métricas y analítica
 
 1. **Prohibido registrar:** llaves privadas, secretos, frases de recuperación, pruebas ZK completas, coordenadas, contenido de documentos, IP junto a cualquier identificador de cuenta, billetera, nodo o nullifier.
-2. **IP:** solo en memoria para limitar frecuencia, con hash y sal rotatoria. Los registros de acceso del balanceador se desactivan o se anonimizan.
+2. **IP:** solo en memoria para limitar frecuencia, con hash y una sal que cambia cada minuto (`06` §8). Los registros de acceso del balanceador se desactivan o se anonimizan.
 3. **Métricas:** agregadas. Ninguna etiqueta de métrica contiene un identificador de usuario.
 4. **Motor de riesgo:** solo lee eventos públicos y firmados de la pasarela. Tiene prohibido usar IP, huella del dispositivo, datos de otros servicios o de terceros. Su módulo no tiene acceso a la capa de red ni a otras bases de datos, y una prueba de arquitectura lo comprueba.
 5. **Analítica de producto:** solo contadores agregados calculados en el servidor a partir de eventos públicos. Sin SDK de analítica en los clientes.

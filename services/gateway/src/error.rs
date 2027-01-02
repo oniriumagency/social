@@ -7,6 +7,7 @@ use std::fmt;
 
 use axum::Json;
 use axum::http::StatusCode;
+use axum::http::header::RETRY_AFTER;
 use axum::response::{IntoResponse, Response};
 use serde_json::json;
 use social_core::{CoreError, ErrorCode};
@@ -60,6 +61,8 @@ pub enum ApiCode {
     AccountSuspended,
     /// La imagen está bloqueada por moderación.
     MediaBlocked,
+    /// Demasiadas veces en poco tiempo. `Retry-After` dice cuántos segundos esperar.
+    RateLimited,
 }
 
 impl ApiCode {
@@ -89,6 +92,7 @@ impl ApiCode {
         Self::FollowLimit,
         Self::AccountSuspended,
         Self::MediaBlocked,
+        Self::RateLimited,
     ];
 
     /// Código estable en el cable.
@@ -115,6 +119,7 @@ impl ApiCode {
             Self::FollowLimit => "E_FOLLOW_LIMIT",
             Self::AccountSuspended => "E_ACCOUNT_SUSPENDED",
             Self::MediaBlocked => "E_MEDIA_BLOCKED",
+            Self::RateLimited => "E_RATE_LIMITED",
         }
     }
 
@@ -139,6 +144,7 @@ impl ApiCode {
             | Self::RootMismatch
             | Self::FollowLimit => StatusCode::BAD_REQUEST,
             Self::NotAuthor | Self::AccountSuspended | Self::MediaBlocked => StatusCode::FORBIDDEN,
+            Self::RateLimited => StatusCode::TOO_MANY_REQUESTS,
             Self::AuthInvalid => StatusCode::UNAUTHORIZED,
             Self::LevelUnavailable | Self::MediaUnavailable | Self::MediaBusy => {
                 StatusCode::SERVICE_UNAVAILABLE
@@ -195,6 +201,8 @@ pub struct ApiError {
     pub code: ApiCode,
     /// Mensaje para desarrolladores. Nunca lleva secretos ni datos personales.
     pub message: String,
+    /// Segundos que hay que esperar, si se sabe.
+    pub retry_after: Option<i64>,
 }
 
 impl ApiError {
@@ -203,6 +211,7 @@ impl ApiError {
         Self {
             code,
             message: message.into(),
+            retry_after: None,
         }
     }
 
@@ -214,6 +223,14 @@ impl ApiError {
     /// Método no admitido en la ruta.
     pub fn method_not_allowed() -> Self {
         Self::new(ApiCode::MethodNotAllowed, "method not allowed")
+    }
+
+    /// Demasiadas veces: cabe otra dentro de `secs` segundos.
+    pub fn rate_limited(secs: i64) -> Self {
+        Self {
+            retry_after: Some(secs),
+            ..Self::new(ApiCode::RateLimited, "demasiadas veces en poco tiempo")
+        }
     }
 
     /// Fallo interno, sin detalle.
@@ -238,6 +255,10 @@ impl From<MediaError> for ApiError {
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let body = json!({ "error": { "code": self.code.as_str(), "message": self.message } });
-        (self.code.status(), Json(body)).into_response()
+        let mut response = (self.code.status(), Json(body)).into_response();
+        if let Some(secs) = self.retry_after {
+            response.headers_mut().insert(RETRY_AFTER, secs.into());
+        }
+        response
     }
 }
