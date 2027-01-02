@@ -5,7 +5,7 @@ import { HEADERS } from "./security.ts";
 
 /** Entrada del nodo en este mismo equipo (`docs/06` §11.10). Solo para desarrollo. */
 const NODE = process.env["SOCIAL_WEB_NODE"] ?? "http://127.0.0.1:8790";
-/** Pasarela en este mismo equipo. Solo para desarrollo. */
+/** Pasarela en este mismo equipo. La usa el desarrollo y, también en producción, las páginas públicas. */
 const GATEWAY = process.env["SOCIAL_WEB_GATEWAY"] ?? "http://127.0.0.1:8080";
 const PROXIED = {
   [NODE]: ["list/:path*", "invites/:path*"],
