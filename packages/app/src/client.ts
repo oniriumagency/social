@@ -142,6 +142,8 @@ export interface GatewayOptions {
   witnesses: readonly string[];
   /** Lo que se espera por una respuesta, en milisegundos. */
   timeoutMs?: number;
+  /** Solo en el servidor de la web: por cuenta de quién pide, para el límite de frecuencia. */
+  forwardedFor?: string | undefined;
 }
 
 export interface GatewayClient {
@@ -217,11 +219,13 @@ export function createGatewayClient(options: GatewayOptions): GatewayClient {
     baseUrl: options.baseUrl,
     timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
     maxResponseBytes: MAX_RESPONSE_BYTES,
+    forwardedFor: options.forwardedFor,
   });
   const images = createHttp({
     baseUrl: options.baseUrl,
     timeoutMs: options.timeoutMs ?? IMAGE_TIMEOUT_MS,
     maxResponseBytes: MAX_IMAGE_BYTES,
+    forwardedFor: options.forwardedFor,
   });
 
   /**

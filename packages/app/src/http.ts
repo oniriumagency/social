@@ -9,6 +9,8 @@ export interface HttpOptions {
   timeoutMs: number;
   /** Evita que un servidor llene la memoria. */
   maxResponseBytes: number;
+  /** Solo en el servidor de la web: por cuenta de quién pide, para el límite de frecuencia. */
+  forwardedFor?: string | undefined;
 }
 
 export interface Answer {
@@ -22,7 +24,8 @@ export interface Http {
   call(path: string, init: RequestInit, signal?: AbortSignal): Promise<Answer>;
 }
 
-export function createHttp({ baseUrl, timeoutMs, maxResponseBytes }: HttpOptions): Http {
+export function createHttp(options: HttpOptions): Http {
+  const { baseUrl, timeoutMs, maxResponseBytes, forwardedFor } = options;
   const base = new URL(baseUrl);
   if (
     base.protocol !== "https:" &&
@@ -38,6 +41,9 @@ export function createHttp({ baseUrl, timeoutMs, maxResponseBytes }: HttpOptions
       try {
         const response = await fetch(base.origin + path, {
           ...init,
+          ...(forwardedFor === undefined
+            ? {}
+            : { headers: { ...init.headers, "X-Forwarded-For": forwardedFor } }),
           // Ni cookies ni página de origen: la API no usa sesiones.
           credentials: "omit",
           referrerPolicy: "no-referrer",

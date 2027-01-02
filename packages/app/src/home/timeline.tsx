@@ -1,11 +1,11 @@
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 
 import type { FeedOptions, GatewayClient, TimelinePage } from "../client.ts";
-import { readPost } from "../posts.ts";
+import { toEntries, type Entry } from "../entries.ts";
 import type { Publisher } from "../publish.ts";
 import type { Catalog } from "../zone-picker.tsx";
 import { usePages, type Pages } from "./pages.ts";
-import { focusPost, PostList, type Entry } from "./post-list.tsx";
+import { focusPost, PostList } from "./post-list.tsx";
 import type { Social } from "./social.tsx";
 
 const PAGE = 20;
@@ -92,19 +92,4 @@ export function Timeline(props: {
       now={props.reading.now()}
     />
   );
-}
-
-/** Junta cada republicación con lo que cita. Lo que no es de quien se pidió no sale. */
-export function toEntries(page: TimelinePage, isFrom: (account: string) => boolean): Entry[] {
-  const cited = new Map(page.reposted.map((event) => [event.id, readPost(event)]));
-  return page.events.flatMap((event) => {
-    if (!isFrom(event.account)) return [];
-    if (event.kind === "post.create") {
-      const post = readPost(event);
-      return post === undefined || post.reply !== undefined ? [] : [{ post }];
-    }
-    const { target } = event.content;
-    const post = typeof target === "string" ? cited.get(target) : undefined;
-    return post === undefined ? [] : [{ post, by: event.account }];
-  });
 }

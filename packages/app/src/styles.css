@@ -3,4 +3,5 @@
 @source "./welcome";
 @source "./home";
 @source "./moderation";
+@source "./public";
 @source "./zone-picker.tsx";

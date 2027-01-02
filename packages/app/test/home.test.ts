@@ -6,7 +6,7 @@ import { readDevices } from "../src/devices.ts";
 import { browserHidden } from "../src/hidden.ts";
 import { browserHomeZone } from "../src/home-zone.ts";
 import { readPlace } from "../src/home/places.ts";
-import { toEntries } from "../src/home/timeline.tsx";
+import { toEntries } from "../src/entries.ts";
 import { readPost } from "../src/posts.ts";
 import { readProfile } from "../src/profiles.ts";
 import { cleanText, countLetters } from "../src/publish.ts";

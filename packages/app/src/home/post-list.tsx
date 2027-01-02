@@ -2,7 +2,7 @@ import { Button, Icon, Post, useTranslator } from "@social/ui";
 import { useState, type ReactNode, type Ref } from "react";
 
 import type { GatewayClient } from "../client.ts";
-import type { FeedPost } from "../posts.ts";
+import type { Entry } from "../entries.ts";
 import type { Publisher } from "../publish.ts";
 import { Failure } from "../welcome/parts.tsx";
 import type { Catalog } from "../zone-picker.tsx";
@@ -12,12 +12,6 @@ import type { Pages } from "./pages.ts";
 import { Pictures } from "./picture.tsx";
 import { threadHref } from "./places.ts";
 import type { Social } from "./social.tsx";
-
-export interface Entry {
-  post: FeedPost;
-  /** Quien la republicó, si se lee por eso. */
-  by?: string | undefined;
-}
 
 /** Vuelve a dejar el foco en la publicación que se abrió. Falso si ya no está. */
 export function focusPost(list: HTMLElement | null, id: string | undefined): boolean {
