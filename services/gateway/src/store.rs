@@ -116,6 +116,17 @@ pub async fn event(pool: &PgPool, id: &[u8; 32]) -> Result<Option<Vec<u8>>, DbEr
     .map_err(|e| DbError::from_sqlx("E_DB", &e))
 }
 
+/// Si el evento ya se guardó alguna vez, aunque después se borrara.
+pub async fn known(pool: &PgPool, id: &[u8; 32]) -> Result<bool, DbError> {
+    sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM events WHERE id = $1) AS "known!""#,
+        &id[..]
+    )
+    .fetch_one(pool)
+    .await
+    .map_err(|e| DbError::from_sqlx("E_DB", &e))
+}
+
 /// Qué pasó al guardar un evento.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stored {

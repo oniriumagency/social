@@ -19,6 +19,8 @@ serde_json = "1.0.157"
 # Solo descodifica las imágenes subidas, en un proceso aparte (ADR-053).
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 social-core = { path = "../../crates/social-core" }
+# I-8: la sal y la huella con que se cuentan las direcciones (ADR-063) pasan por social-crypto.
+social-crypto = { path = "../../crates/social-crypto" }
 social-media = { path = "../../crates/social-media" }
 social-zones = { path = "../../crates/social-zones" }
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "macros", "migrate"] }
@@ -29,8 +31,6 @@ utoipa-axum = { version = "0.3.0", default-features = false }
 tracing-subscriber = { version = "0.3.23", features = ["fmt", "env-filter", "json"] }
 
 [dev-dependencies]
-# Solo para firmar eventos sintéticos en las pruebas (I-8: la criptografía pasa por social-crypto).
-social-crypto = { path = "../../crates/social-crypto" }
 tokio = { version = "1.54.2", features = ["io-util", "rt-multi-thread", "macros", "net", "signal", "time"] }
 futures-util = { version = "0.3.34", default-features = false }
 tower = { version = "0.5.3", features = ["util"] }

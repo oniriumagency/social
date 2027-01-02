@@ -6,7 +6,7 @@
 //! (reloj); rechaza los tipos efímeros; guarda los bytes exactos, una sola vez por `id`,
 //! pone las publicaciones en los feeds de su zona, anota los permisos de dispositivo, las
 //! republicaciones, los perfiles, los «me gusta», los seguidos y los reportes, borra y modera.
-//! Los límites de frecuencia (paso 8) llegan con F1-T14.
+//! Antes de guardar aplica los límites de frecuencia de la cuenta (paso 8).
 
 use axum::Json;
 use axum::body::{Body, to_bytes};
@@ -19,6 +19,7 @@ use utoipa::ToSchema;
 
 use crate::error::{ApiCode, ApiError, ErrorBody};
 use crate::levels;
+use crate::limits::Action;
 use crate::state::AppState;
 use crate::store::{self, Lookup, Stored};
 
@@ -49,6 +50,7 @@ pub struct Accepted {
         (status = 400, description = "No es válido", body = ErrorBody),
         (status = 403, description = "Borra algo de otra cuenta, usa una imagen bloqueada o la cuenta está suspendida", body = ErrorBody),
         (status = 413, description = "Es demasiado grande", body = ErrorBody),
+        (status = 429, description = "Demasiadas veces; `Retry-After` dice cuánto esperar", body = ErrorBody),
         (status = 500, description = "Fallo interno", body = ErrorBody),
         (status = 503, description = "No se pudo consultar el nivel; vale reintentar", body = ErrorBody),
     )
@@ -72,10 +74,30 @@ pub async fn post_event(
         ));
     }
 
-    let status = match store::insert_event(&state.pool, &event, &bytes, level)
-        .await
-        .map_err(|err| internal(&err))?
+    // Paso 8. Se cuenta antes de guardar: así dos a la vez no pasan del tope.
+    let now = (state.clock)();
+    let action = Action::of(event.kind());
+    if let Some(action) = action
+        && let Err(err) = state.limiter.take(event.account(), action, level, now)
     {
+        // Repetir lo que ya está guardado sigue sin hacer nada, tampoco fallar.
+        let known = store::known(&state.pool, event.id()).await;
+        return if known.map_err(|err| internal(&err))? {
+            Ok((StatusCode::OK, accepted(&event)))
+        } else {
+            Err(err)
+        };
+    }
+    let stored = store::insert_event(&state.pool, &event, &bytes, level)
+        .await
+        .map_err(|err| internal(&err))?;
+    if let Some(action) = action
+        && stored != Stored::New
+    {
+        state.limiter.give_back(event.account(), action, now);
+    }
+
+    let status = match stored {
         Stored::New => StatusCode::CREATED,
         Stored::Known => StatusCode::OK,
         Stored::ZoneUnknown => {
@@ -125,12 +147,13 @@ pub async fn post_event(
             ));
         }
     };
-    Ok((
-        status,
-        Json(Accepted {
-            id: hex::encode(event.id()),
-        }),
-    ))
+    Ok((status, accepted(&event)))
+}
+
+fn accepted(event: &Event) -> Json<Accepted> {
+    Json(Accepted {
+        id: hex::encode(event.id()),
+    })
 }
 
 /// Validación universal (pasos 1 a 6 y límites del tipo) contra el estado de la base y de la

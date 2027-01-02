@@ -8,9 +8,13 @@ mod common;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::time::Duration;
 
+use common::world::{Gateway, say};
 use common::{Capture, body_json, get, http};
+use social_core::vectors::T0;
+use social_gateway::limits::{Limiter, Limits};
 use social_gateway::redact::{ClientIp, REDACTED_IP, REDACTED_SECRET, Secret};
 use social_gateway::{Config, LogFormat, serve, telemetry};
+use sqlx::PgPool;
 
 const SECRET: &str = "s3cr3t-token-do-not-log";
 // Una IP que no aparece en ningún otro sitio de la salida.
@@ -126,4 +130,70 @@ async fn json_logs_carry_no_secret_ip_or_request_path() {
     for line in out.lines() {
         serde_json::from_str::<serde_json::Value>(line).expect("every line is JSON");
     }
+}
+
+#[sqlx::test]
+async fn no_address_reaches_the_logs_or_the_database(pool: PgPool) {
+    let capture = Capture::default();
+    let _guard = tracing::subscriber::set_default(telemetry::subscriber(
+        &config(LogFormat::Text),
+        capture.clone(),
+    ));
+    let client = IP.to_string();
+    let client = client.as_str();
+
+    let g = Gateway::new(pool).await;
+    let proxies = vec![IpAddr::V4(Ipv4Addr::LOCALHOST)];
+    let state = g.state.clone().with_limiter(Limiter::new(
+        Limits::parse("writes_minute=2").unwrap(),
+        proxies,
+    ));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(serve(
+        listener,
+        state,
+        std::future::pending(),
+        Duration::from_secs(1),
+    ));
+    let raw = say(&g.ana, T0, "hola", None);
+    let request = format!(
+        "POST /v1/events HTTP/1.1\r\nHost: localhost\r\nX-Forwarded-For: {client}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{raw}",
+        raw.len()
+    );
+    for status in ["201", "200", "429"] {
+        let answer = http(addr, &request).await;
+        assert!(
+            answer.starts_with(&format!("HTTP/1.1 {status}")),
+            "{answer}"
+        );
+        assert!(!answer.contains(client));
+    }
+
+    let logs = capture.text();
+    assert!(logs.contains("status=429"), "{logs}");
+    assert!(!logs.contains(client), "{logs}");
+
+    // Todo lo que hay en la base, tabla por tabla.
+    let tables: Vec<String> = sqlx::query_scalar(
+        "SELECT tablename::text FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_sqlx_migrations'",
+    )
+    .fetch_all(&g.pool)
+    .await
+    .unwrap();
+    let mut rows = String::new();
+    for table in tables {
+        let query = format!("SELECT coalesce(string_agg(t::text, ' '), '') FROM \"{table}\" t");
+        let text: String = sqlx::query_scalar(sqlx::AssertSqlSafe(query))
+            .fetch_one(&g.pool)
+            .await
+            .unwrap();
+        rows.push_str(&text);
+    }
+    // La publicación sí está: se guarda en hexadecimal, y la dirección se busca también así.
+    assert!(rows.contains(&hex::encode(&raw)), "the post is there");
+    assert!(!rows.contains(client));
+    assert!(!rows.contains(&hex::encode(client)));
+    let bytes = client.parse::<Ipv4Addr>().unwrap().octets();
+    assert!(!rows.contains(&hex::encode(bytes)));
 }

@@ -9,6 +9,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use social_gateway::limits::Limiter;
 use social_gateway::media::Media;
 use social_gateway::server::shutdown_signal;
 use social_gateway::{
@@ -122,7 +123,11 @@ async fn run_server(config: Config, pool: sqlx::PgPool) -> ExitCode {
         },
     )
     .with_levels(config.registry_levels.clone())
-    .with_media(media);
+    .with_media(media)
+    .with_limiter(Limiter::new(
+        config.limits.clone(),
+        config.trusted_proxies.clone(),
+    ));
     let result = serve(listener, state, shutdown_signal(), config.shutdown_grace).await;
     maintenance.abort();
     counting.abort();

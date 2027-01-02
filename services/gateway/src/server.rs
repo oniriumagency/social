@@ -44,6 +44,10 @@ pub fn app(state: AppState) -> Router {
     Router::from(routes())
         .method_not_allowed_fallback(|| async { ApiError::method_not_allowed() })
         .fallback(|| async { ApiError::not_found() })
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            crate::limits::by_address,
+        ))
         .layer(middleware::from_fn(trace))
         .with_state(state)
 }

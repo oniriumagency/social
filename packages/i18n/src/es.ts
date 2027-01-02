@@ -85,6 +85,8 @@ export const es = {
   "error.suspended":
     "Moderación suspendió tu cuenta. Mientras dure no puedes publicar, responder, reaccionar ni cambiar tu perfil.",
   "error.tooLong": "La publicación es demasiado larga.",
+  "error.tooMany":
+    "Llegaste al máximo de veces que se puede hacer esto por ahora. Inténtalo más tarde.",
   "error.unknown": "Algo salió mal. Vuelve a intentarlo. Código: {code}",
   "error.untrusted":
     "El servidor contestó algo que no se puede comprobar, así que no lo usamos. Prueba más tarde.",

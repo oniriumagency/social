@@ -147,7 +147,8 @@
           "E_NOT_AUTHOR",
           "E_FOLLOW_LIMIT",
           "E_ACCOUNT_SUSPENDED",
-          "E_MEDIA_BLOCKED"
+          "E_MEDIA_BLOCKED",
+          "E_RATE_LIMITED"
         ],
         "type": "string"
       },
@@ -949,6 +950,16 @@
             },
             "description": "Es demasiado grande"
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Demasiadas veces; `Retry-After` dice cuánto esperar"
+          },
           "500": {
             "content": {
               "application/json": {
@@ -1483,6 +1494,16 @@
               }
             },
             "description": "Es demasiado grande"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Demasiadas subidas; `Retry-After` dice cuánto esperar"
           },
           "500": {
             "content": {

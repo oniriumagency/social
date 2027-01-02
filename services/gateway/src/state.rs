@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use sqlx::PgPool;
 
+use crate::limits::Limiter;
 use crate::media::Media;
 use crate::partitions::now_unix;
 
@@ -31,6 +32,8 @@ pub struct AppState {
     pub levels: Option<Arc<PathBuf>>,
     /// Dónde se guardan las imágenes. Sin ella no se aceptan.
     pub media: Option<Media>,
+    /// Cuántas veces hizo cada quien cada cosa.
+    pub limiter: Limiter,
     /// Reloj para el paso 7 de la validación.
     pub clock: Clock,
 }
@@ -43,6 +46,7 @@ impl AppState {
             keys: Arc::new(keys),
             levels: None,
             media: None,
+            limiter: Limiter::default(),
             clock: Arc::new(now_unix),
         }
     }
@@ -58,6 +62,13 @@ impl AppState {
     #[must_use]
     pub fn with_media(mut self, media: Option<Media>) -> Self {
         self.media = media;
+        self
+    }
+
+    /// El mismo estado, con otros límites y sin nada contado.
+    #[must_use]
+    pub fn with_limiter(mut self, limiter: Limiter) -> Self {
+        self.limiter = limiter;
         self
     }
 

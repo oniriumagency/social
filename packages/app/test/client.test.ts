@@ -448,6 +448,7 @@ describe("fallos", () => {
   it.each([
     [400, apiError("E_CLOCK_SKEW"), "E_CLOCK_SKEW", false],
     [503, apiError("E_LEVEL_UNAVAILABLE"), "E_LEVEL_UNAVAILABLE", true],
+    [429, apiError("E_RATE_LIMITED"), "E_RATE_LIMITED", true],
     [429, apiError("E_DEL_FUTURO"), "E_DEL_FUTURO", true],
     [502, "<html>proxy</html>", "E_RESPONSE_INVALID", true],
     [400, apiError("<b>texto</b>"), "E_RESPONSE_INVALID", false],
