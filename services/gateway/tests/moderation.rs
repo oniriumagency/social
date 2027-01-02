@@ -251,13 +251,22 @@ async fn dismissing_deletes_the_reports_and_nothing_else(pool: PgPool) {
         .await
         .unwrap();
     let allow = |who, target: &str| permission_for(who, "dismiss_reports", target, T0);
-    let other = allow(&w.reader, &"0".repeat(64));
-    for wrong in [allow(&g.ana, &post.id), other] {
+    let by_root = |purpose: &str, target: &str| {
+        let content = [("purpose", purpose.into()), ("nonce", target.into())];
+        w.by_root("auth.request", T0, &content)
+    };
+    // Ni otra cuenta, ni un dispositivo de quien modera, ni un permiso para otra cosa.
+    for wrong in [
+        allow(&g.ana, &post.id),
+        allow(&w.reader, &post.id),
+        by_root("dismiss_reports", &"0".repeat(64)),
+        by_root("read_reports", &post.id),
+    ] {
         assert_eq!(w.dismiss(&wrong, &post.id).await, StatusCode::UNAUTHORIZED);
     }
     assert_eq!(w.reports().await["waiting"], 1);
 
-    let allowed = allow(&w.reader, &post.id);
+    let allowed = by_root("dismiss_reports", &post.id);
     for _ in 0..2 {
         assert_eq!(w.dismiss(&allowed, &post.id).await, StatusCode::NO_CONTENT);
     }

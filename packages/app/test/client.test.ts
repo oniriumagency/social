@@ -265,7 +265,9 @@ describe("feed", () => {
   it("los reportes se leen y se descartan con su permiso, y cada cosa es la que dice", async () => {
     let body: unknown;
     const urls: unknown[] = [];
+    let header: string | undefined;
     const client = await gateway((req, res) => {
+      header = req.headers.authorization;
       urls.push([req.method, req.url]);
       answer(200, JSON.stringify(body))(req, res);
     });
@@ -317,9 +319,11 @@ describe("feed", () => {
       expect((await failure(client.moderation(sign, 1))).code).toBe("E_RESPONSE_INVALID");
     }
 
-    asked.length = urls.length = 0;
-    await client.dismissReports(post.id, sign, 1);
-    expect(asked).toEqual([{ purpose: "dismiss_reports", nonce: post.id }]);
+    expect(asked.slice(0, 1)).toMatchObject([{ purpose: "read_reports" }]);
+    expect(asked.at(-1)).toMatchObject({ purpose: "read_moderation" });
+    urls.length = 0;
+    await client.dismissReports(post.id, "firmado a mano");
+    expect(header).toBe("Social firmado a mano");
     expect(urls).toEqual([["DELETE", `/v1/moderation/reports/${post.id}`]]);
   });
 

@@ -139,6 +139,18 @@ impl AccountSecret {
             .map_err(|e| to_js(&e))
     }
 
+    /// Permiso para descartar los reportes sobre `target`, firmado por la raíz, en JSON canónico.
+    ///
+    /// # Errors
+    /// Con el código de la regla que no se cumpla.
+    #[wasm_bindgen(js_name = dismissReports)]
+    pub fn dismiss_reports(&self, target: &str, created_at: f64) -> Result<String, JsError> {
+        self.0
+            .dismiss_reports(&key(target)?, seconds(created_at)?)
+            .map(|event| event.to_json().to_canonical_string())
+            .map_err(|e| to_js(&e))
+    }
+
     /// Copia cifrada para guardar en este navegador.
     ///
     /// # Errors

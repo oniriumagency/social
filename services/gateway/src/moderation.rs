@@ -140,7 +140,7 @@ pub async fn get_actions(
     params(
         ("target" = String, Path, description = "La publicación o la cuenta, en hexadecimal"),
         ("Authorization" = String, Header,
-         description = "Social <auth.request de un operador con purpose dismiss_reports y target en nonce>, firmado hace menos de 60 s")
+         description = "Social <auth.request de la llave principal de un operador con purpose dismiss_reports y target en nonce>, firmado hace menos de 60 s")
     ),
     responses(
         (status = 204, description = "Descartados"),
@@ -155,7 +155,7 @@ pub async fn dismiss_reports(
     Path(target): Path<String>,
     headers: HeaderMap,
 ) -> Result<StatusCode, ApiError> {
-    let allowed = auth::operator(&state, &headers, auth::DISMISS_REPORTS).await?;
+    let allowed = auth::operator_root(&state, &headers, auth::DISMISS_REPORTS).await?;
     let mut key = [0; 32];
     hex::decode_to_slice(&target, &mut key)
         .map_err(|_| ApiError::new(ApiCode::NotFound, "target not found"))?;

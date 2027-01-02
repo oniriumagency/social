@@ -103,6 +103,8 @@ function allowed(req, res, purpose, nonce) {
   const permission = parse(verifyEnvelope(req.headers.authorization.replace("Social ", "")));
   assert.equal(permission.kind, "auth.request");
   assert.equal(permission.content.purpose, purpose);
+  // Actuar lo firma la llave principal; leer, el navegador.
+  assert.equal(permission.signer === permission.account, nonce !== undefined);
   if (nonce !== undefined) assert.equal(permission.content.nonce, nonce);
   if (gateway.operators.has(permission.account)) return true;
   json(res, 401, { error: { code: "E_AUTH_INVALID" } });
@@ -325,6 +327,7 @@ try {
   await insult.getByRole("button", { name: "Decidir" }).click();
   await page.getByLabel("Descartar los reportes").check();
   assert.equal(await why.count(), 0);
+  await phrase.fill(words.join(" "));
   await confirm.click();
   await done("Listo: Descartar los reportes.");
   await page.getByText("No hay reportes por revisar.").waitFor();

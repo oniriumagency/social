@@ -182,8 +182,8 @@ export interface GatewayClient {
     options?: FeedOptions,
     signal?: AbortSignal,
   ): Promise<ModerationPage>;
-  /** Borra los reportes sobre algo. Solo para quien modera. */
-  dismissReports(target: string, sign: Keyring["sign"], at: number): Promise<void>;
+  /** Borra los reportes sobre algo. El permiso es el de `Keyring.dismissReports`. */
+  dismissReports(target: string, permission: string): Promise<void>;
   /**
    * Todas las zonas en las que se puede publicar sin destacar (`docs/07` R5). Es lo que
    * `createZoneFinder` pide en `crowded`: van juntas para no decir cuál interesa.
@@ -391,10 +391,10 @@ export function createGatewayClient(options: GatewayOptions): GatewayClient {
       };
     },
 
-    async dismissReports(target, sign, at) {
+    async dismissReports(target, permission) {
       const path: keyof paths = "/v1/moderation/reports/{target}";
       const url = path.replace("{target}", encodeURIComponent(target));
-      const headers = await permit(sign, at, "dismiss_reports", target);
+      const headers = { authorization: `Social ${permission}` };
       await call(url, { method: "DELETE", headers });
     },
 

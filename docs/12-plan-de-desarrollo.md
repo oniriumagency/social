@@ -69,7 +69,7 @@ Plan completo de cero a fin. Cada tarea está pensada para que un agente la comp
 | F1-T12 | Media v0 | Subida por la pasarela (ADR-053), `cid` BLAKE3, verificación de tipo, tamaño y **ausencia de metadatos** antes de guardar. El cliente limpia la foto en el dispositivo, sin mostrar errores. Una imagen con GPS en EXIF que llegue a la pasarela se rechaza. | T03 |
 | F1-T13 | Tiempo real | `GET /v1/stream` con suscripción a zonas e hilos, contrapresión y límites por conexión. | T08 |
 | F1-T14 | Límites de frecuencia | Límites de `06` §8 por cuenta; por IP solo en memoria con hash y sal rotatoria. Prueba de que nada relacionado con la IP llega a disco. | T03 |
-| F1-T15 | Moderación v0 | `report.create`, cola de revisión, `mod.action` (ocultar, retirar, suspender), lista de bloqueo de media por hash, panel interno mínimo. **Por partes:** el servidor y el protocolo (ADR-060); después, el panel y los avisos en la app (ADR-061). | T09, T12 |
+| F1-T15 | Moderación v0 | `report.create`, cola de revisión, `mod.action` (ocultar, retirar, suspender), lista de bloqueo de media por hash, panel interno mínimo. **Por partes:** el servidor y el protocolo (ADR-060); después, el panel y los avisos en la app (ADR-061), y descartar con la llave raíz (ADR-062). | T09, T12 |
 
 ### Clientes
 

@@ -167,7 +167,7 @@ pub const KINDS: &[KindSpec] = &[
     },
     KindSpec {
         kind: "auth.request",
-        signer: SignerRole::Device,
+        signer: SignerRole::RootOrDevice,
         fields: &[req("purpose", F::Code), req("nonce", F::Hex32)],
         rules: "Efímero: no se guarda ni se reenvía. La ingesta exige created_at a menos de 60 s.",
     },

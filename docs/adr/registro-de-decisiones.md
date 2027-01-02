@@ -1094,7 +1094,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 
 ## ADR-061. El panel de moderación y lo que la app explica
 
-- **Fecha y estado.** 2027-01-01. Propuesta; se acepta al fusionar. Tarea relacionada: F1-T15, parte 2. Desarrolla el plan que aprobó el responsable (ADR-060).
+- **Fecha y estado.** 2027-01-01. Aceptada al fusionar el PR #69. Tarea relacionada: F1-T15, parte 2. Desarrolla el plan que aprobó el responsable (ADR-060).
 - **Contexto.** El servidor ya admite moderar, pero no había dónde hacerlo, y la app dejaba un hueco sin explicación donde faltaba una publicación.
 - **Decisión.**
   1. **El panel va en `/moderar`,** en la misma web, sin enlaces desde la app y fuera de los buscadores. La dirección no es un secreto: lo que protege es la llave.
@@ -1106,7 +1106,20 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 - **Descartado.** Una aplicación separada para moderar: otra cosa que instalar y mantener, con las mismas piezas. Enseñar en la app la llave de quien moderó: el evento es público, pero señalarla invita a perseguir a alguien.
 - **Consecuencias.**
   - La app comprueba quién firmó la acción, no que el servidor lo reconozca como operador: eso solo lo sabe el servidor.
+  - Usar la cuenta personal y la de moderación en el mismo navegador, o desde la misma conexión, deja ver a quien maneja la red que van juntas, aunque ninguna petición las relacione. Conviene otro navegador, y entrar por Tor cuando exista F1-T34.
   - El panel enseña la publicación reportada, no la conversación que la rodea, y no dice su zona.
   - No hay botón para quitar la cuenta de moderación de un navegador. Para anular un navegador perdido, se quita su llave de `SOCIAL_OPERATOR_KEYS`.
   - En el gestor de claves del equipo, la clave de acceso de la cuenta personal y la de moderación salen con el mismo nombre.
 - **Invariantes y amenazas.** I-3: la frase se borra al firmar y no sale del equipo. I-5: nada relaciona la cuenta personal con la de moderación. I-6: nada de terceros. I-8: la firma sigue en el núcleo. I-9: cada evento de la cola se valida, y tiene que ser del que se dice.
+
+## ADR-062. Descartar reportes se firma con la llave raíz
+
+- **Fecha y estado.** 2027-01-01. El responsable aprobó ese día el cambio de protocolo. Los detalles se aceptan al fusionar. Tarea relacionada: F1-T15, parte 3. Completa ADR-060.
+- **Contexto.** El plan de moderación dice que cada decisión pide huella, PIN o las 24 palabras. Descartar borra reportes y no es público, así que no se publica un evento: se pide con un `auth.request`, que solo podía firmar un dispositivo.
+- **Decisión.**
+  1. **`auth.request` lo puede firmar también la raíz.** Las demás reglas no cambian: dura 60 segundos, no se guarda ni se reenvía, y quien no es operador sigue necesitando nivel.
+  2. **`DELETE /v1/moderation/reports/{target}` exige la raíz.** El permiso lleva en `nonce` lo que descarta, así que no sirve para otra cosa.
+  3. **Leer sigue bastando con el dispositivo,** para no pedir la huella al mirar la cola.
+- **Descartado.** Un evento público de descarte: diría que alguien fue reportado sin razón. Un tipo nuevo de evento solo para esto: más protocolo para lo mismo.
+- **Consecuencias.** Un permiso de raíz vale también donde basta un dispositivo: la raíz ya puede más que él. Dentro de sus 60 segundos el permiso se puede repetir, y solo volvería a descartar los reportes sobre lo mismo.
+- **Invariantes y amenazas.** I-3: la frase se borra al firmar. I-8: la firma sigue en el núcleo. I-9: el permiso se valida entero, como todo evento.
