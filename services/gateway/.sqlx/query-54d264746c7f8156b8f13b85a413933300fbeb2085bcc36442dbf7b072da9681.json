@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT g.raw AS \"raw!\"\n           FROM events e\n             CROSS JOIN LATERAL (\n               SELECT d.granted_at FROM device_grants d\n               WHERE d.account = e.account AND d.device = e.signer AND d.granted_at <= e.created_at\n               ORDER BY d.granted_at DESC LIMIT 1) d\n             JOIN events g ON g.account = e.account AND g.kind = 'device.grant'\n               AND g.created_at = d.granted_at\n           WHERE e.id = ANY($1)\n              OR e.id IN (SELECT event_id FROM profiles\n                          WHERE account IN (SELECT account FROM events WHERE id = ANY($1)))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "raw!",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "events",
+            "name": "raw"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "ByteaArray"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "54d264746c7f8156b8f13b85a413933300fbeb2085bcc36442dbf7b072da9681"
+}

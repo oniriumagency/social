@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (SELECT e.raw FROM profiles f JOIN events e ON e.id = f.event_id\n                   WHERE f.account = $1) AS profile,\n                  (SELECT event_id FROM profiles WHERE account = $1) AS profile_id,\n                  (SELECT count(*) FROM follows WHERE followee = $1 AND following) AS \"followers!\",\n                  (SELECT e.raw FROM moderation m JOIN events e ON e.id = m.event_id\n                   WHERE m.target = $1 AND m.action = 'suspend' AND m.until > $2) AS suspended,\n                  EXISTS (SELECT 1 FROM events WHERE account = $1) AS \"known!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "profile",
+        "type_info": "Bytea",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "profile_id",
+        "type_info": "Bytea",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "followers!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "suspended",
+        "type_info": "Bytea",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "known!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "b7933a473b0195ddc992e20835cd070c53db51522e535792e5c901984d804d2d"
+}

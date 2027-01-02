@@ -3,6 +3,7 @@ import { applyTheme, I18nProvider, loadTheme, type Theme } from "@social/ui";
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 
+import init, { testListing, testWitness } from "../../../core/src/generated/social_testing.js";
 import type { HomeZone, ListStatus } from "../../src/index.ts";
 import {
   browserHidden,
@@ -16,7 +17,8 @@ import "../../src/styles.css";
 
 const query = new URLSearchParams(location.search);
 const baseUrl = location.origin;
-const gateway = createGatewayClient({ baseUrl });
+await init();
+const gateway = createGatewayClient({ baseUrl, witnesses: [testWitness()] });
 const keyring = createKeyring();
 const homeZone = browserHomeZone();
 let inviter = query.get("inviter") ?? undefined;
@@ -53,6 +55,8 @@ if (keys === undefined) {
   // Solo aquí, con una cuenta inventada: la prueba hace de otro navegador suyo.
   sessionStorage.setItem("prueba", phrase);
   keys = await pending.finish({ label: "prueba", passkey: false });
+  const entry = testListing(phrase, 2, now - 86_400);
+  await fetch("/v1/prueba", { method: "POST", body: entry });
 }
 const { account } = keys;
 // La prueba firma con esta cuenta lo que haría otro navegador suyo.

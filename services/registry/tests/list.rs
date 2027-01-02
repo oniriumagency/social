@@ -217,6 +217,11 @@ async fn a_rotation_moves_the_account_after_72_hours(pool: PgPool) {
         (ALICE_NEW, effective_at, Some(2)),
     ] {
         assert_eq!(node.level(&pk(who), at).await.unwrap(), expected);
+        // Quien no tiene la lista llega a lo mismo con las entradas que se le dan.
+        let proof = node.level_proof(&pk(who), at).await.unwrap();
+        assert_eq!(proof.as_ref().map(|(level, _)| *level), expected);
+        let entries = proof.map(|(_, entries)| entries).unwrap_or_default();
+        assert_eq!(proven(&entries, who, at), expected);
     }
 
     // Después, el corte ya tiene más de 24 horas, pero sigue siendo el último.

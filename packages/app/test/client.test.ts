@@ -8,14 +8,8 @@ import type { AddressInfo } from "node:net";
 import { CoreError, eventId, initCore } from "@social/core";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
-import {
-  createGatewayClient,
-  createKeyring,
-  createQueryClient,
-  eventQuery,
-  GatewayError,
-} from "../src/index.ts";
-import type { StoredKeys } from "../src/keystore.ts";
+import { createGatewayClient, createQueryClient, eventQuery, GatewayError } from "../src/index.ts";
+import { person, type Person, proofsOf, witnesses } from "./people.ts";
 
 const file = (path: string) => readFileSync(new URL(`../../../${path}`, import.meta.url));
 
@@ -49,7 +43,8 @@ async function gateway(handler: Handler, timeoutMs?: number) {
   await new Promise<void>((ready) => started.listen(0, "127.0.0.1", ready));
   const { port } = started.address() as AddressInfo;
   const baseUrl = `http://127.0.0.1:${String(port)}`;
-  return createGatewayClient(timeoutMs === undefined ? { baseUrl } : { baseUrl, timeoutMs });
+  const options = { baseUrl, witnesses };
+  return createGatewayClient(timeoutMs === undefined ? options : { ...options, timeoutMs });
 }
 
 const answer =
@@ -112,37 +107,85 @@ describe("recibir", () => {
 });
 
 describe("feed", () => {
-  const post = vectors.valid.map((v) => v.expect).find((e) => e.event.includes('"post.create"'));
-  const other = vectors.valid.map((v) => v.expect).find((e) => !e.event.includes('"post.create"'));
-  if (post === undefined || other === undefined) throw new Error("faltan vectores");
-
-  const counts = { id: post.id, level: 2, replies: 1, reposts: 0, likes: 3 };
-  const full = { events: [post.event], posts: [counts], authors: [""] };
+  const now = Math.floor(Date.now() / 1000);
+  const post = { id: "", event: "" };
+  const counts = { id: "", level: 3, replies: 1, reposts: 0, likes: 3 };
+  const full = { events: [""], posts: [counts], authors: [""], proofs: proofsOf() };
+  /** Ana tiene perfil, y Leo publica. */
+  let ana: Person;
+  let leo: Person;
   let author = "";
   let grant = "";
   let revoke = "";
   let hide = "";
   let suspend = "";
   beforeAll(async () => {
-    let kept: StoredKeys | undefined;
-    const keep = (keys: StoredKeys | undefined) => {
-      kept = keys;
-      return Promise.resolve();
-    };
-    const store = { load: () => Promise.resolve(kept), add: keep, save: keep };
-    const keyring = createKeyring({ store: { ...store, clear: () => keep(undefined) } });
-    const pending = await keyring.create();
-    const phrase = pending.phrase("es");
-    pending.confirm(phrase);
-    author = (await pending.finish({ label: "prueba", passkey: false })).account;
-    grant = (kept as StoredKeys | undefined)?.grant ?? "";
-    revoke = await keyring.revoke("0".repeat(64), 1_790_000_000, phrase);
-    const draft = { reason: "scam", at: 1_790_000_000 } as const;
+    [ana, leo] = await Promise.all([person(), person()]);
+    ({ account: author, grant } = ana);
+    const at = 1_790_000_000;
+    const sign = (who: Person, kind: string, content: Record<string, unknown>) =>
+      who.keyring.sign({ kind, created_at: now - 60, tags: [], content });
+    const zone = { id: "z_000000000000", mode: "home" };
+    post.event = await sign(leo, "post.create", { text: "Hola", lang: "es", zone });
+    counts.id = post.id = (JSON.parse(post.event) as { id: string }).id;
+    full.events = [post.event];
+    full.authors = [await sign(ana, "account.profile", { name: "Ana" })];
+    full.proofs = proofsOf(ana, leo);
+    revoke = await ana.keyring.revoke("0".repeat(64), at, ana.phrase);
+    const draft = { reason: "scam", at } as const;
+    const { keyring, phrase } = ana;
     hide = await keyring.moderate({ ...draft, target: post.id, action: "hide" }, phrase);
     suspend = await keyring.moderate({ ...draft, target: author, action: "suspend" }, phrase);
-    const content = { name: "Ana" };
-    const event = { kind: "account.profile", created_at: 1_790_000_000, tags: [], content };
-    full.authors = [await keyring.sign(event)];
+  });
+
+  it("no enseña lo que los comprobantes no demuestran", async () => {
+    let proofs: unknown = full.proofs;
+    const client = await gateway((req, res) => {
+      const path = req.url ?? "";
+      const body = path.includes("/thread")
+        ? { path: [post.event], replies: [], deleted: [], moderated: [] }
+        : path.startsWith("/v1/accounts")
+          ? { profile: full.authors[0], level: 3, followers: 0 }
+          : { events: full.events };
+      const { posts, authors } = full;
+      answer(200, JSON.stringify({ posts, authors, ...body, proofs }))(req, res);
+    });
+    const seen = async () => {
+      const [feed, thread, account] = await Promise.all([
+        client.feed("z_1"),
+        client.thread(post.id),
+        client.account(author),
+      ]);
+      expect(thread.path).toEqual(feed.events);
+      const info = feed.info.get(post.id);
+      return [
+        feed.events.length,
+        info?.level,
+        feed.authors.size,
+        account.level,
+        account.profile?.name,
+      ];
+    };
+    // El nivel es el de la lista, diga lo que diga la pasarela.
+    expect(await seen()).toEqual([1, 2, 1, 2, "Ana"]);
+    proofs = proofsOf(ana);
+    expect(await seen()).toEqual([0, undefined, 1, 2, "Ana"]);
+    proofs = { ...full.proofs, entries: [ana.entry] };
+    expect(await seen()).toEqual([0, undefined, 1, 2, "Ana"]);
+    proofs = { ...full.proofs, grants: [leo.grant] };
+    expect(await seen()).toEqual([1, 2, 0, 2, undefined]);
+    // Lo que no se entiende, lo que no está confirmado y lo que no toca no estorban.
+    const unsigned = JSON.parse(ana.entry) as Record<string, unknown>;
+    delete unsigned["confirmation"];
+    const entries = ["", "{}", JSON.stringify(unsigned), leo.entry];
+    proofs = { grants: ["{", post.event, ...full.proofs.grants], entries };
+    expect(await seen()).toEqual([1, 2, 0, undefined, undefined]);
+    for (const bad of [undefined, null, {}, { grants: [] }, { grants: [1], entries: [] }]) {
+      proofs = bad;
+      expect((await failure(client.feed("z_1"))).code).toBe("E_RESPONSE_INVALID");
+      expect((await failure(client.thread(post.id))).code).toBe("E_RESPONSE_INVALID");
+      expect((await failure(client.account(author))).code).toBe("E_RESPONSE_INVALID");
+    }
   });
 
   it("una conversación solo trae publicaciones, y las lápidas aparte", async () => {
@@ -152,9 +195,9 @@ describe("feed", () => {
       urls.push(req.url);
       answer(200, JSON.stringify(body))(req, res);
     });
-    const { posts, authors } = full;
+    const { posts, authors, proofs } = full;
     const none = { replies: [], deleted: [], moderated: [] };
-    const thread = { path: [post.event], ...none, posts, authors };
+    const thread = { path: [post.event], ...none, posts, authors, proofs };
     body = thread;
     const page = await client.thread("ab/c", { limit: 5 });
     expect(page.path).toEqual([JSON.parse(post.event)]);
@@ -227,31 +270,31 @@ describe("feed", () => {
   });
 
   it("de una cuenta solo entrega lo que firmó ella", async () => {
-    let body: unknown = { profile: full.authors[0], level: 2, followers: 3 };
+    let body: unknown = { profile: full.authors[0], followers: 3, proofs: full.proofs };
     const client = await gateway((req, res) => {
       answer(200, JSON.stringify(body))(req, res);
     });
     expect(await client.account(author)).toMatchObject({
-      profile: { account: author, name: "Ana", createdAt: 1_790_000_000 },
+      profile: { account: author, name: "Ana", createdAt: now - 60 },
       level: 2,
       followers: 3,
     });
     expect((await failure(client.account("0".repeat(64)))).code).toBe("E_RESPONSE_INVALID");
-    body = { followers: 0 };
+    const { proofs } = full;
+    body = { followers: 0, proofs: proofsOf() };
     expect(await client.account(author)).toEqual({ followers: 0 });
-    body = { followers: 0, suspended: suspend };
+    body = { followers: 0, suspended: suspend, proofs };
     expect((await client.account(author)).suspended).toMatchObject({ reason: "scam" });
     // La suspensión de otra cuenta, u otra acción, no vale.
     expect((await failure(client.account("0".repeat(64)))).code).toBe("E_RESPONSE_INVALID");
     for (const bad of [
       null,
       {},
-      { followers: 0, suspended: hide },
-      { followers: 0, suspended: 1 },
-      { followers: -1 },
-      { followers: 0, level: 4 },
-      { followers: 0, profile: 1 },
-      { followers: 0, profile: post.event },
+      { followers: 0, suspended: hide, proofs },
+      { followers: 0, suspended: 1, proofs },
+      { followers: -1, proofs },
+      { followers: 0, profile: 1, proofs },
+      { followers: 0, profile: post.event, proofs },
     ]) {
       body = bad;
       expect((await failure(client.account(author))).code).toBe("E_RESPONSE_INVALID");
@@ -370,7 +413,7 @@ describe("feed", () => {
   });
 
   it("la última página no trae con qué seguir", async () => {
-    const client = await gateway(answer(200, '{"events":[],"posts":[],"authors":[]}'));
+    const client = await gateway(answer(200, JSON.stringify({ ...full, events: [] })));
     expect(await client.feed("z_1")).not.toHaveProperty("next");
   });
 
@@ -386,10 +429,9 @@ describe("feed", () => {
       { ...full, events: [JSON.parse(post.event)] },
       { ...full, next: 1 },
       { ...full, events: [post.event, forged] },
-      { ...full, events: [other.event] },
+      { ...full, events: full.authors },
       { ...full, authors: [post.event] },
       { ...full, posts: [null] },
-      { ...full, posts: [{ ...counts, level: 4 }] },
       { ...full, posts: [{ ...counts, likes: -1 }] },
     ]) {
       body = bad;
@@ -492,9 +534,9 @@ describe("fallos", () => {
       "http://localhost.example.org",
       "ftp://localhost",
     ]) {
-      expect(() => createGatewayClient({ baseUrl })).toThrow(TypeError);
+      expect(() => createGatewayClient({ baseUrl, witnesses })).toThrow(TypeError);
     }
-    expect(createGatewayClient({ baseUrl: "https://example.org/x" }).baseUrl).toBe(
+    expect(createGatewayClient({ baseUrl: "https://example.org/x", witnesses }).baseUrl).toBe(
       "https://example.org",
     );
   });

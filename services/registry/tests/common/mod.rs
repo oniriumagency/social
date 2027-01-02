@@ -16,7 +16,8 @@ use social_core::list::{
     ACCOUNT_VALIDITY, EPOCH, Group, LEVEL_VALIDITY, MARK, ProofStatement, confirmed_digest,
     invite_grant_digest, invite_root_code, last_mark, next_mark,
 };
-use social_core::{Json, UnsignedEvent};
+use social_core::vectors_list::MemoryListContext;
+use social_core::{Evidence, Json, UnsignedEvent};
 use social_crypto::{SecretKey32, SigningKey, sha256};
 use social_registry::node::Clock;
 use social_registry::{Genesis, Outcome, ProofSystem, Registry};
@@ -368,4 +369,17 @@ pub fn code(answer: &(u16, Vec<u8>)) -> (u16, String) {
 /// Un reloj parado en `at`.
 pub fn fixed(at: i64) -> Clock {
     Arc::new(move || at)
+}
+
+/// Nivel que demuestran estas entradas a quien solo conoce al testigo.
+pub fn proven(entries: &[Vec<u8>], account: u32, at: i64) -> Option<u8> {
+    let ctx = MemoryListContext {
+        witness_sets: [(1, vec![pk(WITNESS)])].into(),
+        ..MemoryListContext::default()
+    };
+    let mut evidence = Evidence::default();
+    for entry in entries {
+        evidence.add_entry(entry, &ctx).unwrap();
+    }
+    evidence.level(&pk(account), at)
 }

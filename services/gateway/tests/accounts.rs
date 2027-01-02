@@ -50,7 +50,7 @@ fn hex_of(who: &Author) -> String {
 async fn account(g: &Gateway, who: &Author) -> Value {
     let (status, body) = g.get(&format!("/v1/accounts/{}", hex_of(who))).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    body
+    common::without_proofs(body)
 }
 
 async fn feed(g: &Gateway) -> Value {
@@ -238,7 +238,8 @@ async fn posts_come_with_their_counts_and_authors(pool: PgPool) {
 async fn the_following_feed_has_posts_and_reposts_but_no_replies(pool: PgPool) {
     let g = Gateway::new(pool).await;
     let empty = json!({ "events": [], "reposted": [], "posts": [], "authors": [] });
-    assert_eq!(g.get_as(&g.beto, "/v1/feed/following").await.1, empty);
+    let (_, page) = g.get_as(&g.beto, "/v1/feed/following").await;
+    assert_eq!(common::without_proofs(page), empty);
 
     let mine = g.say(&g.beto, T0, "de beto", None).await;
     let first = g.say(&g.ana, T0 + 1, "uno", None).await;
@@ -281,7 +282,8 @@ async fn the_following_feed_has_posts_and_reposts_but_no_replies(pool: PgPool) {
     g.send(&follow(&g.beto, T0 + 1, g.ana.account, false))
         .await
         .unwrap();
-    assert_eq!(g.get_as(&g.beto, "/v1/feed/following").await.1, empty);
+    let (_, page) = g.get_as(&g.beto, "/v1/feed/following").await;
+    assert_eq!(common::without_proofs(page), empty);
 }
 
 /// A quién se sigue y qué gusta solo lo lee su dueño.
@@ -456,7 +458,11 @@ async fn a_key_nobody_uses_is_not_an_account(pool: PgPool) {
     .execute(&g.pool)
     .await
     .unwrap();
-    assert_eq!(g.get(&uri).await.1, json!({ "followers": 0 }));
+    let (_, body) = g.get(&uri).await;
+    assert_eq!(
+        (&body["followers"], &body["level"]),
+        (&0.into(), &Value::Null)
+    );
 }
 
 /// Dos cambios a la vez no dejan dos eventos ni un resultado viejo.

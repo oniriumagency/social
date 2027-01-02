@@ -198,7 +198,7 @@ pub const OURS: [u8; 32] = [7; 32];
 pub const THEIRS: [u8; 32] = [8; 32];
 
 /// Hace de servicio de la lista: comprueba la clave y contesta a cada pregunta lo que diga
-/// `answer`. Devuelve el archivo que dejaría escrito.
+/// `answer`. Como comprobante da un texto con la pregunta. Devuelve el archivo que dejaría escrito.
 pub async fn list_service(
     proof: [u8; 32],
     answer: impl Fn(&[u8; 32], i64) -> u8 + Send + 'static,
@@ -208,16 +208,43 @@ pub async fn list_service(
     tokio::spawn(async move {
         loop {
             let (mut stream, _) = listener.accept().await.unwrap();
-            let mut question = [0u8; 72];
-            stream.read_exact(&mut question).await.unwrap();
-            assert_eq!(question[..32], OURS);
-            let account = question[32..64].try_into().unwrap();
-            let at = i64::from_be_bytes(question[64..].try_into().unwrap());
-            let answer = [&proof[..], &[answer(&account, at)]].concat();
-            stream.write_all(&answer).await.unwrap();
+            let mut key = [0u8; 32];
+            stream.read_exact(&mut key).await.unwrap();
+            assert_eq!(key, OURS);
+            stream.write_all(&proof).await.unwrap();
+            let mut question = [0u8; 41];
+            while stream.read_exact(&mut question).await.is_ok() {
+                let account = question[..32].try_into().unwrap();
+                let at = i64::from_be_bytes(question[32..40].try_into().unwrap());
+                let level = answer(&account, at);
+                let mut said = vec![level];
+                if question[40] == 1 {
+                    let entry = list_entry(&account, at);
+                    let count = u32::from((1..=3).contains(&level));
+                    said.extend(count.to_be_bytes());
+                    if count == 1 {
+                        said.extend(u32::try_from(entry.len()).unwrap().to_be_bytes());
+                        said.extend(entry.as_bytes());
+                    }
+                }
+                // Quien pregunta puede haberse ido ya.
+                let _ = stream.write_all(&said).await;
+            }
         }
     });
     list_file(port)
+}
+
+/// La página sin sus comprobantes, que tienen sus propias pruebas en `proofs.rs`.
+pub fn without_proofs(mut page: serde_json::Value) -> serde_json::Value {
+    let proofs = page.as_object_mut().unwrap().remove("proofs");
+    assert!(proofs.is_some_and(|p| p["grants"].is_array() && p["entries"].is_array()));
+    page
+}
+
+/// Lo que [`list_service`] da como comprobante.
+pub fn list_entry(account: &[u8; 32], at: i64) -> String {
+    format!("{}@{at}", hex::encode(account))
 }
 
 pub fn list_file(port: u16) -> PathBuf {

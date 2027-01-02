@@ -18,10 +18,11 @@ interface Device {
 /** Lo que solo se sabe en el navegador. */
 function open(): Device {
   const { hostname, origin } = window.location;
+  const keys = network(hostname);
   return {
     locale: pickLocale(navigator.languages),
-    services: network(hostname) && {
-      gateway: createGatewayClient({ baseUrl: origin }),
+    services: keys && {
+      gateway: createGatewayClient({ baseUrl: origin, witnesses: keys.witnesses }),
       // Aparte de la cuenta personal que pueda haber en este navegador (ADR-060).
       keyring: createKeyring({ store: browserKeyStore("social-moderation") }),
     },

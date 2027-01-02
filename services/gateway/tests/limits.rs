@@ -5,13 +5,17 @@
 mod common;
 
 use std::net::{IpAddr, SocketAddr};
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
+use social_core::list::next_mark;
 use social_core::vectors::T0;
+use social_core::{Json, UnsignedEvent};
+use social_crypto::SigningKey;
 use social_gateway::limits::{Action, Limiter, Limits};
-use social_gateway::{AppState, app, serve};
+use social_gateway::{AppState, Keys, app, serve};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
@@ -301,4 +305,41 @@ fn what_protects_an_account_has_its_own_limit() {
     let [grant, revoke, rotate] =
         ["device.grant", "device.revoke", "account.rotate"].map(|kind| Action::of(kind).unwrap());
     assert!(grant != revoke && grant != rotate && revoke != rotate);
+}
+
+#[sqlx::test]
+async fn what_the_registry_signs_does_not_spend_the_limit_of_the_account(pool: PgPool) {
+    let mut g = Gateway::new(pool).await;
+    let (root, registry) = (common::test_key(200), common::test_key(5));
+    g.state = limited(&g, "devices_day=1");
+    g.state.keys = Arc::new(Keys {
+        registry: vec![registry.verifying_key().to_bytes()],
+        operator: Vec::new(),
+    });
+    let rotate = |signer: &SigningKey, new: u8| {
+        let effective_at = next_mark(T0 + 4 * DAY);
+        let content = [
+            (
+                "new_account",
+                hex::encode(common::test_key(new).verifying_key().to_bytes()).into(),
+            ),
+            ("effective_at", Json::Int(effective_at)),
+        ];
+        let event = UnsignedEvent {
+            account: g.beto.account,
+            signer: signer.verifying_key().to_bytes(),
+            created_at: T0,
+            kind: "account.rotate".to_owned(),
+            tags: Vec::new(),
+            content: content.map(|(k, v)| (k.to_owned(), v)).into(),
+        };
+        String::from_utf8(event.sign(signer).unwrap().to_canonical_vec()).unwrap()
+    };
+    g.send(&rotate(&root, 210))
+        .await
+        .expect("the first one fits");
+    assert_eq!(g.send(&rotate(&root, 211)).await, too_many());
+    for new in 212..215 {
+        g.send(&rotate(&registry, new)).await.expect("no limit");
+    }
 }

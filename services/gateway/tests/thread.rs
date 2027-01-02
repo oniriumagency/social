@@ -13,7 +13,7 @@ use common::world::{Gateway, about, refused, say};
 
 /// La conversación sin los contadores ni los autores, que se prueban en `accounts.rs`, y sin nada moderado.
 async fn said(g: &Gateway, id: &str) -> Value {
-    let mut page = g.thread(id).await;
+    let mut page = common::without_proofs(g.thread(id).await);
     let fields = page.as_object_mut().unwrap();
     assert!(fields.remove("posts").is_some_and(|posts| posts.is_array()));
     assert_eq!(fields.remove("authors"), Some(json!([])));
@@ -175,7 +175,10 @@ async fn deleting_removes_the_content_and_keeps_what_others_said(pool: PgPool) {
     assert_eq!(g.count("SELECT count(*) FROM post_zones").await, 0);
     assert_eq!(g.count("SELECT count(*) FROM reposts").await, 0);
     let (_, feed) = g.get("/v1/feed?zone=z_global").await;
-    assert_eq!(feed, json!({ "events": [], "posts": [], "authors": [] }));
+    assert_eq!(
+        common::without_proofs(feed),
+        json!({ "events": [], "posts": [], "authors": [] })
+    );
     let (status, _) = g.get(&format!("/v1/events/{}", root.id)).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 

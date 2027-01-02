@@ -12,6 +12,7 @@ import { call } from "./error.ts";
 import initWasm, * as wasm from "./generated/social_core.js";
 
 export { CoreError } from "./error.ts";
+export { Evidence } from "./evidence.ts";
 export {
   AccountSecret,
   createDeviceKey,

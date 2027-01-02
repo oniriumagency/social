@@ -208,7 +208,6 @@ impl AccountSecret {
     }
 
     /// Firma de la cuenta sobre el `id` de una entrada de la lista.
-    #[cfg(feature = "membership")]
     pub(crate) fn sign_entry(&self, id: &[u8; 32]) -> Result<[u8; 64], AccountError> {
         Ok(self.root()?.sign(id).to_bytes())
     }

@@ -76,7 +76,9 @@ pub async fn post_event(
 
     // Paso 8. Se cuenta antes de guardar: así dos a la vez no pasan del tope.
     let now = (state.clock)();
-    let action = Action::of(event.kind());
+    // Lo que firma el registro no gasta el cupo de la cuenta.
+    let by_registry = state.keys.registry.contains(event.signer());
+    let action = Action::of(event.kind()).filter(|_| !by_registry);
     if let Some(action) = action
         && let Err(err) = state.limiter.take(event.account(), action, level, now)
     {

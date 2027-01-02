@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use social_core::list::{Group, INVITE_PERIOD, INVITE_SLOTS, ListContext};
+use social_core::list::{Group, INVITE_PERIOD, INVITE_SLOTS};
 use social_core::{
     Invite, InviteCode, Json, account_wait, check_confirmed_account, check_confirmed_enrollment,
     check_offered_cut,
@@ -12,41 +12,14 @@ use social_core::{
 use wasm_bindgen::prelude::*;
 
 use crate::account::{AccountSecret, key, seconds, to_js, with_text};
-
-/// Las llaves que trae la app: las de los testigos y la que firma las primeras invitaciones.
-struct Keys {
-    witnesses: Vec<[u8; 32]>,
-    invite_root: [u8; 32],
-}
+use crate::evidence::Keys;
 
 impl Keys {
-    /// Para comprobar cortes y cuentas, que no llevan firmas de la llave de arranque. Con
-    /// ceros, que no son una llave válida, cualquier firma suya se rechaza.
-    fn witnesses(keys: &[String]) -> Result<Self, JsError> {
-        Ok(Self {
-            witnesses: keys.iter().map(|k| key(k)).collect::<Result<_, _>>()?,
-            invite_root: [0; 32],
-        })
-    }
-
     fn with_root(keys: &[String], invite_root: &str) -> Result<Self, JsError> {
         Ok(Self {
             invite_root: key(invite_root)?,
             ..Self::witnesses(keys)?
         })
-    }
-}
-
-impl ListContext for Keys {
-    fn invite_root_key(&self) -> [u8; 32] {
-        self.invite_root
-    }
-    // Solo firma una clase que la app no recibe.
-    fn emergency_key(&self) -> [u8; 32] {
-        [0; 32]
-    }
-    fn witness_set(&self, number: i64) -> Option<Vec<[u8; 32]>> {
-        (number == 1).then(|| self.witnesses.clone())
     }
 }
 

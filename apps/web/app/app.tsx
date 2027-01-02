@@ -28,7 +28,7 @@ interface Device {
 function open(): Device {
   const { hostname, origin } = window.location;
   const keys = network(hostname);
-  const gateway = createGatewayClient({ baseUrl: origin });
+  const gateway = createGatewayClient({ baseUrl: origin, witnesses: keys?.witnesses ?? [] });
   return {
     locale: pickLocale(navigator.languages),
     theme: loadTheme(),

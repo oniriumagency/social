@@ -56,9 +56,23 @@ async fn connect(file: &[u8]) -> TcpStream {
 }
 
 async fn ask(stream: &mut TcpStream, account: u32, at: i64) -> u8 {
-    let question = [&pk(account)[..], &at.to_be_bytes()].concat();
+    let question = [&pk(account)[..], &at.to_be_bytes(), &[0]].concat();
     stream.write_all(&question).await.unwrap();
     stream.read_u8().await.unwrap()
+}
+
+/// El nivel y las entradas que lo demuestran.
+async fn ask_proof(stream: &mut TcpStream, account: u32, at: i64) -> (u8, Vec<Vec<u8>>) {
+    let question = [&pk(account)[..], &at.to_be_bytes(), &[1]].concat();
+    stream.write_all(&question).await.unwrap();
+    let level = stream.read_u8().await.unwrap();
+    let mut entries = Vec::new();
+    for _ in 0..stream.read_u32().await.unwrap() {
+        let mut entry = vec![0; stream.read_u32().await.unwrap() as usize];
+        stream.read_exact(&mut entry).await.unwrap();
+        entries.push(entry);
+    }
+    (level, entries)
 }
 
 #[sqlx::test]
@@ -83,8 +97,17 @@ async fn the_gateway_learns_the_level_and_nothing_else(pool: PgPool) {
     assert_eq!(ask(&mut stream, ALICE, from + ACCOUNT_VALIDITY).await, 0);
     // No la conoce.
     assert_eq!(ask(&mut stream, BOB, from).await, 0);
+
+    // Las entradas bastan para que otro llegue al mismo nivel, y van sin la prueba.
+    let (level, entries) = ask_proof(&mut stream, ALICE, from).await;
+    assert_eq!((level, entries.len()), (2, 1));
+    assert!(!String::from_utf8_lossy(&entries[0]).contains("\"proof\""));
+    assert_eq!(proven(&entries, ALICE, from), Some(2));
+    assert_eq!(ask_proof(&mut stream, BOB, from).await, (0, vec![]));
+
     // «No sé» no es «no tiene».
     pool.close().await;
+    assert_eq!(ask_proof(&mut stream, ALICE, from).await, (255, vec![]));
     assert_eq!(ask(&mut stream, ALICE, from).await, 255);
 }
 

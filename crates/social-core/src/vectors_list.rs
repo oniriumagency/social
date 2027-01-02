@@ -21,7 +21,7 @@ use crate::list::{
     level_at, witness_message,
 };
 use crate::vectors::SuiteReport;
-use crate::{CoreError, ErrorCode, Json, UnsignedEvent};
+use crate::{AccountError, AccountSecret, CoreError, ErrorCode, Json, UnsignedEvent};
 
 /// Hora fija de referencia de los vectores.
 pub(crate) const M0: i64 = 82_871 * MARK;
@@ -303,6 +303,28 @@ pub fn vector_context() -> MemoryListContext {
             .into_iter()
             .collect(),
     }
+}
+
+/// Cuenta de prueba en la lista: la entrada de `secret`, sin la prueba de pertenencia y con la
+/// firma del testigo inventado del conjunto 1 de [`vector_context`]. `valid_from` es una hora
+/// fija. Nadie fuera de las pruebas confía en ese testigo.
+///
+/// # Errors
+/// Los de la firma. Una hora que no es fija da una entrada que no se admite.
+pub fn test_listing(
+    secret: &AccountSecret,
+    level: i64,
+    valid_from: i64,
+) -> Result<Vec<u8>, AccountError> {
+    let body = account_body(level, valid_from.div_euclid(EPOCH), valid_from);
+    let body = with(&body, "account", Some(hx(&secret.account()?)));
+    let signature = secret.sign_entry(&entry_id("account", &body))?;
+    let entry = with(
+        &entry("account", &body, &[]),
+        "sigs",
+        Some(Json::Array(vec![hx(&signature)])),
+    );
+    Ok(confirm(&entry, 1, &WITNESSES[..1]).to_canonical_vec())
 }
 
 fn context_json(ctx: &MemoryListContext) -> Json {

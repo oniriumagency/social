@@ -30,7 +30,7 @@ const page = `<!doctype html><meta charset="utf-8"><title>lista</title>
   window.invitations = (now, keys) => createInvitations({ ...node(now), ...keys });
   window.zones = (crowded) =>
     createZoneFinder({ baseUrl: location.origin, crowded: async () => crowded });
-  window.gateway = createGatewayClient({ baseUrl: location.origin });
+  window.gateway = createGatewayClient({ baseUrl: location.origin, witnesses: [] });
   window.prepareImage = prepareImage;
   window.loadMembership = loadMembership;
 </script>`;

@@ -12,7 +12,7 @@ const days = Number(new URLSearchParams(location.search).get("days") ?? 0);
 const now = () => Math.floor(Date.now() / 1000) + days * 86_400;
 
 const services = {
-  gateway: createGatewayClient({ baseUrl: location.origin }),
+  gateway: createGatewayClient({ baseUrl: location.origin, witnesses: [] }),
   keyring: createKeyring({ store: browserKeyStore("social-moderation"), now }),
 };
 

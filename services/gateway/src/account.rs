@@ -14,7 +14,7 @@ use crate::auth;
 use crate::db::DbError;
 use crate::error::{ApiCode, ApiError, ErrorBody};
 use crate::feed::{Cursor, MAX_PAGE_BYTES, PageQuery, Row, cut, text};
-use crate::levels;
+use crate::proofs::{Proofs, proofs, proofs_and_level};
 use crate::state::AppState;
 
 /// De lo propio, cuánto se da de cada tipo.
@@ -38,6 +38,8 @@ pub struct Account {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub suspended: Option<String>,
+    /// Con qué comprobar quién firma el perfil y el nivel de ahora.
+    pub proofs: Proofs,
 }
 
 /// Una página de lo que publican unas cuentas, de lo más nuevo a lo más viejo.
@@ -52,6 +54,8 @@ pub struct TimelinePage {
     pub posts: Vec<PostInfo>,
     /// Los `account.profile` de sus autores. Puede faltar alguno: no tiene, o no cabía.
     pub authors: Vec<String>,
+    /// Con qué comprobar quién firma todo lo anterior y con qué nivel.
+    pub proofs: Proofs,
     /// Con qué pedir la página siguiente. Ausente si no hay más.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
@@ -112,30 +116,24 @@ pub async fn get_account(
     Path(account): Path<String>,
 ) -> Result<Json<Account>, ApiError> {
     let account = key(&account)?;
+    let at = (state.clock)();
     let found = sqlx::query!(
         r#"SELECT (SELECT e.raw FROM profiles f JOIN events e ON e.id = f.event_id
                    WHERE f.account = $1) AS profile,
+                  (SELECT event_id FROM profiles WHERE account = $1) AS profile_id,
                   (SELECT count(*) FROM follows WHERE followee = $1 AND following) AS "followers!",
                   (SELECT e.raw FROM moderation m JOIN events e ON e.id = m.event_id
                    WHERE m.target = $1 AND m.action = 'suspend' AND m.until > $2) AS suspended,
                   EXISTS (SELECT 1 FROM events WHERE account = $1) AS "known!""#,
         &account[..],
-        (state.clock)()
+        at
     )
     .fetch_one(&state.pool)
     .await
     .map_err(|e| failed(&DbError::from_sqlx("E_DB", &e)))?;
-    let level = match &state.levels {
-        Some(file) => levels::level(file, &account, (state.clock)()).await.ok(),
-        None => None,
-    }
-    // Sin la lista no se sabe si tiene nivel: decir que no lo tiene sería mentir.
-    .ok_or_else(|| {
-        ApiError::new(
-            ApiCode::LevelUnavailable,
-            "no se pudo consultar el nivel de la cuenta",
-        )
-    })?;
+    // Sin la lista no se sabe si tiene nivel: decir que no lo tiene sería mentir, y falla.
+    let ids: Vec<Vec<u8>> = found.profile_id.into_iter().collect();
+    let (proofs, level) = proofs_and_level(&state, &ids, Some((account, at))).await?;
     if !found.known && level.is_none() {
         return Err(missing());
     }
@@ -146,6 +144,7 @@ pub async fn get_account(
         level,
         followers: found.followers,
         suspended: suspended.map_err(|e| failed(&e))?,
+        proofs,
     }))
 }
 
@@ -162,6 +161,7 @@ pub async fn get_account(
         (status = 400, description = "La petición no se entiende", body = ErrorBody),
         (status = 404, description = "No es una llave", body = ErrorBody),
         (status = 500, description = "Fallo interno", body = ErrorBody),
+        (status = 503, description = "No se pudo consultar el nivel; vale reintentar", body = ErrorBody),
     )
 )]
 pub async fn get_account_events(
@@ -171,10 +171,9 @@ pub async fn get_account_events(
 ) -> Result<Json<TimelinePage>, ApiError> {
     let account = key(&account)?;
     let (after, limit) = PageQuery::read(query)?;
-    timeline(&state.pool, &[account.to_vec()], after, limit)
+    timeline(&state, &[account.to_vec()], after, limit)
         .await
         .map(Json)
-        .map_err(|e| failed(&e))
 }
 
 /// Los permisos de los dispositivos de una cuenta, para comprobar quién firma por ella.
@@ -248,11 +247,10 @@ pub async fn get_following_feed(
 ) -> Result<Json<TimelinePage>, ApiError> {
     let owner = auth::owner(&state, &headers, auth::READ_FOLLOWING_FEED).await?;
     let (after, limit) = PageQuery::read(query)?;
-    let page = async {
-        let followed = followed(&state.pool, &owner).await?;
-        timeline(&state.pool, &followed, after, limit).await
-    };
-    page.await.map(Json).map_err(|e| failed(&e))
+    let followed = followed(&state.pool, &owner)
+        .await
+        .map_err(|e| failed(&e))?;
+    timeline(&state, &followed, after, limit).await.map(Json)
 }
 
 /// A quién sigue quien lo pide. Nadie más puede leerlo.
@@ -353,13 +351,28 @@ async fn followed(pool: &PgPool, owner: &[u8; 32]) -> Result<Vec<Vec<u8>>, DbErr
     .map_err(|e| DbError::from_sqlx("E_DB", &e))
 }
 
-/// Una página de lo que publican `accounts`. Se resuelve al leer (`docs/06` §9).
+/// Una página de lo que publican `accounts`, con sus comprobantes.
 async fn timeline(
+    state: &AppState,
+    accounts: &[Vec<u8>],
+    after: Cursor,
+    limit: u8,
+) -> Result<TimelinePage, ApiError> {
+    let (mut page, ids) = published(&state.pool, accounts, after, limit)
+        .await
+        .map_err(|e| failed(&e))?;
+    page.proofs = proofs(state, &ids).await?;
+    Ok(page)
+}
+
+/// Lo que publican `accounts`, todavía sin comprobantes, y los eventos que lleva. Se resuelve al
+/// leer (`docs/06` §9).
+async fn published(
     pool: &PgPool,
     accounts: &[Vec<u8>],
     after: Cursor,
     limit: u8,
-) -> Result<TimelinePage, DbError> {
+) -> Result<(TimelinePage, Vec<Vec<u8>>), DbError> {
     let db = |e: sqlx::Error| DbError::from_sqlx("E_DB", &e);
     // De cada cuenta, lo más nuevo que pueda entrar en la página; de todo eso, lo más nuevo.
     let found = sqlx::query!(
@@ -417,7 +430,7 @@ async fn timeline(
         .collect();
     ids.extend(reposted.keys().cloned());
     let (posts, authors) = about(pool, &ids).await?;
-    Ok(TimelinePage {
+    let page = TimelinePage {
         events: rows
             .into_iter()
             .map(|r| text(r.raw))
@@ -425,8 +438,10 @@ async fn timeline(
         reposted: reposted.into_values().map(text).collect::<Result<_, _>>()?,
         posts,
         authors,
+        proofs: Proofs::default(),
         next,
-    })
+    };
+    Ok((page, ids))
 }
 
 /// Una llave o un identificador en hexadecimal.

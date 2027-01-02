@@ -8,9 +8,12 @@
 //! estable (`E_...`), seguido de dos puntos y el detalle.
 
 mod account;
+mod evidence;
 mod image;
 #[cfg(feature = "membership")]
 mod join;
+#[cfg(feature = "testing")]
+mod testing;
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
 mod web;
 mod zones;

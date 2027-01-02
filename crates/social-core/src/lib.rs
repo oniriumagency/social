@@ -13,6 +13,7 @@
 mod account;
 mod error;
 mod event;
+mod evidence;
 mod hexfmt;
 mod invite;
 #[cfg(feature = "membership")]
@@ -36,6 +37,7 @@ pub use error::{CoreError, ErrorCode};
 pub use event::{
     ENVELOPE_FIELDS, Event, MAX_EVENT_BYTES, MAX_TAGS, PROTOCOL_VERSION, Tag, UnsignedEvent,
 };
+pub use evidence::{Evidence, without_proof};
 pub use hexfmt::{decode_key, encode_key};
 pub use invite::{Invite, InviteCode, Offer, PARCEL_LEN, offer_from_root};
 #[cfg(feature = "membership")]

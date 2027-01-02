@@ -1,4 +1,4 @@
-import { eventId, initCore, verifyEnvelope } from "@social/core";
+import { CoreError, eventId, Evidence, initCore, verifyEnvelope } from "@social/core";
 import { checkImage } from "@social/core/images";
 
 import { invalidResponse } from "./errors.ts";
@@ -16,10 +16,11 @@ import { readProfile, type Profile } from "./profiles.ts";
 /** Datos de la pasarela. */
 export type Info = components["schemas"]["Info"];
 
-/** Lo que la pasarela cuenta de una publicación. No va firmado. */
+/** Lo que se sabe de una publicación. */
 export interface PostInfo {
-  /** Nivel de la cuenta cuando la publicó. */
+  /** Nivel de la cuenta cuando la publicó, según los testigos de la lista. */
   level: 1 | 2 | 3;
+  // Lo demás lo cuenta la pasarela, y no va firmado.
   replies: number;
   reposts: number;
   likes: number;
@@ -53,11 +54,11 @@ export interface Mine {
   reposts: readonly { id: string; target: string }[];
 }
 
-/** Lo que se cuenta de una cuenta. Solo su perfil va firmado. */
+/** Lo que se cuenta de una cuenta. Los seguidores los cuenta la pasarela. */
 export interface AccountInfo {
   /** Falta si no ha escrito ninguno. */
   profile: Profile | undefined;
-  /** Falta si hoy no tiene ninguno vigente. */
+  /** El que le da hoy la lista. Falta si no tiene ninguno vigente. */
   level: 1 | 2 | 3 | undefined;
   followers: number;
   /** La suspensión que tiene ahora, si tiene. */
@@ -137,6 +138,8 @@ export interface Published {
 export interface GatewayOptions {
   /** Dirección de la pasarela. Con `https`, salvo en este mismo equipo. */
   baseUrl: string;
+  /** Llaves públicas de los testigos de la lista que trae la app (ADR-065). */
+  witnesses: readonly string[];
   /** Lo que se espera por una respuesta, en milisegundos. */
   timeoutMs?: number;
 }
@@ -144,7 +147,7 @@ export interface GatewayOptions {
 export interface GatewayClient {
   readonly baseUrl: string;
   info(signal?: AbortSignal): Promise<Info>;
-  /** Un evento, con la firma ya comprobada. */
+  /** Un evento, con la firma ya comprobada, pero no quién firma por la cuenta ni su nivel. */
   event(id: string, signal?: AbortSignal): Promise<SignedEvent>;
   /** Publicaciones de una zona, de cualquier nivel. */
   feed(zone: string, options?: FeedOptions, signal?: AbortSignal): Promise<FeedPage>;
@@ -202,7 +205,7 @@ export interface GatewayClient {
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 /** Ninguna respuesta de hoy se acerca. Evita que una pasarela llene la memoria. */
-const MAX_RESPONSE_BYTES = 1024 * 1024;
+const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 /** Una imagen de 5 MB con una conexión lenta. */
 const IMAGE_TIMEOUT_MS = 120_000;
 /** Un permiso dura 90 días: nadie llega a tantos sin querer. */
@@ -220,6 +223,37 @@ export function createGatewayClient(options: GatewayOptions): GatewayClient {
     timeoutMs: options.timeoutMs ?? IMAGE_TIMEOUT_MS,
     maxResponseBytes: MAX_IMAGE_BYTES,
   });
+
+  /**
+   * Lee una respuesta con sus comprobantes. Los que no valen se pasan por alto: lo que dependa
+   * de ellos no se enseñará.
+   */
+  async function proven<T>(proofs: unknown, read: (evidence: Evidence) => Promise<T>): Promise<T> {
+    if (!isRecord(proofs)) throw invalidResponse();
+    const { grants, entries } = proofs;
+    if (!isStrings(grants) || !isStrings(entries)) throw invalidResponse();
+    await initCore();
+    const evidence = new Evidence(options.witnesses);
+    try {
+      for (const grant of grants) holds(() => evidence.addGrant(encoder.encode(grant)));
+      for (const entry of entries) holds(() => evidence.addEntry(encoder.encode(entry)));
+      return await read(evidence);
+    } finally {
+      evidence.free();
+    }
+  }
+
+  async function receiveTimeline(page: unknown): Promise<TimelinePage> {
+    if (!isPage(page)) throw invalidResponse();
+    const { events: sent, reposted: cited } = page;
+    if (!isStrings(sent) || !isStrings(cited)) throw invalidResponse();
+    return proven(page["proofs"], async (evidence) => {
+      const events = await receiveAll(sent, ["post.create", "post.repost"], evidence);
+      const reposted = await receiveAll(cited, ["post.create"], evidence);
+      const around = await surroundings(page, [...events, ...reposted], evidence);
+      return { events, reposted, ...around, ...nextOf(page) };
+    });
+  }
 
   /** La cabecera con el permiso de una petición. */
   async function permit(sign: Keyring["sign"], at: number, purpose: string, nonce: string) {
@@ -267,9 +301,13 @@ export function createGatewayClient(options: GatewayOptions): GatewayClient {
       const query = pageQuery(options, { zone });
       const answer = await call(`${path}?${query.toString()}`, {}, signal);
       const page = parseJson(answer.bytes);
-      if (!isPage(page) || !isStrings(page["events"])) throw invalidResponse();
-      const events = await receiveAll(page["events"], ["post.create"]);
-      return { events, ...(await surroundings(page)), ...nextOf(page) };
+      if (!isPage(page)) throw invalidResponse();
+      const { events: sent } = page;
+      if (!isStrings(sent)) throw invalidResponse();
+      return proven(page["proofs"], async (evidence) => {
+        const events = await receiveAll(sent, ["post.create"], evidence);
+        return { events, ...(await surroundings(page, events, evidence)), ...nextOf(page) };
+      });
     },
 
     async thread(id, options = {}, signal) {
@@ -281,14 +319,20 @@ export function createGatewayClient(options: GatewayOptions): GatewayClient {
       const { path: above, replies, deleted, moderated } = page;
       if (!isStrings(above) || !isStrings(replies)) throw invalidResponse();
       if (!isStrings(deleted) || !isStrings(moderated)) throw invalidResponse();
-      return {
-        path: await receiveAll(above, ["post.create"]),
-        replies: await receiveAll(replies, ["post.create"]),
-        deleted: await receiveAll(deleted, ["post.delete"]),
-        moderated: await Promise.all(moderated.map(receiveModAction)),
-        ...(await surroundings(page)),
-        ...nextOf(page),
-      };
+      return proven(page["proofs"], async (evidence) => {
+        const posts = ["post.create"];
+        const shown = {
+          path: await receiveAll(above, posts, evidence),
+          replies: await receiveAll(replies, posts, evidence),
+        };
+        return {
+          ...shown,
+          deleted: await receiveAll(deleted, ["post.delete"], evidence),
+          moderated: await Promise.all(moderated.map(receiveModAction)),
+          ...(await surroundings(page, [...shown.path, ...shown.replies], evidence)),
+          ...nextOf(page),
+        };
+      });
     },
 
     async account(id, signal) {
@@ -296,16 +340,18 @@ export function createGatewayClient(options: GatewayOptions): GatewayClient {
       const url = path.replace("{account}", encodeURIComponent(id));
       const about = parseJson((await call(url, {}, signal)).bytes);
       if (!isRecord(about)) throw invalidResponse();
-      const { profile, level, followers, suspended: raw } = about;
-      if (level !== undefined && !isLevel(level)) throw invalidResponse();
+      const { profile: raw, followers, suspended: stopped } = about;
       if (!isCount(followers)) throw invalidResponse();
-      const suspended = raw === undefined ? undefined : await receiveModAction(raw);
+      const suspended = stopped === undefined ? undefined : await receiveModAction(stopped);
       if (suspended !== undefined && (suspended.action !== "suspend" || suspended.target !== id)) {
         throw invalidResponse();
       }
-      if (profile === undefined) return { profile, level, followers, suspended };
-      const event = await receiveProfile(profile, id);
-      return { profile: readProfile(event), level, followers, suspended };
+      const event = raw === undefined ? undefined : await receiveProfile(raw, id);
+      return proven(about["proofs"], async (evidence) => {
+        const profile = event && isProven(event, evidence) ? readProfile(event) : undefined;
+        const level = evidence.level(id, Math.floor(Date.now() / 1000));
+        return Promise.resolve({ profile, level, followers, suspended });
+      });
     },
 
     async accountEvents(id, options = {}, signal) {
@@ -443,6 +489,24 @@ function mediaPath(cid: string): string {
   return path.replace("{cid}", encodeURIComponent(cid));
 }
 
+const encoder = new TextEncoder();
+
+/** Si `step` no lo rechaza el núcleo. */
+function holds(step: () => void): boolean {
+  try {
+    step();
+    return true;
+  } catch (err) {
+    if (err instanceof CoreError) return false;
+    throw err;
+  }
+}
+
+/** Si el dispositivo que lo firma tenía permiso y la cuenta, nivel. */
+const isProven = (event: SignedEvent, evidence: Evidence): boolean =>
+  // El núcleo vuelve a leerlo entero: el orden de los campos da igual.
+  holds(() => evidence.check(encoder.encode(JSON.stringify(event))));
+
 function isStrings(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((v) => typeof v === "string");
 }
@@ -470,26 +534,18 @@ function isPage(value: unknown): value is Page {
 
 const nextOf = ({ next }: Page) => (next === undefined ? {} : { next });
 
-async function receiveTimeline(page: unknown): Promise<TimelinePage> {
-  if (!isPage(page)) throw invalidResponse();
-  const { events, reposted } = page;
-  if (!isStrings(events) || !isStrings(reposted)) throw invalidResponse();
-  return {
-    events: await receiveAll(events, ["post.create", "post.repost"]),
-    reposted: await receiveAll(reposted, ["post.create"]),
-    ...(await surroundings(page)),
-    ...nextOf(page),
-  };
-}
-
+/**
+ * Con `evidence`, solo los que demuestra: una firma falsa es un engaño y falla todo, pero a lo
+ * auténtico puede faltarle un comprobante, y basta con no enseñarlo.
+ */
 async function receiveAll(
   events: readonly string[],
   kinds: readonly string[],
+  evidence?: Evidence,
 ): Promise<SignedEvent[]> {
-  const encoder = new TextEncoder();
   const received = await Promise.all(events.map((e) => receiveEvent(encoder.encode(e))));
   if (received.some((e) => !kinds.includes(e.kind))) throw invalidResponse();
-  return received;
+  return evidence ? received.filter((event) => isProven(event, evidence)) : received;
 }
 
 async function receiveOne(event: unknown, kind: string): Promise<SignedEvent> {
@@ -551,25 +607,33 @@ async function receiveInForce(value: unknown): Promise<InForce> {
   return { action, post: post === undefined ? undefined : await receivePost(post, action.target) };
 }
 
-async function surroundings({ posts, authors }: Page): Promise<Surroundings> {
-  const profiles = (await receiveAll(authors, ["account.profile"]))
+async function surroundings(
+  { posts, authors }: Page,
+  shown: readonly SignedEvent[],
+  evidence: Evidence,
+): Promise<Surroundings> {
+  const counts = new Map(posts.map(readCounts));
+  const info = shown.flatMap((event): [string, PostInfo][] => {
+    const counted = counts.get(event.id);
+    const level = evidence.level(event.account, event.created_at);
+    return counted && level ? [[event.id, { ...counted, level }]] : [];
+  });
+  const profiles = (await receiveAll(authors, ["account.profile"], evidence))
     .map(readProfile)
     .filter((profile) => profile !== undefined);
   return {
-    info: new Map(posts.map(readInfo)),
+    info: new Map(info),
     authors: new Map(profiles.map((profile) => [profile.account, profile])),
   };
 }
 
-function readInfo(value: unknown): [string, PostInfo] {
+function readCounts(value: unknown): [string, Omit<PostInfo, "level">] {
   if (!isRecord(value)) throw invalidResponse();
-  const { id, level, replies, reposts, likes } = value;
-  if (typeof id !== "string" || !isLevel(level)) throw invalidResponse();
+  const { id, replies, reposts, likes } = value;
+  if (typeof id !== "string") throw invalidResponse();
   if (!isCount(replies) || !isCount(reposts) || !isCount(likes)) throw invalidResponse();
-  return [id, { level, replies, reposts, likes }];
+  return [id, { replies, reposts, likes }];
 }
-
-const isLevel = (value: unknown): value is 1 | 2 | 3 => value === 1 || value === 2 || value === 3;
 
 function isCount(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;

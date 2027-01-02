@@ -15,7 +15,7 @@ use social_gateway::{AppState, Keys, app, feed};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
-use common::{THEIRS, key_for, list_service, load_zones, post, suite, zone_post};
+use common::{THEIRS, key_for, list_service, load_zones, post, suite, without_proofs, zone_post};
 
 const DAY: i64 = 86_400;
 
@@ -103,7 +103,7 @@ async fn a_post_reaches_the_feed_of_its_zone_and_of_all_that_contain_it(pool: Pg
     for zone in ["z_00000000000c", "z_00000000000a"] {
         let (_, page) = get(&state, &format!("/v1/feed?zone={zone}")).await;
         let empty = json!({ "events": [], "posts": [], "authors": [] });
-        assert_eq!(page, empty, "{zone}");
+        assert_eq!(without_proofs(page), empty, "{zone}");
     }
     let row: (String, String, String, i16) =
         sqlx::query_as("SELECT zone_id, zone_mode, lang, level FROM posts")
@@ -169,8 +169,7 @@ async fn a_post_in_an_unknown_zone_is_not_stored(pool: PgPool) {
 /// publicaciones sean del mismo segundo, y cruzando el cambio de mes.
 #[sqlx::test]
 async fn pages_follow_each_other_without_gaps(pool: PgPool) {
-    load_zones(&pool).await;
-    let state = AppState::new(pool.clone(), Keys::default());
+    let (state, _, _) = author(&pool).await;
     let mut expected = Vec::new();
     for n in 0..23_u32 {
         // De a tres por instante, a lo largo de 35 días.
@@ -201,8 +200,7 @@ async fn pages_follow_each_other_without_gaps(pool: PgPool) {
 /// Unas publicaciones enormes acortan la página, no la hacen fallar.
 #[sqlx::test]
 async fn a_page_has_a_maximum_size(pool: PgPool) {
-    load_zones(&pool).await;
-    let state = AppState::new(pool.clone(), Keys::default());
+    let (state, _, _) = author(&pool).await;
     let huge = vec![b'"'; MAX_EVENT_BYTES];
     for n in 0..20 {
         seed(&pool, n, ZONE, T0, &huge).await;
