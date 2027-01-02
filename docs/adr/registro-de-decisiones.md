@@ -1171,7 +1171,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 
 ## ADR-065. La app comprueba el permiso y el nivel con lo que trae cada página
 
-- **Fecha y estado.** 2027-01-02. El responsable aprobó ese día el plan. Se acepta al fusionar. Tarea relacionada: F1-T22, parte 2. Completa ADR-057 y ADR-058.
+- **Fecha y estado.** 2027-01-02. El responsable aprobó ese día el plan. Se aceptó al fusionar el PR #73. Tarea relacionada: F1-T22, parte 2. Completa ADR-057 y ADR-058.
 - **Contexto.** La app comprobaba la firma de cada evento, pero le creía a la pasarela que ese dispositivo tenía permiso de la cuenta y qué nivel tenía la persona. I-9 pide que el cliente no confíe en el servidor.
 - **Decisión.**
   1. **Cada página trae los comprobantes** (`proofs`): los `device.grant` que usaron los firmantes y las entradas de la lista pública que dan el nivel, con la firma de los testigos.
