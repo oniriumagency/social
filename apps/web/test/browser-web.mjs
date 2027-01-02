@@ -93,10 +93,13 @@ const env = {
 const built = spawnSync(process.execPath, [script, "build"], { env, encoding: "utf8" });
 assert.equal(built.status, 0, built.stdout + built.stderr);
 
-const server = spawn(process.execPath, [script, "start", "-p", "0"], { env });
-const stopped = new Promise((resolve) => server.once("exit", resolve));
-let browser;
-try {
+const servers = [];
+/** Arranca la web y da su dirección. */
+async function start(extra = {}) {
+  const server = spawn(process.execPath, [script, "start", "-p", "0"], {
+    env: { ...env, ...extra },
+  });
+  servers.push([server, new Promise((resolve) => server.once("exit", resolve))]);
   const port = await new Promise((resolve, reject) => {
     let output = "";
     server.stdout.on("data", (data) => {
@@ -106,7 +109,11 @@ try {
     });
     server.once("exit", () => reject(new Error(output)));
   });
-  const origin = `http://localhost:${port}`;
+  return `http://localhost:${port}`;
+}
+let browser;
+try {
+  const origin = await start();
 
   browser = await chromium.launch();
   const context = await browser.newContext({ locale: "es" });
@@ -326,17 +333,23 @@ try {
     .getByRole("img", { name: /^Foto/ })
     .evaluate(async (image) => (await image.decode(), image.naturalWidth));
   assert.equal(sizes, 1);
-  // El servidor pide por cuenta de quien lee, para el límite de frecuencia.
-  assert.ok(
-    fake.asked.every(([, address]) => /127\.0\.0\.1|::1/.test(address)),
-    "sin dirección",
-  );
+  // La dirección de quien lee solo se pasa si un intermediario propio la escribe.
+  const asker = { headers: { "X-Forwarded-For": "203.0.113.7" } };
+  await page.request.get(thread, asker);
+  assert.ok(fake.asked.length > 0);
+  assert.ok(fake.asked.every(([, address]) => address === undefined));
+  const proxied = await start({ SOCIAL_WEB_BEHIND_PROXY: "true" });
+  fake.asked.length = 0;
+  await page.request.get(thread.replace(origin, proxied), asker);
+  assert.ok(fake.asked.length > 0);
+  assert.ok(fake.asked.every(([, address]) => address?.includes("203.0.113.7")));
   const status = async (path, headers = {}) =>
     (await page.request.get(origin + path, { headers })).status();
   for (const path of [`/p/${"0".repeat(64)}`, "/p/nada", "/u/nada", `/u/${leo.account}`]) {
     assert.equal(await status(path), 404, path);
   }
-  assert.equal(await status(`/foto/${pixel.cid}`), 200);
+  const served = await page.request.get(`${origin}/foto/${pixel.cid}`);
+  assert.deepEqual([served.status(), served.headers()["x-robots-tag"]], [200, "noindex"]);
   assert.equal(await status("/foto/nada"), 404);
   const english = await page.request.get(thread, { headers: { "Accept-Language": "en-US,en" } });
   assert.match(await english.text(), /<html lang="en"[^]*Open in Social/);
@@ -371,7 +384,7 @@ try {
   console.log("✔ fuera de este equipo está cerrada");
 } finally {
   await browser?.close();
-  server.kill();
+  for (const [server] of servers) server.kill();
   gateway.close();
-  await stopped;
+  await Promise.all(servers.map(([, stopped]) => stopped));
 }

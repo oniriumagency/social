@@ -13,6 +13,9 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
 const TIMEOUT: Duration = Duration::from_secs(2);
+/// Más tiempo por cada pregunta: el servicio las contesta una tras otra. Cada una tarda cerca de
+/// 1 ms.
+const TIMEOUT_PER_QUESTION: Duration = Duration::from_millis(20);
 /// Puerto (2), clave de la pasarela (32) y clave del servicio (32).
 const FILE_LEN: usize = 66;
 /// Lo que demuestra un nivel, como mucho: la entrada de la cuenta y sus cambios de llave.
@@ -85,7 +88,9 @@ async fn ask(file: &Path, questions: &[Question], with_proof: bool) -> io::Resul
         let ((), answers) = tokio::try_join!(async { write.write_all(&said).await }, listen)?;
         Ok(answers)
     };
-    tokio::time::timeout(TIMEOUT, talk).await?
+    let questions = u32::try_from(questions.len()).unwrap_or(u32::MAX);
+    let limit = TIMEOUT.saturating_add(TIMEOUT_PER_QUESTION.saturating_mul(questions));
+    tokio::time::timeout(limit, talk).await?
 }
 
 async fn read_entries(read: &mut (impl AsyncReadExt + Unpin)) -> io::Result<Vec<Vec<u8>>> {

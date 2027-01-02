@@ -13,7 +13,11 @@ export async function GET(
     const photo = await gateway.image((await params).cid);
     return new Response(photo, {
       // Poco tiempo: si se borra o se bloquea, deja de verse pronto.
-      headers: { "Content-Type": photo.type, "Cache-Control": "private, max-age=300" },
+      headers: {
+        "Content-Type": photo.type,
+        "Cache-Control": "private, max-age=300",
+        "X-Robots-Tag": "noindex",
+      },
     });
   } catch (err) {
     if (!(err instanceof GatewayError)) throw err;

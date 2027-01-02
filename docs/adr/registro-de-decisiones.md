@@ -1198,10 +1198,10 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
   3. **Las fotos pasan por `/foto/{cid}`,** que las compara con su identificador antes de entregarlas. El navegador las guarda cinco minutos, para que lo borrado deje de verse pronto.
   4. **Fuera de los buscadores** (`noindex`): sus copias seguirían ahí después de borrar. Se puede cambiar más adelante.
   5. **La app copia el enlace** de una conversación o de un perfil.
-  6. **El servidor pasa a la pasarela la dirección de quien pide** (`X-Forwarded-For`), para que leer por aquí tenga el mismo límite de frecuencia (ADR-063). No la guarda ni la escribe.
+  6. **El servidor pasa a la pasarela la dirección de quien pide** (`X-Forwarded-For`), para que leer por aquí tenga el mismo límite de frecuencia (ADR-063). Solo lo hace con `SOCIAL_WEB_BEHIND_PROXY=true`, es decir, con un intermediario propio delante: sin él, la dirección la inventaría quien pide. No la guarda ni la escribe.
 - **Descartado.** Una versión de la app que funcione sin cuenta: descarga todo para leer un enlace y no sirve sin JavaScript. Enseñar los feeds de zona sin cuenta: no hace falta para compartir un enlace; se decide después de la alfa.
 - **Consecuencias.**
   - Quien lee así confía en el servidor de la web: el navegador no comprueba nada. Para no confiar, está la app.
-  - El límite por dirección solo funciona si la pasarela tiene el equipo de la web en `SOCIAL_TRUSTED_PROXIES`, y si delante de la web hay un intermediario que escriba bien la cabecera. F1-T27 configura los dos.
+  - El límite por dirección solo funciona si la pasarela tiene el equipo de la web en `SOCIAL_TRUSTED_PROXIES`, y si delante de la web hay un intermediario que escriba bien la cabecera. Mientras tanto, las páginas públicas no tienen tope por dirección. F1-T27 configura los dos.
   - Hasta F1-T34 solo abren en el mismo equipo, como el resto de la web.
 - **Invariantes y amenazas.** I-4: la dirección solo pasa en memoria. I-6 y ADR-064: misma política de contenido. I-9: nada se enseña sin comprobar.

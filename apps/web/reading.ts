@@ -30,8 +30,9 @@ export async function requestLocale(): Promise<Locale> {
 
 /**
  * La pasarela, para las páginas que arma el servidor. Nada si esta versión no está conectada a
- * ninguna red. Lleva la dirección de quien pide, solo para el límite de frecuencia: no se
- * guarda ni se escribe en ningún registro (I-4).
+ * ninguna red. Con un intermediario propio delante (`SOCIAL_WEB_BEHIND_PROXY`), lleva la
+ * dirección de quien pide, solo para el límite de frecuencia: no se guarda ni se escribe en
+ * ningún registro (I-4). Sin él no lleva ninguna, porque la habría escrito quien pide.
  */
 export async function serverGateway(): Promise<GatewayClient | undefined> {
   const sent = await headers();
@@ -42,7 +43,10 @@ export async function serverGateway(): Promise<GatewayClient | undefined> {
   return createGatewayClient({
     baseUrl: process.env["SOCIAL_WEB_GATEWAY"] ?? "http://127.0.0.1:8080",
     witnesses: keys.witnesses,
-    forwardedFor: sent.get("x-forwarded-for") ?? undefined,
+    forwardedFor:
+      process.env["SOCIAL_WEB_BEHIND_PROXY"] === "true"
+        ? (sent.get("x-forwarded-for") ?? undefined)
+        : undefined,
   });
 }
 
