@@ -5,7 +5,7 @@
 - **Fase actual:** F1 — Core social (alfa cerrada por invitación). G0 aprobada el 2026-12-11 (`G0-informe.md`).
 - **Siguiente compuerta:** G1
 - **País del piloto:** Colombia. Ciudad: Bogotá (D-01, confirmada el 2026-11-24)
-- **Última actualización:** 2027-01-02 (F1-T14 en revisión)
+- **Última actualización:** 2027-01-02 (F1-T22, parte 1, en revisión)
 
 ## Estados
 
@@ -65,7 +65,7 @@
 | F1-T11 | Niveles altos por puntuación | pendiente | | | |
 | F1-T12 | Media v0 | hecha | Claude Code | [#60](https://github.com/oniriumagency/social/pull/60) (ADR-053) | 2026-12-30 |
 | F1-T13 | Tiempo real | pendiente | | | |
-| F1-T14 | Límites de frecuencia | en revisión | Claude Code | `tarea/F1-T14-limites` (ADR-063) | 2027-01-02 |
+| F1-T14 | Límites de frecuencia | hecha | Claude Code | PR #71 (ADR-063) | 2027-01-02 |
 | F1-T15 | Moderación v0 | hecha | Claude Code | PR #68 (ADR-060), PR #69 (ADR-061), PR #70 (ADR-062) | 2027-01-02 |
 | F1-T16 | Sistema de diseño | hecha | Claude Code | [#56](https://github.com/oniriumagency/social/pull/56) (ADR-049) | 2026-12-29 |
 | F1-T17 | Cliente de API y estado | hecha | Claude Code | [PR 44](https://github.com/oniriumagency/social/pull/44) | 2026-12-26 |
@@ -73,7 +73,7 @@
 | F1-T19 | Web: bienvenida | hecha. Falta probar la ubicación en Firefox y Safari | Claude Code | [#57](https://github.com/oniriumagency/social/pull/57) (ADR-050) | 2026-12-29 |
 | F1-T20 | Web: feed y composición | hecha | Claude Code | [#61](https://github.com/oniriumagency/social/pull/61) | 2026-12-30 |
 | F1-T21 | Web: hilo, perfil y social | hecha | Claude Code | PR #65, #66 y #67 (ADR-057 a 059) | 2026-12-31 |
-| F1-T22 | Web: endurecimiento | pendiente | | | |
+| F1-T22 | Web: endurecimiento | en revisión (parte 1, política de contenido y cabeceras; faltan el permiso y el nivel en la app, y las páginas públicas) | Claude Code | `tarea/F1-T22-web-segura` (ADR-064) | 2027-01-02 |
 | F1-T23 | Escritorio: cáscara Tauri | pendiente | | | |
 | F1-T24 | Observabilidad | pendiente | | | |
 | F1-T25 | Pruebas de extremo a extremo | pendiente | | | |

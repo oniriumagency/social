@@ -44,6 +44,8 @@ pub enum Action {
     Grant,
     /// Quitárselo. Se cuenta aparte: dar permisos nunca impide quitar uno.
     Revoke,
+    /// Cambiar la llave de la cuenta. También aparte, por lo mismo.
+    Rotate,
 }
 
 impl Action {
@@ -57,7 +59,8 @@ impl Action {
             "follow.set" => Self::Follow,
             "report.create" => Self::Report,
             "account.profile" => Self::Profile,
-            "device.grant" | "account.rotate" => Self::Grant,
+            "device.grant" => Self::Grant,
+            "account.rotate" => Self::Rotate,
             "device.revoke" => Self::Revoke,
             _ => return None,
         })
@@ -147,7 +150,7 @@ impl Limits {
             Action::Report => vec![(DAY, self.reports_day)],
             Action::Upload => vec![(DAY, self.uploads_day)],
             Action::Profile => vec![(DAY, self.profiles_day)],
-            Action::Grant | Action::Revoke => vec![(DAY, self.devices_day)],
+            Action::Grant | Action::Revoke | Action::Rotate => vec![(DAY, self.devices_day)],
         }
     }
 }

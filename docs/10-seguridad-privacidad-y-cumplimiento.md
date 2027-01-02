@@ -23,7 +23,7 @@
 2. **Cero scripts, fuentes, analítica o píxeles de terceros.** Todo recurso se sirve desde el propio dominio.
 3. **Llaves no extraíbles** en el navegador. La web usa una llave de dispositivo delegada, no extraíble y atada a ese navegador; el secreto de la cuenta solo queda cifrado, y lo abre una passkey con huella, rostro o PIN (ADR-022, ADR-040).
 4. **Sin HTML de usuario.** El texto se muestra como texto. Los enlaces se construyen, no se interpretan.
-5. **Cabeceras:** HSTS, `X-Content-Type-Options`, `Referrer-Policy: no-referrer`, aislamiento de origen cruzado.
+5. **Cabeceras:** HSTS, `X-Content-Type-Options`, `Referrer-Policy: no-referrer`, aislamiento de origen cruzado. Están en `apps/web/security.ts` (ADR-064).
 6. **Enlaces externos** con `rel="noopener noreferrer"` y aviso al salir.
 7. **Sin vistas previas de enlaces generadas por el cliente**, porque revelan la IP del lector al sitio enlazado. Si se quieren vistas previas, las genera la pasarela.
 

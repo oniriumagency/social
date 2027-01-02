@@ -10,7 +10,7 @@ use std::time::Duration;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use social_core::vectors::T0;
-use social_gateway::limits::{Limiter, Limits};
+use social_gateway::limits::{Action, Limiter, Limits};
 use social_gateway::{AppState, app, serve};
 use sqlx::PgPool;
 use tower::ServiceExt;
@@ -294,4 +294,11 @@ fn limits_are_read_from_a_list() {
     ] {
         assert_eq!(Limits::parse(bad), None, "{bad}");
     }
+}
+
+#[test]
+fn what_protects_an_account_has_its_own_limit() {
+    let [grant, revoke, rotate] =
+        ["device.grant", "device.revoke", "account.rotate"].map(|kind| Action::of(kind).unwrap());
+    assert!(grant != revoke && grant != rotate && revoke != rotate);
 }

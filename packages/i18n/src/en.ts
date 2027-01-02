@@ -189,6 +189,9 @@ export const en: Messages = {
   "nav.post": "Post",
   "nav.profile": "Your account",
   "nav.search": "Search",
+  "notFound.body": "The address is misspelled, or what was here is gone.",
+  "notFound.home": "Go to the start",
+  "notFound.title": "There is nothing here",
   "options.block": "Block",
   "options.blockHint":
     "You will not see them anywhere and you will stop following them. We do not tell them. What you post is public: they can still read and reply to you, and others will see their replies.",

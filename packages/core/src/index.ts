@@ -78,6 +78,11 @@ export function canonicalize(json: string): string {
   return call(() => wasm.canonicalize(json));
 }
 
+/** Valor al azar y de un solo uso para la política de contenido de una página. */
+export function pageNonce(): string {
+  return call(() => wasm.pageNonce());
+}
+
 /** Códigos de error estables del núcleo. */
 export function errorCodes(): string[] {
   return JSON.parse(wasm.errorCodes()) as string[];

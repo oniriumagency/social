@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright";
@@ -45,7 +46,14 @@ try {
     if (message.type() === "error") errors.push(message.text());
   });
   page.on("request", (request) => {
-    if (!request.url().startsWith(origin)) foreign.push(request.url());
+    // `blob:` es la memoria de la propia página.
+    if (
+      !request
+        .url()
+        .replace(/^blob:/, "")
+        .startsWith(origin)
+    )
+      foreign.push(request.url());
   });
   // Apunta el color que hay cuando aparece `<body>`, antes de que se pueda pintar nada.
   await page.addInitScript(() => {
@@ -95,11 +103,114 @@ try {
   assert.match(await (await page.request.get(`${origin}/licenses.txt`)).text(), /Familjen/);
   // En producción la web no hace de intermediaria con el nodo: vería quién se inscribe.
   assert.equal((await page.request.get(`${origin}/v1/list/cut`)).status(), 404);
+
+  // Cabeceras (`docs/10` §2): en las páginas, en los archivos y donde no hay nada.
+  const nonces = new Set();
+  for (const path of ["/", "/", "/moderar", "/nada", "/theme.js", "/v1/list/cut"]) {
+    const headers = (await page.request.get(origin + path)).headers();
+    assert.match(headers["strict-transport-security"], /max-age=\d{8}/, path);
+    assert.equal(headers["x-content-type-options"], "nosniff", path);
+    assert.equal(headers["referrer-policy"], "no-referrer", path);
+    assert.equal(headers["cross-origin-opener-policy"], "same-origin", path);
+    assert.equal(headers["cross-origin-embedder-policy"], "require-corp", path);
+    assert.equal(headers["x-powered-by"], undefined, path);
+    if (path.startsWith("/v1/")) continue;
+    const policy = headers["content-security-policy"];
+    assert.doesNotMatch(policy, /unsafe-inline|'unsafe-eval'|https?:|\*/, path);
+    nonces.add(policy.match(/'nonce-([0-9a-f]{64})'/)[1]);
+  }
+  assert.equal(nonces.size, 5, "cada respuesta lleva su propio valor");
+  assert.equal(await page.evaluate(() => crossOriginIsolated), true);
+  // Las fotos se enseñan desde la memoria del navegador (ADR-053).
+  const photo = await page.evaluate(async () => {
+    const canvas = Object.assign(document.createElement("canvas"), { width: 9, height: 9 });
+    canvas.getContext("2d");
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve));
+    const image = Object.assign(new Image(), { src: URL.createObjectURL(blob) });
+    await image.decode();
+    return image.naturalWidth;
+  });
+  assert.equal(photo, 9);
+  console.log("✔ cabeceras de seguridad en todo lo que se sirve");
+
+  // Lo que conseguiría quien colara algo en la página.
+  const attacked = await context.newPage();
+  await attacked.goto(origin);
+  await attacked.getByRole("heading", { level: 1 }).waitFor();
+  // Otro servidor de verdad, que lo dejaría pasar todo y apunta lo que le llega.
+  const outside = [];
+  const stranger = createServer((request, response) => {
+    outside.push(request.url);
+    response.setHeader("Access-Control-Allow-Origin", "*");
+    response.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+    response.end();
+  });
+  await new Promise((resolve) => stranger.listen(0, "127.0.0.1", resolve));
+  const other = `http://127.0.0.1:${stranger.address().port}`;
+  assert.equal((await fetch(`${other}/prueba`)).status, 200);
+  const escaped = await attacked.evaluate(async (other) => {
+    const worked = [];
+    const attempt = async (name, run) => {
+      try {
+        if ((await run()) !== false) worked.push(name);
+      } catch {
+        // Es lo que se espera.
+      }
+    };
+    const loads = (tag, url) =>
+      new Promise((resolve) => {
+        const element = Object.assign(document.createElement(tag), {
+          onload: () => resolve(true),
+          onerror: () => resolve(false),
+        });
+        if (tag === "link") Object.assign(element, { rel: "stylesheet", href: url });
+        else element.src = url;
+        document.body.append(element);
+      });
+    // Lo que se ejecuta desde las herramientas del navegador sí puede usar `eval`: hay que salir.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await attempt("html", () => (document.body.innerHTML += "<img src=x onerror=hacked=1>"));
+    await attempt("eval", () => (0, eval)("1"));
+    await attempt("función", () => new Function("return 1")());
+    await attempt("petición", () => fetch(other));
+    await attempt("imagen", () => loads("img", `${other}/pixel.png`));
+    await attempt("script", () => loads("script", `${other}/a.js`));
+    await attempt("estilos", () => loads("link", `${other}/a.css`));
+    await attempt("script en línea", () => {
+      const script = document.createElement("script");
+      script.append("globalThis.hacked = 1");
+      document.body.append(script);
+      return "hacked" in globalThis;
+    });
+    await attempt("estilo en línea", () => {
+      const style = document.createElement("style");
+      style.append("body { outline: 7px solid }");
+      document.body.append(style);
+      return getComputedStyle(document.body).outlineWidth === "7px";
+    });
+    return worked;
+  }, other);
+  stranger.close();
+  assert.deepEqual(escaped, []);
+  assert.deepEqual(outside, ["/prueba"], "algo salió hacia otro servidor");
+  const framed = await context.newPage();
+  await framed.route("http://marco.localhost/", (route) =>
+    route.fulfill({ contentType: "text/html", body: `<iframe src="${origin}"></iframe>` }),
+  );
+  await framed.goto("http://marco.localhost/");
+  await framed.waitForTimeout(500);
+  assert.equal(await framed.frames()[1].locator("h1").count(), 0, "otra web la metió en un marco");
+  console.log("✔ nada colado se ejecuta, ni carga, ni sale");
+
   // La moderación es otra cuenta, en otra dirección, y no sale en buscadores.
   await page.goto(`${origin}/moderar`);
   await heading("Moderar Social");
   await page.getByRole("button", { name: "Crear la cuenta de moderación" }).waitFor();
   assert.equal(await page.locator('meta[name="robots"]').getAttribute("content"), "noindex");
+  await page.goto(`${origin}/nada`).catch(() => undefined);
+  await heading("Aquí no hay nada");
+  // El navegador apunta el 404 de la propia página.
+  assert.match(errors.pop() ?? "", /404/);
   assert.deepEqual(foreign, [], "la página pide algo a otro servidor (I-6)");
   assert.deepEqual(errors, []);
   console.log("✔ núcleo, mapa y licencias, sin nada de terceros");

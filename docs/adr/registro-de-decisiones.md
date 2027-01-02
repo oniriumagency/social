@@ -89,6 +89,7 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 | 061 | El panel de moderación y lo que la app explica |
 | 062 | Descartar reportes se firma con la llave raíz |
 | 063 | Los límites de frecuencia se cuentan en memoria |
+| 064 | La web solo ejecuta lo suyo |
 
 ---
 
@@ -1130,12 +1131,12 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
 
 ## ADR-063. Los límites de frecuencia se cuentan en memoria
 
-- **Fecha y estado.** 2027-01-02. Propuesta; se acepta al fusionar. Tarea relacionada: F1-T14.
+- **Fecha y estado.** 2027-01-02. Se aceptó al fusionar el PR #71. Tarea relacionada: F1-T14.
 - **Contexto.** `06` §8 fija cuántas veces puede hacer cada cuenta cada cosa, y que por IP solo se cuenta en memoria. Faltaba decidir dónde se cuentan las cuentas, qué gasta y qué pasa detrás de un intermediario o de Tor.
 - **Decisión.**
   1. **Las cuentas también se cuentan en memoria,** en ventanas que se deslizan. Una tabla guardaría cuándo hizo cada quien cada cosa, también lo que después borró o lo que no se enseña, como los «me gusta» y a quién sigue.
-  2. **Solo gasta lo que se guarda.** Se cuenta antes de guardar y se devuelve si se rechaza: dos a la vez no pasan del tope. Las imágenes gastan en cuanto se abren, valgan o no, porque abrirlas es lo que cuesta.
-  3. **Republicar gasta como publicar,** porque llega a los mismos feeds. Se añaden topes para el perfil (20 al día) y para los permisos de dispositivo (30 al día). Quitar un permiso se cuenta aparte: darlos nunca puede impedir quitar uno.
+  2. **Solo gasta lo que se guarda.** Se cuenta antes de guardar y se devuelve si se rechaza: dos a la vez no pasan del tope. Si la base de datos falla a medias no se devuelve, porque no se sabe si quedó guardado. Las imágenes gastan en cuanto se abren, valgan o no, porque abrirlas es lo que cuesta.
+  3. **Republicar gasta como publicar,** porque llega a los mismos feeds. Se añaden topes para el perfil (20 al día) y para los permisos de dispositivo (30 al día). Quitar un permiso y cambiar la llave de la cuenta se cuentan cada uno aparte: dar permisos nunca puede impedirlos.
   4. **Borrar y moderar no tienen tope.** Cada cosa se borra una vez, y moderar no puede esperar.
   5. **El tope por IP es alto** (3000 peticiones por minuto, 300 de escritura): los operadores móviles ponen a mucha gente detrás de la misma dirección. La sal y lo contado cambian cada minuto, más de lo que pedía `06` §8 (cada hora).
   6. **`X-Forwarded-For` solo se cree de los intermediarios configurados,** y cuenta la última dirección que no es de uno de ellos. Si se creyera siempre, cualquiera podría saltarse el tope o gastárselo a otra persona.
@@ -1148,3 +1149,22 @@ Este archivo es el **único** registro de ADR del proyecto. Cada decisión de ar
   - Por Tor solo protegen los topes por cuenta. Lo que llega sin cuenta válida se revisa en F1-T34.
   - La reducción por puntaje bajo llega con el puntaje (F2).
 - **Invariantes y amenazas.** I-4: la dirección solo está en memoria, como huella con sal durante un minuto, en un sitio aparte de las cuentas; una prueba busca la dirección en las trazas y en todas las tablas. I-8: la sal y la huella salen de `social-crypto`. A-41: un humano verificado también puede hacer spam.
+
+## ADR-064. La web solo ejecuta lo suyo
+
+- **Fecha y estado.** 2027-01-02. Propuesta; se acepta al fusionar. Tarea relacionada: F1-T22, parte 1.
+- **Contexto.** `10` §2 pide una política de contenido (CSP) estricta y cabeceras de aislamiento. Next mete scripts en línea en cada página, distintos en cada una, y una política sin `unsafe-inline` los rechaza si no se identifican. Un script colado puede firmar mientras la página esté abierta (ADR-040).
+- **Decisión.**
+  1. **Cada respuesta lleva un valor al azar y solo se ejecutan los scripts que lo traen** (`nonce`, con `strict-dynamic`). Lo pone `apps/web/proxy.ts`; si falla, la página no se sirve.
+  2. **El valor sale del núcleo WASM** (`pageNonce`), no de `crypto` en TypeScript (I-8). La web ya necesita el núcleo en el servidor para comprobar lo que enseñen las páginas públicas.
+  3. **Todo lo demás está cerrado:** conexiones, letras y estilos solo del propio dominio; imágenes, también `blob:`; ni marcos, ni formularios, ni `<base>`. De `eval` solo se permite compilar WASM.
+  4. **Tipos de confianza** (`require-trusted-types-for`): en los navegadores que los tienen, ningún texto se convierte en HTML o en código. Solo puede hacerlo la regla de Next que carga sus propios archivos.
+  5. **Las demás cabeceras van en todas las respuestas,** también en los archivos: HSTS, `nosniff`, sin `Referer`, aislamiento de origen cruzado y permisos del navegador reducidos a ubicación y passkeys.
+  6. **En desarrollo** se permiten `eval` y los estilos en línea, porque Next los necesita.
+- **Descartado.** Huellas de cada script calculadas al compilar: hay que rehacerlas a mano con cada página y no sirven para las que se generan al pedirlas. `unsafe-inline`: anula la protección.
+- **Consecuencias.**
+  - Las páginas se generan en cada petición y no se pueden guardar en una caché intermedia. Son pequeñas.
+  - La regla de Next (`nextjs`) deja pasar lo que le den: protege del texto de otras personas, no de una dependencia maliciosa.
+  - HSTS no incluye los subdominios ni la lista de precarga: se decide con el dominio, en F1-T27.
+  - Quien sirve la web puede cambiarla entera. Eso no lo arregla ninguna cabecera; sí la app de escritorio (F1-T23).
+- **Invariantes y amenazas.** I-6: una prueba intenta cargar y enviar a otro servidor y comprueba que nada llega. I-8: la aleatoriedad sale del núcleo.
