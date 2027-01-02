@@ -188,6 +188,17 @@ function Broken(props: { code: string }) {
   );
 }
 
+/** Lo que se ve en una dirección que no existe. */
+export function NotFound() {
+  const t = useTranslator();
+  return (
+    <Step title={t.text("notFound.title")}>
+      <p>{t.text("notFound.body")}</p>
+      <a href="/">{t.text("notFound.home")}</a>
+    </Step>
+  );
+}
+
 /** Lo que se ve cuando esta versión no trae las llaves de ninguna red. */
 export function Closed() {
   const t = useTranslator();

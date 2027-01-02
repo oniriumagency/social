@@ -186,6 +186,9 @@ export const es = {
   "nav.post": "Publicar",
   "nav.profile": "Tu cuenta",
   "nav.search": "Buscar",
+  "notFound.body": "La dirección está mal escrita, o lo que había aquí ya no está.",
+  "notFound.home": "Ir al inicio",
+  "notFound.title": "Aquí no hay nada",
   "options.block": "Bloquear",
   "options.blockHint":
     "No la verás en ningún sitio y dejarás de seguirla. No le avisamos. Lo que publicas es público: todavía podrá leerte y responderte, y los demás verán lo que responda.",

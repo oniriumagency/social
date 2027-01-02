@@ -78,6 +78,18 @@ pub fn canonicalize(json: &str) -> Result<String, JsError> {
         .map_err(|e| to_js(&e))
 }
 
+/// 32 bytes al azar en hexadecimal, para la política de contenido de la web (`docs/10` §2). Es
+/// un valor público de un solo uso, no una llave.
+///
+/// # Errors
+/// Si el sistema no entrega aleatoriedad.
+#[wasm_bindgen(js_name = pageNonce)]
+pub fn page_nonce() -> Result<String, JsError> {
+    social_crypto::SecretKey32::generate()
+        .map(|random| random.expose().iter().map(|b| format!("{b:02x}")).collect())
+        .map_err(|e| JsError::new(&e.to_string()))
+}
+
 /// Códigos de error estables del núcleo, en JSON (lista de cadenas).
 #[wasm_bindgen(js_name = errorCodes)]
 #[must_use]

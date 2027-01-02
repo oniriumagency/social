@@ -41,6 +41,9 @@ importers:
       '@social/app':
         specifier: workspace:*
         version: link:../../packages/app
+      '@social/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       '@social/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n

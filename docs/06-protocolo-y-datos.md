@@ -197,7 +197,8 @@ Valores iniciales, por cuenta y ajustables por configuración:
 | Cambio de zona fija | 1 cada 7 días (lo cumple la app, ADR-059) |
 | Subidas de media | 40 por día |
 | Cambios de perfil | 20 por día |
-| Permisos de dispositivo | 30 por día los que se dan y, aparte, 30 los que se quitan |
+| Permisos de dispositivo | 30 por día los que se dan, y aparte 30 los que se quitan |
+| Cambios de llave de la cuenta | 30 por día, aparte de los permisos |
 
 La tabla aplica a los niveles 2 y 3 con puntaje medio o alto; con puntaje bajo, los límites se reducen a la mitad (`05` §6). Las cuentas de **nivel 1** tienen límites reducidos: 5 publicaciones por hora, 20 por día y sin media.
 
